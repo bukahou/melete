@@ -22,10 +22,15 @@
 ## ⚠️ 本仓前端【没有】NEXT_PUBLIC_*（API 地址只在服务端用，走 ConfigMap 运行时注入）
 ##    ⇒ dev 与 prod 共用同一个镜像内容，只是 tag 不同。⛔ 不像 geass 那样要按环境重建前端。
 ##
-## ⛔ 需要的 secret（3 个）与 variable（1 个）：
+## ⛔ 需要的 secret（3 个）与 variable（1 个必需 + 2 个可选）：
 ##   secret   DOCKERHUB_USERNAME · DOCKERHUB_TOKEN · CONFIG_APP_PRIVATE_KEY
 ##   variable CONFIG_APP_CLIENT_ID
+##   variable（可选）DEPLOY_REGISTRY_DEV · DEPLOY_REGISTRY_PROD
+##            该环境的 Pod 从哪个镜像仓库拉取：ghcr.io 或 docker.io；
+##            不设或为空 = docker.io；其他取值会让 ④ 回写直接失败。
 ##   config 仓的写入用 GitHub App 每次运行现换的令牌（1 小时有效，只能访问 config 仓）。
+##   镜像同时推到 Docker Hub 与 GHCR。GHCR 用本次运行自带的 GITHUB_TOKEN
+##   （仓库默认令牌只读，所以 ② ③ 显式声明 packages: write），不需要另存密钥。
 ##
 ## ⭐ config 路径【写死】在下面，与 geass-v3 / atlhyper 一致。
 ##   曾经打算把它放进 secret（路径含集群名，而本仓公开）——
@@ -63,7 +68,8 @@ concurrency:
 
 env:
   VERSION: v1.0.0
-  REGISTRY: docker.io
+  DOCKERHUB_REGISTRY: docker.io
+  GHCR_REGISTRY: ghcr.io
   IMAGE_NAMESPACE: bukahou
 
 jobs:
@@ -153,6 +159,9 @@ jobs:
     if: needs.plan.outputs.images != '[]' && needs.plan.outputs.images != ''
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -169,6 +178,12 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.GHCR_REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Resolve build context
         id: ctx
@@ -198,7 +213,9 @@ jobs:
           # ⚠️ 关掉 attestation，否则 manifest list 里会混进非架构条目，
           #    imagetools 合并时会把它们也当成平台，拉取端可能选中一个空壳。
           provenance: false
-          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/melete-${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          # 同一份镜像推到两个仓库：内容相同所以 digest 相同，③ 用同一组 digest 在两边各合一次 manifest。
+          outputs: type=image,"name=${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/melete-${{ matrix.image }},${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/melete-${{ matrix.image }}",push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
           cache-to: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }},mode=max
 
@@ -230,6 +247,9 @@ jobs:
     name: merge ${{ matrix.image }}
     needs: [plan, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -242,6 +262,12 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.GHCR_REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - uses: actions/download-artifact@v4
         with:
           path: /tmp/digests
@@ -250,8 +276,9 @@ jobs:
 
       - name: Create manifest list & push
         env:
-          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/melete-${{ matrix.image }}
+          REPO_PATH: ${{ env.IMAGE_NAMESPACE }}/melete-${{ matrix.image }}
           TAG: ${{ needs.plan.outputs.tag }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           cd /tmp/digests
           # ⭐ 阳性对照：digest 文件必须正好 2 个（amd64 + arm64）。
@@ -261,16 +288,24 @@ jobs:
           echo "收到 $n 个 digest"
           [ "$n" -eq 2 ] || { echo "::error::digest 数 $n ≠ 2，架构不全，拒绝打 tag"; ls -la; exit 1; }
 
-          TAGS=(-t "${IMAGE}:${TAG}")
-          if [ "${{ needs.plan.outputs.push_latest }}" = "true" ]; then
-            TAGS+=(-t "${IMAGE}:latest")
-          fi
-          # 文件名就是 digest（见 ② 的说明）
-          docker buildx imagetools create "${TAGS[@]}" \
-            $(printf "${IMAGE}@sha256:%s " $(ls -1))
+          # 两个仓库各合一份 manifest list，打同一个 tag。
+          for registry in "${DOCKERHUB_REGISTRY}" "${GHCR_REGISTRY}"; do
+            IMAGE="${registry}/${REPO_PATH}"
+            TAGS=(-t "${IMAGE}:${TAG}")
+            if [ "${{ needs.plan.outputs.push_latest }}" = "true" ]; then
+              TAGS+=(-t "${IMAGE}:latest")
+            fi
+            # 文件名就是 digest（见 ② 的说明）
+            docker buildx imagetools create "${TAGS[@]}" \
+              --annotation "index:org.opencontainers.image.source=${SOURCE_URL}" \
+              $(printf "${IMAGE}@sha256:%s " $(ls -1))
 
-          echo "── 复核推上去的 manifest ──"
-          docker buildx imagetools inspect "${IMAGE}:${TAG}"
+            echo "── 复核推上去的 manifest：${IMAGE}:${TAG} ──"
+            docker buildx imagetools inspect "${IMAGE}:${TAG}"
+            archs=$(docker buildx imagetools inspect --raw "${IMAGE}:${TAG}" \
+              | jq -r '[.manifests[].platform.architecture] | sort | join(",")')
+            [ "${archs}" = "amd64,arm64" ] || { echo "::error::${IMAGE}:${TAG} 的架构是「${archs}」，应为 amd64,arm64"; exit 1; }
+          done
 
   # ---------------------------------------------------------
   # ④ deploy —— 更新 config 仓的 image tag（GitOps 的写入端）
@@ -310,12 +345,30 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
           IMAGES: ${{ needs.plan.outputs.images }}
           NS: ${{ env.IMAGE_NAMESPACE }}
+          DEPLOY_REGISTRY_DEV: ${{ vars.DEPLOY_REGISTRY_DEV }}
+          DEPLOY_REGISTRY_PROD: ${{ vars.DEPLOY_REGISTRY_PROD }}
         run: |
+          # 按环境选 Pod 拉取镜像的仓库。在 shell 里分支而不用表达式 `a && b || c`：
+          # 后者在 dev 的值为空时会落到 prod 的值上。
+          if [ "${ENV_DIR}" = "dev" ]; then
+            deploy_registry="${DEPLOY_REGISTRY_DEV}"
+          else
+            deploy_registry="${DEPLOY_REGISTRY_PROD}"
+          fi
+          case "${deploy_registry}" in
+            ""|docker.io) PREFIX="" ;;
+            ghcr.io)      PREFIX="ghcr.io/" ;;
+            *) echo "::error::DEPLOY_REGISTRY 的取值「${deploy_registry}」无法识别（只认 ghcr.io、docker.io 或不设）"; exit 1 ;;
+          esac
+          echo "Pod 拉取仓库：${deploy_registry:-docker.io}"
+
           git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/bukahou/config.git" /tmp/config
           cd "/tmp/config/${APP_PATH}/${ENV_DIR}"
 
           for img in $(echo "${IMAGES}" | jq -r '.[]'); do
-            kustomize edit set image "${NS}/melete-${img}=${NS}/melete-${img}:${TAG}"
+            # ⚠️ 只改等号右边。左边是 kustomize 按名字精确匹配清单的键，改了会新增一条匹配不到的条目。
+            #    PREFIX 为空时产出与只推 Docker Hub 时相同（bukahou/melete-x，不带 docker.io/）。
+            kustomize edit set image "${NS}/melete-${img}=${PREFIX}${NS}/melete-${img}:${TAG}"
             cat > "source-${img}.json" <<EOF
           {"repo":"${{ github.repository }}","sha":"${{ github.sha }}","branch":"${{ github.ref_name }}"}
           EOF
