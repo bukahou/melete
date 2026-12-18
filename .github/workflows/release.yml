@@ -22,8 +22,10 @@
 ## ⚠️ 本仓前端【没有】NEXT_PUBLIC_*（API 地址只在服务端用，走 ConfigMap 运行时注入）
 ##    ⇒ dev 与 prod 共用同一个镜像内容，只是 tag 不同。⛔ 不像 geass 那样要按环境重建前端。
 ##
-## ⛔ 需要的 secret（3 个）：
-##   DOCKERHUB_USERNAME · DOCKERHUB_TOKEN · CONFIG_REPO_TOKEN
+## ⛔ 需要的 secret（3 个）与 variable（1 个）：
+##   secret   DOCKERHUB_USERNAME · DOCKERHUB_TOKEN · CONFIG_APP_PRIVATE_KEY
+##   variable CONFIG_APP_CLIENT_ID
+##   config 仓的写入用 GitHub App 每次运行现换的令牌（1 小时有效，只能访问 config 仓）。
 ##
 ## ⭐ config 路径【写死】在下面，与 geass-v3 / atlhyper 一致。
 ##   曾经打算把它放进 secret（路径含集群名，而本仓公开）——
@@ -289,9 +291,19 @@ jobs:
           sudo mv /tmp/kustomize /usr/local/bin/kustomize
           kustomize version
 
+      - name: 换取 config 仓的临时令牌（GitHub App）
+        id: config-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.CONFIG_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CONFIG_APP_PRIVATE_KEY }}
+          owner: bukahou
+          repositories: config
+          permission-contents: write
+
       - name: kustomize edit + source.json + push
         env:
-          GH_TOKEN: ${{ secrets.CONFIG_REPO_TOKEN }}
+          GH_TOKEN: ${{ steps.config-token.outputs.token }}
           # config 仓里本应用清单的目录前缀（不含 dev/ prod/）。见文件头的重判记录。
           APP_PATH: clusters/requiem/apps/melete
           ENV_DIR: ${{ needs.plan.outputs.env_dir }}
@@ -311,8 +323,8 @@ jobs:
           done
 
           cd /tmp/config
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name  "bukahou-gitops-config[bot]"
+          git config user.email "370581412+bukahou-gitops-config[bot]@users.noreply.github.com"
           git add -A
           git diff --cached --quiet && { echo "(无改动，跳过)"; exit 0; }
           git commit -m "deploy(melete/${ENV_DIR}): ${TAG}"
