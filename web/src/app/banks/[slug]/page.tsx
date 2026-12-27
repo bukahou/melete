@@ -28,7 +28,7 @@ export const revalidate = 0;
  *   考纲域 + 服务两张表。只有最后一块属于「学习履历」—— 留下它，其余删掉。
  *
  * 回答一个问题：**我哪里不会**。三层，从粗到细：
- *   全体（合格判断的同一个口径）→ 每个考纲域（IPA 再展开大分類）→ 知识对象（弱的在前）
+ *   全体（掌握率）→ 每个考纲域（IPA 再展开大分類）→ 知识对象（弱的在前）
  * 每一行都能点 —— 点进去就练那一块（4.2 的同一个入口）。
  *
  * 第二步（it-pass 的「解答数 / 正答率」按天图表）上线时，这里加左侧子页导航。
@@ -140,7 +140,7 @@ export default async function HistoryOverviewPage({
               <Settings2 size={13} />{t("switchBank")}
             </Link>
           )}>
-      {/* 全体：与首页「合格判断」同一个口径 —— 掌握率（每题最近一次）对着安全线 */}
+      {/* 全体：掌握率（每题最近一次）对着安全线。⚠️ 与首页「合格判定」不是同一个口径 —— 那里是后端估的预计正确率 */}
       <Section title={t("overall")} side={meta.safetyRate != null ? t("safety", { line: meta.safetyRate }) : undefined}>
         <div className="px-4 pt-4">
           <div className="grid grid-cols-3 gap-4 pb-3">

@@ -9,12 +9,13 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/bukahou/melete/backend/internal/expectedscore"
 	"github.com/bukahou/melete/backend/internal/passgrade"
 	"github.com/bukahou/melete/backend/internal/question"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
-// 近期正确率、整体合格等级与考纲域等级（契约 RecentAccuracy / PassGrade / TagStat.grade）。
+// 近期正确率、预计正确率、整体合格等级与考纲域等级（契约 RecentAccuracy / ScoreEstimate / PassGrade / TagStat.grade）。
 //
 // ⭐ 自造题库：⛔ 不借库里已有的题 —— CI 的测试库是空表。
 func TestProgressGradeIntegration(t *testing.T) {
@@ -50,7 +51,15 @@ func TestProgressGradeIntegration(t *testing.T) {
 				step, r.WindowDays, r.AttemptCount, fmtIntPtr(r.Rate), RecentWindowDays, attempts, fmtIntPtr(rate))
 		}
 	}
-	checkPass := func(step string, p *Progress, grade *passgrade.Grade, remaining int) {
+	checkEstimate := func(step string, p *Progress, rate *int, remaining int) {
+		t.Helper()
+		e := p.Estimate
+		if !sameIntPtr(e.Rate, rate) || e.Remaining != remaining || e.Change != nil {
+			t.Fatalf("%s: 预计正确率得到 {%s, 还差 %d, 变化 %+v}，期望 {%s, 还差 %d, 没有变化}",
+				step, fmtIntPtr(e.Rate), e.Remaining, e.Change, fmtIntPtr(rate), remaining)
+		}
+	}
+	checkPass := func(step string, p *Progress, grade *passgrade.Grade, remaining int, next *passgrade.Gap) {
 		t.Helper()
 		if p.PassGrade == nil {
 			t.Fatalf("%s: 题库有及格线，PassGrade 不应缺省", step)
@@ -60,13 +69,22 @@ func TestProgressGradeIntegration(t *testing.T) {
 			t.Fatalf("%s: 合格等级得到 {%s, 还差 %d}，期望 {%s, 还差 %d}",
 				step, fmtGradePtr(j.Grade), j.Remaining, fmtGradePtr(grade), remaining)
 		}
+		if (j.Next == nil) != (next == nil) || (next != nil && *j.Next != *next) {
+			t.Fatalf("%s: 离下一条线得到 %+v，期望 %+v", step, j.Next, next)
+		}
 	}
-	gA, gB := passgrade.GradeA, passgrade.GradeB
+	gA, gB, gC := passgrade.GradeA, passgrade.GradeB, passgrade.GradeC
+	toPass := func(points int) *passgrade.Gap { return &passgrade.Gap{Line: passgrade.LinePass, Points: points} }
+	toSafety := func(points int) *passgrade.Gap { return &passgrade.Gap{Line: passgrade.LineSafety, Points: points} }
 
-	// ① 一题没做：近期 0 次；不给等级，还差一场考试的题数；四档范围照样给
+	// ① 一题没做：近期 0 次；不给预计正确率与等级，还差一场考试的题数；两条线与四档范围照样给
 	p := load("一题没做", b.slug)
 	checkRecent("一题没做", p, 0, nil)
-	checkPass("一题没做", p, nil, 12)
+	checkEstimate("一题没做", p, nil, 12)
+	checkPass("一题没做", p, nil, 12, nil)
+	if p.PassGrade.Pass != 72 || p.PassGrade.Safety != 82 {
+		t.Fatalf("两条线不对：%+v", p.PassGrade)
+	}
 	if bands := p.PassGrade.Bands; len(bands) != 4 || bands[0].Min != 82 || bands[1].Min != 72 || bands[2].Min != 57 {
 		t.Fatalf("四档范围不对：%+v", bands)
 	}
@@ -89,23 +107,30 @@ func TestProgressGradeIntegration(t *testing.T) {
 	shiftAttempt(t, db, me, b.qs[3], 167)
 	p = load("挪出窗口", b.slug)
 	checkRecent("挪出窗口", p, 9, nil)
-	// 做过 10 道 < 一场考试 12 道 ⇒ 不给等级
-	checkPass("做过 10 道", p, nil, 2)
+	// 做过 10 道 < 一场考试 12 道 ⇒ 不给预计正确率与等级
+	checkEstimate("做过 10 道", p, nil, 2)
+	checkPass("做过 10 道", p, nil, 2, nil)
 
-	// ⑤ 再做 2 道（都对）⇒ 做满 12 道，掌握率 9 / 12 = 75% ⇒ B；近期 11 次、对 9 次 ⇒ 82%
+	// ⑤ 再做 2 道（都对）⇒ 做满 12 道。没有隔 12 小时以上的重做，用的全是默认值：
+	//    第 1 题错、约 7 天前 0.45；第 2、3 题刚做错 0.56 × 2；第 4 题对、约 7 天前 0.71；其余 8 道刚做对 0.74
+	//    ⇒ 8.20 / 12 = 68.3% ⇒ C，离合格线 4 个点。近期 11 次、对 9 次 ⇒ 82%
 	answer(b.qs[10], true)
 	answer(b.qs[11], true)
 	p = load("做满一场", b.slug)
-	checkPass("做满一场", p, &gB, 0)
+	checkEstimate("做满一场", p, intp(68), 0)
+	checkPass("做满一场", p, &gC, 0, toPass(4))
 	checkRecent("做满一场", p, 11, intp(82))
 
-	// ⑥ 重做第 1 题并答对：掌握率每题只看最近一次 ⇒ 10 / 12 = 83.3% ⇒ A；近期正确率每次都算 ⇒ 10 / 12 = 83%
+	// ⑥ 重做第 1 题并答对 ⇒ 它从 0.45 变成 0.74 ⇒ 8.49 / 12 = 70.8%，显示 71 ⇒ 仍是 C；
+	//    近期正确率每次都算 ⇒ 10 / 12 = 83%
 	answer(b.qs[0], true)
 	p = load("重做", b.slug)
-	checkPass("重做", p, &gA, 0)
+	checkEstimate("重做", p, intp(71), 0)
+	checkPass("重做", p, &gC, 0, toPass(1))
 	checkRecent("重做", p, 12, intp(83))
 
-	// ⑦ 考纲域：12 道都在的域 ⇒ 10 / 12 ⇒ A；只有 5 道的域 ⇒ 不到门槛不给；topic ⇒ 从不给
+	// ⑦ 考纲域仍按掌握率（每题只看最近一次）分档：12 道都在的域 ⇒ 10 / 12 = 83.3% ⇒ A；
+	//    只有 5 道的域 ⇒ 不到门槛不给；topic ⇒ 从不给
 	domains, err := svc.LoadTagStats(ctx, me, b.slug, "domain", 1)
 	if err != nil {
 		t.Fatal(err)
@@ -128,8 +153,17 @@ func TestProgressGradeIntegration(t *testing.T) {
 		t.Fatalf("topic 标签不分档，得到 %+v", topics)
 	}
 
-	// ⑧ 没有及格线的题库：不给等级（整个对象缺省），考纲域也不给
+	// 第 2、3 题也重做对 ⇒ (0.71 + 11 × 0.74) / 12 = 73.75%，显示 74 ⇒ 过了合格线
+	answer(b.qs[1], true)
+	answer(b.qs[2], true)
+	p = load("过线", b.slug)
+	checkEstimate("过线", p, intp(74), 0)
+	checkPass("过线", p, &gB, 0, toSafety(8))
+
+	// ⑧ 没有及格线的题库：不给等级（整个对象缺省），考纲域也不给；
+	//    预计正确率照样估，它也没写一场考试的题数 ⇒ 用默认门槛
 	p = load("没有及格线", other.slug)
+	checkEstimate("没有及格线", p, nil, expectedscore.DefaultMinSeen-3)
 	if p.PassGrade != nil {
 		t.Fatalf("没有及格线的题库不应有 PassGrade，得到 %+v", p.PassGrade)
 	}
@@ -154,6 +188,40 @@ func TestProgressGradeIntegration(t *testing.T) {
 	}
 	if _, err := svc.LoadTagStats(ctx, me, b.slug, "domain", 1); !errors.Is(err, passgrade.ErrInvalidExam) {
 		t.Fatalf("配置矛盾时 LoadTagStats 应返回 ErrInvalidExam，得到 %v", err)
+	}
+}
+
+// 与两周前相比的变化；别的账号在同一个题库里的作答 ⛔ 不能算进来。
+func TestEstimateChangeIntegration(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	svc := NewService(db, question.NewMySQLRepository(db))
+	b := gradeFixture(t, db, 12, `{"passScore":720,"maxScore":1000,"examQuestions":12}`)
+	stamp := time.Now().UnixNano() % 1e9
+	me := mkUser(t, db, fmt.Sprintf("estimate-me-%d", stamp))
+	someoneElse := mkUser(t, db, fmt.Sprintf("estimate-else-%d", stamp))
+
+	// 我：20 天前全部做对，今天只把第 1 题又做对一次。另一个人：全错
+	for _, q := range b.qs {
+		mustRecordAs(t, ctx, svc, me, q, "A")
+		mustRecordAs(t, ctx, svc, someoneElse, q, "B")
+		shiftAttempt(t, db, me, q, 20*24)
+	}
+	mustRecordAs(t, ctx, svc, me, b.qs[0], "A")
+
+	p, err := svc.LoadProgress(ctx, me, b.slug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 两周前：12 道都是 6 天前做对的 ⇒ 0.71 ⇒ 71。
+	// 现在：重做对了一次 ⇒「上次对、隔 7.5 天以上」那一格 = (1 + 5.5) / 11 = 0.591；
+	//       (0.74 + 11 × 0.591) / 12 = 60.3% ⇒ 60
+	e := p.Estimate
+	if !sameIntPtr(e.Rate, intp(60)) || e.Change == nil || *e.Change != (expectedscore.Change{Days: 14, Points: -11}) {
+		t.Fatalf("预计正确率得到 {%s, 变化 %+v}，期望 {60, 14 天 −11}", fmtIntPtr(e.Rate), e.Change)
+	}
+	if next := p.PassGrade.Next; next == nil || *next != (passgrade.Gap{Line: passgrade.LinePass, Points: 12}) {
+		t.Fatalf("离下一条线得到 %+v，期望离合格线 12 个点", next)
 	}
 }
 

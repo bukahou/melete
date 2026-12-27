@@ -321,6 +321,24 @@ func (e Grade) Valid() bool {
 	}
 }
 
+// Defines values for PassLineGapLine.
+const (
+	PassLine   PassLineGapLine = "pass"
+	SafetyLine PassLineGapLine = "safety"
+)
+
+// Valid indicates whether the value is a known member of the PassLineGapLine enum.
+func (e PassLineGapLine) Valid() bool {
+	switch e {
+	case PassLine:
+		return true
+	case SafetyLine:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PickedExplanationSource.
 const (
 	Ai     PickedExplanationSource = "ai"
@@ -1102,9 +1120,9 @@ type Overview struct {
 	TodayCount int `json:"todayCount"`
 }
 
-// PassGrade 整体的合格等级：按当前掌握率（correctCount / seenCount，每题只看最近一次）分档。
+// PassGrade 整体的合格等级：按预计正确率（ScoreEstimate.rate，界面上显示的那个整数）分档。
 // 题库没有官方及格线时整个对象缺省。
-// 做过的题不满一场正式考试的题数之前不给等级：grade 缺省，remaining 是还要再做几道。
+// 做过的题不满一场正式考试的题数之前不给等级：grade 与 next 缺省，remaining 是还要再做几道。
 type PassGrade struct {
 	// Bands 本题库四档的范围（A → D），界面「等级说明」直接渲染
 	Bands []GradeBand `json:"bands"`
@@ -1113,9 +1131,30 @@ type PassGrade struct {
 	// A ≥ 安全线 · B ≥ 合格线 · C ≥ 合格线 − 15 个点 · D 其余。
 	Grade *Grade `json:"grade,omitempty"`
 
+	// Next 离下一条线还差几个百分点。没有等级，或已经在安全线以上时缺省
+	Next *PassLineGap `json:"next,omitempty"`
+
+	// PassRate 合格线：官方及格分换算成的正确率（%）
+	PassRate int `json:"passRate"`
+
 	// Remaining 还要再做几道（去重）才给等级；0 表示 grade 已给出
 	Remaining int `json:"remaining"`
+
+	// SafetyRate 安全线（%），与 BankMeta.safetyRate 是同一个数
+	SafetyRate int `json:"safetyRate"`
 }
+
+// PassLineGap 离下一条线还差几个百分点。没有等级，或已经在安全线以上时缺省
+type PassLineGap struct {
+	// Line pass = 还没过合格线，下一条是合格线 · safety = 过了合格线，下一条是安全线
+	Line PassLineGapLine `json:"line"`
+
+	// Points 还差几个百分点
+	Points int `json:"points"`
+}
+
+// PassLineGapLine pass = 还没过合格线，下一条是合格线 · safety = 过了合格线，下一条是安全线
+type PassLineGapLine string
 
 // PasswordChanged defines model for PasswordChanged.
 type PasswordChanged struct {
@@ -1157,8 +1196,8 @@ type PickedExplanationSource string
 // Progress defines model for Progress.
 type Progress struct {
 	// AttemptCorrectCount 作答为对的次数（含重做）。练习正确率 = attemptCorrectCount / attemptCount。
-	// ⚠️ 与「当前掌握率」= correctCount / seenCount（每题只看最近一次）是**两个口径**（P9 #9）：
-	// 前者回答「我练得怎么样」，后者回答「现在去考能不能过」。
+	// ⚠️ 与「当前掌握率」= correctCount / seenCount（每题只看最近一次）是**两个口径**（P9 #9）。
+	// 两者都不回答「现在去考能对多少」—— 那个看 estimate。
 	AttemptCorrectCount int `json:"attemptCorrectCount"`
 
 	// AttemptCount 总作答次数（含重做）
@@ -1172,12 +1211,18 @@ type Progress struct {
 	// ⚠️ **不含从没做过的题** —— 那些题没有卡片，属于「没做过」入口。
 	// 两者混进一个数字，「今天要复习 300 题」就失去意义了，
 	// 而那正是间隔重复最劝退的失败模式。
-	DueCount     int        `json:"dueCount"`
-	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
+	DueCount int `json:"dueCount"`
 
-	// PassGrade 整体的合格等级：按当前掌握率（correctCount / seenCount，每题只看最近一次）分档。
+	// Estimate 预计正确率：现在从整个题库随机抽题，预计能对百分之几。
+	// 按每道题上次对错与隔了多久估算，用本人近期的重做校准；没做过的题按本人第一次做题的正确率算。
+	// 与题库有没有官方及格线无关，都给。
+	// 做过的题不满一场正式考试的题数（题库没写时用后端的默认门槛）之前不给数：rate 缺省，remaining 是还要再做几道。
+	Estimate     ScoreEstimate `json:"estimate"`
+	LastActiveAt *time.Time    `json:"lastActiveAt,omitempty"`
+
+	// PassGrade 整体的合格等级：按预计正确率（ScoreEstimate.rate，界面上显示的那个整数）分档。
 	// 题库没有官方及格线时整个对象缺省。
-	// 做过的题不满一场正式考试的题数之前不给等级：grade 缺省，remaining 是还要再做几道。
+	// 做过的题不满一场正式考试的题数之前不给等级：grade 与 next 缺省，remaining 是还要再做几道。
 	PassGrade *PassGrade `json:"passGrade,omitempty"`
 
 	// QuestionCount 题库总题数
@@ -1185,7 +1230,7 @@ type Progress struct {
 
 	// Recent 近期正确率：窗口内的每次作答都算（含重做），回答「最近练得怎么样」。
 	// 窗口 = 请求时刻往前 windowDays × 24 小时（滚动），只统计 bank 参数指定的题库。
-	// ⚠️ 与合格等级用的当前掌握率（每题只看最近一次）是两个口径。
+	// ⚠️ 与合格等级用的预计正确率（ScoreEstimate）是两个口径。
 	Recent RecentAccuracy `json:"recent"`
 
 	// SeenCount 做过的题数（去重）
@@ -1312,7 +1357,7 @@ type RatingInput struct {
 
 // RecentAccuracy 近期正确率：窗口内的每次作答都算（含重做），回答「最近练得怎么样」。
 // 窗口 = 请求时刻往前 windowDays × 24 小时（滚动），只统计 bank 参数指定的题库。
-// ⚠️ 与合格等级用的当前掌握率（每题只看最近一次）是两个口径。
+// ⚠️ 与合格等级用的预计正确率（ScoreEstimate）是两个口径。
 type RecentAccuracy struct {
 	// AttemptCount 窗口内的作答次数（含重做）；没有作答时为 0
 	AttemptCount int `json:"attemptCount"`
@@ -1389,6 +1434,30 @@ type ScheduleResult struct {
 
 // ScheduleResultState 调度后的卡片状态
 type ScheduleResultState string
+
+// ScoreChange 预计正确率与 days 天前相比的变化。rate 缺省，或 days 天前做过的题还不够时，整个对象缺省
+type ScoreChange struct {
+	// Days 与多少天前比
+	Days int `json:"days"`
+
+	// Points 变化的百分点（现在 − 当时），可正可负可为 0
+	Points int `json:"points"`
+}
+
+// ScoreEstimate 预计正确率：现在从整个题库随机抽题，预计能对百分之几。
+// 按每道题上次对错与隔了多久估算，用本人近期的重做校准；没做过的题按本人第一次做题的正确率算。
+// 与题库有没有官方及格线无关，都给。
+// 做过的题不满一场正式考试的题数（题库没写时用后端的默认门槛）之前不给数：rate 缺省，remaining 是还要再做几道。
+type ScoreEstimate struct {
+	// Change 预计正确率与 days 天前相比的变化。rate 缺省，或 days 天前做过的题还不够时，整个对象缺省
+	Change *ScoreChange `json:"change,omitempty"`
+
+	// Rate 预计正确率（0–100，四舍五入）；做过的题不够时缺省
+	Rate *int `json:"rate,omitempty"`
+
+	// Remaining 还要再做几道（去重）才给 rate；0 表示 rate 已给出
+	Remaining int `json:"remaining"`
+}
 
 // SequentialCursor questionId 缺省 = 题库已全部做过一遍
 type SequentialCursor struct {
@@ -1503,7 +1572,7 @@ type Tag struct {
 // TagType defines model for Tag.Type.
 type TagType string
 
-// TagStat grade 是本标签的合格等级（与 PassGrade 同一套界线）。只有考纲域（type = domain）才有，
+// TagStat grade 是本标签的合格等级（与 PassGrade 同一套界线，但按掌握率 correct / total 分）。只有考纲域（type = domain）才有，
 // 且要做过的题够多（后端的门槛）、题库有官方及格线；否则缺省，界面显示「—」。
 type TagStat struct {
 	Correct int `json:"correct"`

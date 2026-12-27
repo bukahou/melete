@@ -8,6 +8,7 @@ import (
 
 	"github.com/bukahou/melete/backend/internal/api"
 	"github.com/bukahou/melete/backend/internal/bank"
+	"github.com/bukahou/melete/backend/internal/expectedscore"
 	"github.com/bukahou/melete/backend/internal/localize"
 	"github.com/bukahou/melete/backend/internal/passgrade"
 	"github.com/bukahou/melete/backend/internal/question"
@@ -71,6 +72,14 @@ func toAPIActivity(a *study.Activity) api.Activity {
 	return out
 }
 
+func toAPIScoreEstimate(e expectedscore.Estimate) api.ScoreEstimate {
+	out := api.ScoreEstimate{Rate: e.Rate, Remaining: e.Remaining}
+	if e.Change != nil {
+		out.Change = &api.ScoreChange{Days: e.Change.Days, Points: e.Change.Points}
+	}
+	return out
+}
+
 func toAPIPassGrade(j *passgrade.Judgement) *api.PassGrade {
 	if j == nil {
 		return nil
@@ -79,7 +88,14 @@ func toAPIPassGrade(j *passgrade.Judgement) *api.PassGrade {
 	for i, b := range j.Bands {
 		bands[i] = api.GradeBand{Grade: api.Grade(b.Grade), MinRate: b.Min, MaxRate: b.Max}
 	}
-	return &api.PassGrade{Grade: toAPIGrade(j.Grade), Remaining: j.Remaining, Bands: bands}
+	out := &api.PassGrade{
+		Grade: toAPIGrade(j.Grade), Remaining: j.Remaining,
+		PassRate: j.Pass, SafetyRate: j.Safety, Bands: bands,
+	}
+	if j.Next != nil {
+		out.Next = &api.PassLineGap{Line: api.PassLineGapLine(j.Next.Line), Points: j.Next.Points}
+	}
+	return out
 }
 
 func toAPIGrade(g *passgrade.Grade) *api.Grade {

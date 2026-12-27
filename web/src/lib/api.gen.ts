@@ -780,8 +780,8 @@ export interface components {
             attemptCount: number;
             /**
              * @description 作答为对的次数（含重做）。练习正确率 = attemptCorrectCount / attemptCount。
-             *     ⚠️ 与「当前掌握率」= correctCount / seenCount（每题只看最近一次）是**两个口径**（P9 #9）：
-             *     前者回答「我练得怎么样」，后者回答「现在去考能不能过」。
+             *     ⚠️ 与「当前掌握率」= correctCount / seenCount（每题只看最近一次）是**两个口径**（P9 #9）。
+             *     两者都不回答「现在去考能对多少」—— 那个看 estimate。
              */
             attemptCorrectCount: number;
             /**
@@ -794,12 +794,13 @@ export interface components {
             /** Format: date-time */
             lastActiveAt?: string;
             recent: components["schemas"]["RecentAccuracy"];
+            estimate: components["schemas"]["ScoreEstimate"];
             passGrade?: components["schemas"]["PassGrade"];
         };
         /**
          * @description 近期正确率：窗口内的每次作答都算（含重做），回答「最近练得怎么样」。
          *     窗口 = 请求时刻往前 windowDays × 24 小时（滚动），只统计 bank 参数指定的题库。
-         *     ⚠️ 与合格等级用的当前掌握率（每题只看最近一次）是两个口径。
+         *     ⚠️ 与合格等级用的预计正确率（ScoreEstimate）是两个口径。
          */
         RecentAccuracy: {
             /** @description 窗口天数，界面显示「近 N 天」 */
@@ -808,6 +809,26 @@ export interface components {
             attemptCount: number;
             /** @description 窗口内的正确率（0–100，四舍五入）。作答次数少于后端的门槛时缺省，界面显示「—」 */
             rate?: number;
+        };
+        /**
+         * @description 预计正确率：现在从整个题库随机抽题，预计能对百分之几。
+         *     按每道题上次对错与隔了多久估算，用本人近期的重做校准；没做过的题按本人第一次做题的正确率算。
+         *     与题库有没有官方及格线无关，都给。
+         *     做过的题不满一场正式考试的题数（题库没写时用后端的默认门槛）之前不给数：rate 缺省，remaining 是还要再做几道。
+         */
+        ScoreEstimate: {
+            /** @description 预计正确率（0–100，四舍五入）；做过的题不够时缺省 */
+            rate?: number;
+            /** @description 还要再做几道（去重）才给 rate；0 表示 rate 已给出 */
+            remaining: number;
+            change?: components["schemas"]["ScoreChange"];
+        };
+        /** @description 预计正确率与 days 天前相比的变化。rate 缺省，或 days 天前做过的题还不够时，整个对象缺省 */
+        ScoreChange: {
+            /** @description 与多少天前比 */
+            days: number;
+            /** @description 变化的百分点（现在 − 当时），可正可负可为 0 */
+            points: number;
         };
         /**
          * @description 合格等级。界线由后端按题库的官方及格线算出（各档范围见 PassGrade.bands），客户端只显示，⛔ 不自己按阈值分档。
@@ -823,16 +844,31 @@ export interface components {
             maxRate?: number;
         };
         /**
-         * @description 整体的合格等级：按当前掌握率（correctCount / seenCount，每题只看最近一次）分档。
+         * @description 整体的合格等级：按预计正确率（ScoreEstimate.rate，界面上显示的那个整数）分档。
          *     题库没有官方及格线时整个对象缺省。
-         *     做过的题不满一场正式考试的题数之前不给等级：grade 缺省，remaining 是还要再做几道。
+         *     做过的题不满一场正式考试的题数之前不给等级：grade 与 next 缺省，remaining 是还要再做几道。
          */
         PassGrade: {
             grade?: components["schemas"]["Grade"];
+            /** @description 合格线：官方及格分换算成的正确率（%） */
+            passRate: number;
+            /** @description 安全线（%），与 BankMeta.safetyRate 是同一个数 */
+            safetyRate: number;
+            next?: components["schemas"]["PassLineGap"];
             /** @description 还要再做几道（去重）才给等级；0 表示 grade 已给出 */
             remaining: number;
             /** @description 本题库四档的范围（A → D），界面「等级说明」直接渲染 */
             bands: components["schemas"]["GradeBand"][];
+        };
+        /** @description 离下一条线还差几个百分点。没有等级，或已经在安全线以上时缺省 */
+        PassLineGap: {
+            /**
+             * @description pass = 还没过合格线，下一条是合格线 · safety = 过了合格线，下一条是安全线
+             * @enum {string}
+             */
+            line: "pass" | "safety";
+            /** @description 还差几个百分点 */
+            points: number;
         };
         CurrentBank: {
             /** @description source 为 none 时缺省 */
@@ -844,7 +880,7 @@ export interface components {
             source: "chosen" | "recent" | "none";
         };
         /**
-         * @description grade 是本标签的合格等级（与 PassGrade 同一套界线）。只有考纲域（type = domain）才有，
+         * @description grade 是本标签的合格等级（与 PassGrade 同一套界线，但按掌握率 correct / total 分）。只有考纲域（type = domain）才有，
          *     且要做过的题够多（后端的门槛）、题库有官方及格线；否则缺省，界面显示「—」。
          */
         TagStat: {
