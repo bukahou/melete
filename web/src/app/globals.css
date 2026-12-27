@@ -244,7 +244,7 @@ body {
 .meter > span:last-child { border-radius: 0 4px 4px 0; }
 
 /* 合格判定的横条：0–100% 的一根尺，合格线往右是绿色区（过了安全线更深），标记是现在的位置。
-   ⛔ 不用强调色 —— 它不能点。标记外圈用卡片底色描一圈，压在哪一段上都看得清。 */
+   ⛔ 不用强调色 —— 它不能点。标记外圈用所在的底色（卡片 / 纸）描一圈，压在哪一段上都看得清。 */
 .ruler { position: relative; height: 23px; }
 .ruler-track { position: absolute; inset: 6px 0 auto; height: 10px; border-radius: 5px; overflow: hidden; background: var(--color-track); }
 .ruler-track > span { position: absolute; inset-block: 0; }
@@ -253,6 +253,7 @@ body {
 .ruler-fill { left: 0; background: color-mix(in oklab, var(--color-ink) 38%, var(--color-track)); }
 .ruler-mark { position: absolute; top: 0; width: 6px; height: 22px; margin-left: -3px; border-radius: 3px;
               background: var(--color-ink); box-shadow: 0 0 0 2px var(--color-raise); }
+.sheet .ruler-mark { box-shadow: 0 0 0 2px var(--color-sheet); }
 .ruler-tick { position: absolute; top: 16px; width: 1px; height: 7px; background: var(--color-muted); }
 
 /* ---- 学习台部件 ---- */
