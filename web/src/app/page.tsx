@@ -3,7 +3,7 @@ import { ChevronRight, Search, Settings2 } from "lucide-react";
 import { getBank, resolveStudyBank, getMyProgress, getMyResume, listBanks, type Progress } from "@/lib/api";
 import { tagTypeLabel } from "@/lib/claims";
 import { BankList } from "@/components/home/BankList";
-import { CardChevron, CardPair, CardTitle, DrillTiles, HistoryFigures, HOME_CARD, HomeFrame } from "@/components/home/HomeParts";
+import { CardChevron, CardPair, CardTitle, DrillTiles, Figure, FigurePair, HOME_CARD, HomeFrame } from "@/components/home/HomeParts";
 import { PassEstimate, type HomeT } from "@/components/home/PassEstimate";
 import { ResumePill } from "@/components/home/ResumePill";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -30,11 +30,10 @@ function History({ t, progress }: { t: HomeT; progress: Progress }) {
   return (
     <Link href="/history" className={`${HOME_CARD} group flex flex-col`}>
       <CardTitle side={<CardChevron />}>{t("historyTitle")}</CardTitle>
-      <HistoryFigures
-        t={t}
-        recent={{ label: t("historyRecent", { days: recent.windowDays }), value: recent.attemptCount, unit: t("historyRecentUnit") }}
-        total={attemptCount}
-      />
+      <FigurePair>
+        <Figure label={t("historyRecent", { days: recent.windowDays })} value={recent.attemptCount} unit={t("historyRecentUnit")} />
+        <Figure label={t("historyTotal")} value={attemptCount} />
+      </FigurePair>
     </Link>
   );
 }

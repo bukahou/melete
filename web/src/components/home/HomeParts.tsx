@@ -3,7 +3,7 @@ import { CalendarRange, ChevronRight, Layers, Shuffle, SlidersHorizontal } from 
 import type { HomeT } from "./PassEstimate";
 
 /**
- * 首页的骨架部件。首页（app/page.tsx）与登录页背后的外壳（GuestShell）用的是同一套 ——
+ * 首页的骨架部件（Figure / FigurePair 学习履历页也用）。首页（app/page.tsx）与登录页背后的外壳（GuestShell）用的是同一套 ——
  * 尺寸、断点只写在这里，⛔ 不在两边各写一份。
  *
  * 断点看【内容区】的宽度（容器查询），不看窗口：侧栏占掉 84px，按窗口算会在中间宽度上挤成一团。
@@ -64,16 +64,9 @@ export function Figure({ label, value, unit }: { label: string; value: React.Rea
   );
 }
 
-/** 学习履历的两个数：近 N 天做了多少题、总解答数（都含重做）。⛔ 不放正确率 —— 首页只留合格判定那一个百分比。 */
-export function HistoryFigures({ t, recent, total }: {
-  t: HomeT; recent: { label: string; value: React.ReactNode; unit?: string }; total: React.ReactNode;
-}) {
-  return (
-    <div className="my-auto grid grid-cols-2 gap-4">
-      <Figure {...recent} />
-      <Figure label={t("historyTotal")} value={total} />
-    </div>
-  );
+/** 并排的两个 Figure，在旁边那一栏更高时居中。⛔ 不放正确率 —— 总体的百分比只留合格判定那一个。 */
+export function FigurePair({ children }: { children: React.ReactNode }) {
+  return <div className="my-auto grid grid-cols-2 gap-4">{children}</div>;
 }
 
 /** 过去问演练的四个入口：窄屏 2×2，内容区够宽时一排四个。base 缺省 = 只是画（登录页背后的外壳）。 */

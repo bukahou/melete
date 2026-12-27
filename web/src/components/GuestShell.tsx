@@ -1,6 +1,6 @@
 import { ChevronRight, Search } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
-import { CardChevron, CardPair, CardTitle, DrillTiles, HistoryFigures, HOME_CARD, HomeFrame } from "@/components/home/HomeParts";
+import { CardChevron, CardPair, CardTitle, DrillTiles, Figure, FigurePair, HOME_CARD, HomeFrame } from "@/components/home/HomeParts";
 import { SideNav } from "@/components/SideNav";
 import type { Locale } from "@/i18n/locales";
 
@@ -34,7 +34,10 @@ export async function GuestShell() {
           <CardPair>
             <section className={`${HOME_CARD} flex flex-col`}>
               <CardTitle side={<CardChevron />}>{t("historyTitle")}</CardTitle>
-              <HistoryFigures t={t} recent={{ label: t("guestRecent"), value: dash }} total={dash} />
+              <FigurePair>
+                <Figure label={t("guestRecent")} value={dash} />
+                <Figure label={t("historyTotal")} value={dash} />
+              </FigurePair>
             </section>
             <section className={HOME_CARD}>
               <CardTitle side={<CardChevron />}>{t("passTitle")}</CardTitle>
