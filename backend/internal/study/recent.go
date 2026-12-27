@@ -18,7 +18,7 @@ const (
 
 // RecentAccuracy 是近期正确率：窗口内的每次作答都算（含重做），回答「最近练得怎么样」。
 //
-// ⚠️ 与合格等级用的当前掌握率（每题只看最近一次）是两个口径。
+// ⚠️ 与合格等级用的预计正确率（见 expectedscore）是两个口径。
 type RecentAccuracy struct {
 	WindowDays   int
 	AttemptCount int

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bukahou/melete/backend/internal/expectedscore"
 	"github.com/bukahou/melete/backend/internal/passgrade"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
@@ -27,9 +28,13 @@ type Progress struct {
 	// DueCount 已到期、等着复习的题数（FSRS）。⛔ 不含从没做过的题。
 	DueCount     int          `db:"due_count"`
 	LastActiveAt sql.NullTime `db:"last_active_at"`
+	// AsOf 是统计的时刻，取数据库的时钟：attempt.created_at 也是数据库写的，两边同一个钟。
+	AsOf time.Time `db:"as_of"`
 	// Recent 是近期正确率（窗口内每次作答都算）。
 	Recent RecentAccuracy `db:"-"`
-	// PassGrade 是整体的合格等级（当前掌握率分档）；nil 表示题库没有官方及格线。
+	// Estimate 是预计正确率：现在从整个题库随机抽题，预计能对百分之几。
+	Estimate expectedscore.Estimate `db:"-"`
+	// PassGrade 是整体的合格等级（按 Estimate.Rate 分档）；nil 表示题库没有官方及格线。
 	PassGrade *passgrade.Judgement `db:"-"`
 }
 
@@ -41,7 +46,7 @@ type TagStat struct {
 	I18n    sql.NullString `db:"i18n"`
 	Total   int            `db:"total"`
 	Correct int            `db:"correct"`
-	// Grade 只有考纲域才有，且要做过的题够多、题库有官方及格线（见 passgrade.DomainGrade）。
+	// Grade 按掌握率（Correct / Total）分档；只有考纲域才有，且要做过的题够多、题库有官方及格线（见 passgrade.DomainGrade）。
 	Grade *passgrade.Grade `db:"-"`
 }
 
@@ -108,8 +113,37 @@ const latestAttempt = `
 		GROUP BY question_id
 	) m ON m.max_id = a.id`
 
-// LoadProgress 汇总某题库的学习进度。
+// LoadProgress 汇总某题库的学习进度：各项计数、近期正确率、预计正确率与合格等级。
 func (s *service) LoadProgress(ctx context.Context, accountID userid.UserID, slug string) (*Progress, error) {
+	p, err := s.loadCounts(ctx, accountID, slug)
+	if err != nil {
+		return nil, err
+	}
+	if p.Recent, err = s.loadRecentAccuracy(ctx, accountID, slug); err != nil {
+		return nil, err
+	}
+	exam, err := s.loadExam(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	history, err := s.loadAttemptHistory(ctx, accountID, slug)
+	if err != nil {
+		return nil, err
+	}
+	p.Estimate = expectedscore.EstimateScore(history, p.QuestionCount, exam.Questions(), p.AsOf)
+	scale, ok, err := exam.Scale()
+	if err != nil {
+		return nil, fmt.Errorf("题库 %q: %w", slug, err)
+	}
+	if ok {
+		j := scale.Judge(p.Estimate.Rate, p.Estimate.Remaining)
+		p.PassGrade = &j
+	}
+	return p, nil
+}
+
+// loadCounts 只取各项计数（Progress 里直接来自数据库的那些字段）。
+func (s *service) loadCounts(ctx context.Context, accountID userid.UserID, slug string) (*Progress, error) {
 	var p Progress
 	// 聚合先按 bank_id 分组算好再 LEFT JOIN 回题库行 —— 这样题库行【永远存在】，
 	// 没有作答只是各项为 0。
@@ -137,7 +171,8 @@ func (s *service) LoadProgress(ctx context.Context, accountID userid.UserID, slu
 		  (SELECT COUNT(*) FROM card c
 		     JOIN question q3 ON q3.id = c.question_id AND q3.bank_id = b.id
 		   WHERE c.user_id = ? AND c.due <= UTC_TIMESTAMP()) AS due_count,
-		  agg.last_active_at
+		  agg.last_active_at,
+		  UTC_TIMESTAMP() AS as_of
 		FROM bank b
 		LEFT JOIN (
 		  SELECT q.bank_id,
@@ -156,21 +191,6 @@ func (s *service) LoadProgress(ctx context.Context, accountID userid.UserID, slu
 	}
 	if err != nil {
 		return nil, fmt.Errorf("统计进度: %w", err)
-	}
-	if p.Recent, err = s.loadRecentAccuracy(ctx, accountID, slug); err != nil {
-		return nil, err
-	}
-	exam, err := s.loadExam(ctx, slug)
-	if err != nil {
-		return nil, err
-	}
-	scale, ok, err := exam.Scale()
-	if err != nil {
-		return nil, fmt.Errorf("题库 %q: %w", slug, err)
-	}
-	if ok {
-		j := scale.Judge(p.SeenCount, p.CorrectCount, exam.Questions())
-		p.PassGrade = &j
 	}
 	return &p, nil
 }
@@ -326,7 +346,7 @@ func (s *service) fillFocusSize(ctx context.Context, accountID userid.UserID, ba
 		if err := s.db.GetContext(ctx, &bankSlug, `SELECT slug FROM bank WHERE id = ?`, bankID); err != nil {
 			return fmt.Errorf("查询题库: %w", err)
 		}
-		p, err := s.LoadProgress(ctx, accountID, bankSlug)
+		p, err := s.loadCounts(ctx, accountID, bankSlug)
 		if err != nil {
 			return err
 		}

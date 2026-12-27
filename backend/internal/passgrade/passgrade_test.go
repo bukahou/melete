@@ -89,31 +89,57 @@ func TestBands(t *testing.T) {
 	}
 }
 
-func TestJudgeWaitsForOneExam(t *testing.T) {
+func TestJudgeWithoutRate(t *testing.T) {
+	j := Scale{Pass: 72, Safety: 82, Floor: 57}.Judge(nil, 53)
+	if j.Grade != nil || j.Next != nil {
+		t.Fatalf("没有预计正确率：应不给等级，也不说离线还差多少，得到 %+v", j)
+	}
+	if j.Remaining != 53 {
+		t.Fatalf("还差的题数应原样带出 53，得到 %d", j.Remaining)
+	}
+	if j.Pass != 72 || j.Safety != 82 || len(j.Bands) != 4 {
+		t.Fatalf("两条线与四档范围不论给不给等级都要带，得到 %+v", j)
+	}
+}
+
+func TestJudgeByRate(t *testing.T) {
 	s := Scale{Pass: 72, Safety: 82, Floor: 57}
+	cases := []struct {
+		rate  int
+		grade Grade
+		next  *Gap
+	}{
+		{0, GradeD, &Gap{LinePass, 72}},
+		{56, GradeD, &Gap{LinePass, 16}},
+		{57, GradeC, &Gap{LinePass, 15}},
+		{71, GradeC, &Gap{LinePass, 1}},
+		{72, GradeB, &Gap{LineSafety, 10}}, // 正好在合格线上就算过线
+		{81, GradeB, &Gap{LineSafety, 1}},
+		{82, GradeA, nil},
+		{100, GradeA, nil},
+	}
+	for _, c := range cases {
+		j := s.Judge(&c.rate, 0)
+		if j.Grade == nil || *j.Grade != c.grade || j.Remaining != 0 {
+			t.Errorf("%d%%：得到 %+v，期望 %s 档", c.rate, j, c.grade)
+		}
+		if (j.Next == nil) != (c.next == nil) || (j.Next != nil && *j.Next != *c.next) {
+			t.Errorf("%d%%：下一条线得到 %+v，期望 %+v", c.rate, j.Next, c.next)
+		}
+	}
+}
 
-	j := s.Judge(0, 0, 65)
-	if j.Grade != nil || j.Remaining != 65 {
-		t.Fatalf("一题没做：应不给等级、还差 65，得到 %+v", j)
-	}
-	j = s.Judge(64, 64, 65)
-	if j.Grade != nil || j.Remaining != 1 {
-		t.Fatalf("差一题：即使全对也不给等级，得到 %+v", j)
-	}
-	j = s.Judge(65, 53, 65) // 81.5%
-	if j.Grade == nil || *j.Grade != GradeB || j.Remaining != 0 {
-		t.Fatalf("做满一场：应给 B，得到 %+v", j)
-	}
-	if len(j.Bands) != 4 {
-		t.Fatalf("不论给不给等级都要带四档范围，得到 %d 档", len(j.Bands))
-	}
-
-	// 题库没写一场考试的题数：做过一道就给
-	if j := s.Judge(0, 0, 0); j.Grade != nil || j.Remaining != 1 {
-		t.Fatalf("没写考试题数、一题没做：应还差 1，得到 %+v", j)
-	}
-	if j := s.Judge(1, 1, 0); j.Grade == nil || *j.Grade != GradeA {
-		t.Fatalf("没写考试题数、做过一道：应给等级，得到 %+v", j)
+// 安全线与合格线重合时，过了合格线就没有下一条线，⛔ 不能给出「还差 0 个点」。
+func TestJudgeWhenLinesCoincide(t *testing.T) {
+	s := Scale{Pass: 72, Safety: 72, Floor: 57}
+	for rate := 0; rate <= 100; rate++ {
+		j := s.Judge(&rate, 0)
+		if j.Next != nil && j.Next.Points <= 0 {
+			t.Fatalf("%d%%：离下一条线的点数应大于 0，得到 %+v", rate, *j.Next)
+		}
+		if passed := rate >= 72; passed != (j.Next == nil) {
+			t.Fatalf("%d%%：得到下一条线 %+v", rate, j.Next)
+		}
 	}
 }
 
