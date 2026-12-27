@@ -442,6 +442,7 @@ func (s *Server) GetMyProgress(ctx context.Context, req api.GetMyProgressRequest
 		AttemptCorrectCount: p.AttemptCorrectCount,
 		DueCount:            p.DueCount,
 		Recent:              toAPIRecentAccuracy(p.Recent),
+		Estimate:            toAPIScoreEstimate(p.Estimate),
 		PassGrade:           toAPIPassGrade(p.PassGrade),
 	}
 	if p.LastActiveAt.Valid {

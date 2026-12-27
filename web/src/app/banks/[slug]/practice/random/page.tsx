@@ -9,7 +9,7 @@ export const revalidate = 0;
 
 /**
  * 4.4 随机（P9 #19）：进入时选题数 —— 10 / 20 / 一场考试。
- * 碎片时间最常用 10 题；「一场考试」就是模拟考，与合格判断同一个题数口径。
+ * 碎片时间最常用 10 题；「一场考试」就是模拟考，与合格判定同一个题数口径。
  */
 export default async function RandomPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

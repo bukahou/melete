@@ -96,28 +96,52 @@ func (s Scale) Bands() []Band {
 	}
 }
 
+// Line 是正确率要跨过的一条线。
+type Line string
+
+const (
+	LinePass   Line = "pass"   // 合格线
+	LineSafety Line = "safety" // 安全线
+)
+
+// Gap 是离下一条线还差几个百分点，恒大于 0。
+type Gap struct {
+	Line   Line
+	Points int
+}
+
 // Judgement 是一个题库整体的合格判断。
 type Judgement struct {
 	Grade     *Grade // nil = 做过的题还不够，暂不给等级
 	Remaining int    // 还要再做几道（去重）才给等级；0 表示已给出
+	Pass      int    // 合格线
+	Safety    int    // 安全线
+	Next      *Gap   // nil = 暂不给等级，或已经在安全线以上
 	Bands     []Band
 }
 
-// Judge 用当前掌握率（每题只看最近一次：correct / seen）给整个题库分档。
+// Judge 用预计正确率给整个题库分档。
 //
-// 做过的题不满一场考试的题数之前不给等级：只做了几道就判 A，这个结论没有意义。
-// examQuestions 为 0（题库没写）时，做过一道就给。
-func (s Scale) Judge(seen, correct, examQuestions int) Judgement {
-	need := max(examQuestions, 1)
-	j := Judgement{Remaining: max(need-seen, 0), Bands: s.Bands()}
-	if j.Remaining == 0 {
-		g := s.GradeOf(correct, seen)
-		j.Grade = &g
+// rate 是界面上显示的那个整数（见 expectedscore），⛔ 不传取整前的值：
+// 判档与显示用同一个数，才不会出现「显示 72%，却说没过 72 的线」。
+// rate 为 nil 表示做过的题还不够，remaining 是还要再做几道。
+func (s Scale) Judge(rate *int, remaining int) Judgement {
+	j := Judgement{Remaining: remaining, Pass: s.Pass, Safety: s.Safety, Bands: s.Bands()}
+	if rate == nil {
+		return j
+	}
+	g := s.GradeOf(*rate, 100)
+	j.Grade = &g
+	switch {
+	case *rate < s.Pass:
+		j.Next = &Gap{Line: LinePass, Points: s.Pass - *rate}
+	case *rate < s.Safety:
+		j.Next = &Gap{Line: LineSafety, Points: s.Safety - *rate}
 	}
 	return j
 }
 
-// DomainGrade 给一个考纲域分档；做过的题少于 DomainMinSeen 时返回 nil（不给等级）。
+// DomainGrade 按掌握率（每题只看最近一次）给一个考纲域分档；做过的题少于 DomainMinSeen 时返回 nil（不给等级）。
 func (s Scale) DomainGrade(correct, seen int) *Grade {
 	if seen < DomainMinSeen {
 		return nil

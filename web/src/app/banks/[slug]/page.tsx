@@ -16,6 +16,7 @@ import { tagTypeLabel, tagWeight } from "@/lib/claims";
 import { drillHref, listParams } from "@/lib/drillSpec";
 import type { DrillContext } from "@/lib/claims";
 import { getLocale, getTranslations } from "next-intl/server";
+import { HistoryOverall } from "@/components/HistoryOverall";
 import { Page, Section } from "@/components/Page";
 
 export const revalidate = 0;
@@ -28,7 +29,7 @@ export const revalidate = 0;
  *   考纲域 + 服务两张表。只有最后一块属于「学习履历」—— 留下它，其余删掉。
  *
  * 回答一个问题：**我哪里不会**。三层，从粗到细：
- *   全体（合格判断的同一个口径）→ 每个考纲域（IPA 再展开大分類）→ 知识对象（弱的在前）
+ *   全体（预计正确率，与首页同一个数）→ 每个考纲域（IPA 再展开大分類）→ 知识对象（弱的在前）
  * 每一行都能点 —— 点进去就练那一块（4.2 的同一个入口）。
  *
  * 第二步（it-pass 的「解答数 / 正答率」按天图表）上线时，这里加左侧子页导航。
@@ -37,12 +38,11 @@ export const revalidate = 0;
 type T = Awaited<ReturnType<typeof getTranslations<"history">>>;
 const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 100) : null);
 
-/** 一根尺：掌握率。line 给了就画一道竖线（只有「全体」画 —— P9 #7 不做分领域的合格判断）。 */
-function Meter({ rate, line }: { rate: number | null; line?: number }) {
+/** 一根尺：掌握率。⛔ 不画合格线 —— 合格判定只看整体，不分领域（P9 #7）。 */
+function Meter({ rate }: { rate: number | null }) {
   return (
     <div className="relative h-1.5 rounded-full bg-line-2">
       {rate != null && <span className="absolute inset-y-0 left-0 rounded-full bg-accent-ink" style={{ width: `${rate}%` }} />}
-      {line != null && <span className="absolute -bottom-1 -top-1 w-[2px] bg-ink" style={{ left: `${line}%` }} />}
     </div>
   );
 }
@@ -84,7 +84,7 @@ export default async function HistoryOverviewPage({
 }: { params: Promise<{ slug: string }>; searchParams: Promise<{ all?: string }> }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const [t, locale] = await Promise.all([getTranslations("history"), getLocale()]);
+  const [t, home, locale] = await Promise.all([getTranslations("history"), getTranslations("dash"), getLocale()]);
   let bank: BankDetail;
   try {
     bank = await getBank(slug);
@@ -104,9 +104,6 @@ export default async function HistoryOverviewPage({
   const byTopic = statOf(topicStats);
   const domainLabel = tagTypeLabel(meta, "domain", locale);
   const topicLabel = tagTypeLabel(meta, "topic", locale);
-  const total = bank.stats.questionCount;
-  const mastery = pct(progress.correctCount, progress.seenCount);
-  const practice = pct(progress.attemptCorrectCount, progress.attemptCount);
   const href = (tagIds: number[]) => drillHref(slug, { mode: "domain", tagIds } satisfies DrillContext);
 
   // IPA：考纲域下再展开大分類（分组不是标签，没有现成统计 —— 逐组问一次小结，量小）
@@ -140,29 +137,9 @@ export default async function HistoryOverviewPage({
               <Settings2 size={13} />{t("switchBank")}
             </Link>
           )}>
-      {/* 全体：与首页「合格判断」同一个口径 —— 掌握率（每题最近一次）对着安全线 */}
-      <Section title={t("overall")} side={meta.safetyRate != null ? t("safety", { line: meta.safetyRate }) : undefined}>
-        <div className="px-4 pt-4">
-          <div className="grid grid-cols-3 gap-4 pb-3">
-            {[
-              { label: t("answered"), value: progress.seenCount, unit: `/ ${total}` },
-              { label: t("mastery"), value: mastery ?? "—", unit: mastery != null ? "%" : undefined },
-              { label: t("practice"), value: practice ?? "—", unit: practice != null ? "%" : undefined },
-            ].map((f) => (
-              <div key={f.label} className="text-center">
-                <div className="text-[0.75rem] text-muted">{f.label}</div>
-                <div className="mt-1 text-[1.6rem] font-medium leading-none text-accent-ink tabular-nums">
-                  {f.value}{f.unit && <small className="ml-0.5 text-[0.78rem] text-muted">{f.unit}</small>}
-                </div>
-              </div>
-            ))}
-          </div>
-          <Meter rate={mastery} line={meta.safetyRate ?? undefined} />
-          <p className="mt-2 text-[0.72rem] text-muted">{t("masteryNote")}</p>
-        </div>
-      </Section>
+      <HistoryOverall t={t} home={home} progress={progress} examQuestions={meta.examQuestions} />
 
-      {/* 考纲域：⛔ 不画安全线 —— P9 #7 只看整体，不做分领域的合格判断 */}
+      {/* 考纲域 */}
       <Section title={domainLabel} side={t("weakHint")}>
         {domains.map((d, i) => {
           const s = byDomain.get(d.id);
