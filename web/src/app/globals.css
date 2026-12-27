@@ -42,9 +42,11 @@
   --color-src-community: #2e66b8;
   --color-src-ai: #a83578;
 
-  /* 状态色（status，不与来源色混用） */
+  /* 状态色（status，不与来源色混用）。caution = 差一点：介于 ok 与 warn 之间，⛔ 不拿题库来源的赭色顶替 */
   --color-ok: #337a4d;
+  --color-caution: #a3540f;
   --color-warn: #b3402e;
+  --color-track: #d9e6e7;     /* 横条的空槽 */
 
   /* 主操作 = 强调色（旧代码里的 cta 全部跟着变） */
   --color-cta: var(--color-accent);
@@ -78,7 +80,9 @@
   --color-src-community: #6394e0;
   --color-src-ai: #cf6ba6;
   --color-ok: #5fae7f;
+  --color-caution: #e09a52;
   --color-warn: #d9705c;
+  --color-track: #2b393b;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -100,7 +104,9 @@
     --color-src-community: #6394e0;
     --color-src-ai: #cf6ba6;
     --color-ok: #5fae7f;
+    --color-caution: #e09a52;
     --color-warn: #d9705c;
+    --color-track: #2b393b;
     color-scheme: dark;
   }
 }
@@ -174,23 +180,20 @@ body {
 .tile:hover { background: color-mix(in oklab, var(--color-accent-soft) 45%, var(--color-tile)); }
 
 /* 入口图标的彩色底块（浅彩色，用户裁定）。⚠️ 纯装饰 —— 身份由旁边的文字给，⛔ 颜色不承载含义 */
-.ico { display: inline-flex; align-items: center; justify-content: center; border-radius: 0.625rem; }
+.ico { display: inline-flex; align-items: center; justify-content: center; border-radius: 0.5625rem; }
 .ico-teal   { background: #d5ebee; color: #0b6a7c; }
 .ico-amber  { background: #fbe9cf; color: #a35a0c; }
 .ico-violet { background: #e9e3fa; color: #5f45b8; }
 .ico-rose   { background: #f9e0e8; color: #a8325a; }
-.ico-indigo { background: #e0e6fa; color: #3a55b8; }
 :root[data-theme="dark"] .ico-teal   { background: #183a40; color: #7fd0de; }
 :root[data-theme="dark"] .ico-amber  { background: #3a2c17; color: #f0b56a; }
 :root[data-theme="dark"] .ico-violet { background: #2c2545; color: #b9a6f2; }
 :root[data-theme="dark"] .ico-rose   { background: #3d2029; color: #f09ab6; }
-:root[data-theme="dark"] .ico-indigo { background: #1f2847; color: #9fb2f2; }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] .ico-teal   { background: #183a40; color: #7fd0de; }
   :root[data-theme="system"] .ico-amber  { background: #3a2c17; color: #f0b56a; }
   :root[data-theme="system"] .ico-violet { background: #2c2545; color: #b9a6f2; }
   :root[data-theme="system"] .ico-rose   { background: #3d2029; color: #f09ab6; }
-  :root[data-theme="system"] .ico-indigo { background: #1f2847; color: #9fb2f2; }
 }
 
 /* 印刷式强调：赭色荧光衬线 */
@@ -239,6 +242,18 @@ body {
 .meter > span { height: 100%; }
 .meter > span:first-child { border-radius: 4px 0 0 4px; }
 .meter > span:last-child { border-radius: 0 4px 4px 0; }
+
+/* 合格判定的横条：0–100% 的一根尺，合格线往右是绿色区（过了安全线更深），标记是现在的位置。
+   ⛔ 不用强调色 —— 它不能点。标记外圈用卡片底色描一圈，压在哪一段上都看得清。 */
+.ruler { position: relative; height: 23px; }
+.ruler-track { position: absolute; inset: 6px 0 auto; height: 10px; border-radius: 5px; overflow: hidden; background: var(--color-track); }
+.ruler-track > span { position: absolute; inset-block: 0; }
+.ruler-pass { background: color-mix(in oklab, var(--color-ok) 34%, var(--color-track)); }
+.ruler-safety { background: color-mix(in oklab, var(--color-ok) 68%, var(--color-track)); }
+.ruler-fill { left: 0; background: color-mix(in oklab, var(--color-ink) 38%, var(--color-track)); }
+.ruler-mark { position: absolute; top: 0; width: 6px; height: 22px; margin-left: -3px; border-radius: 3px;
+              background: var(--color-ink); box-shadow: 0 0 0 2px var(--color-raise); }
+.ruler-tick { position: absolute; top: 16px; width: 1px; height: 7px; background: var(--color-muted); }
 
 /* ---- 学习台部件 ---- */
 .chip { display: inline-block; border: 1px solid var(--color-line); border-radius: 3px; padding: .1rem .55rem; font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--color-muted); }
