@@ -29,7 +29,7 @@ export function EmailPanel({ account, options, onCancel, onDone }: {
   const form = useAccountForm();
   const { busy, run, submit, say, unanswered, post, errorsOf } = form;
   const { left, send } = useResendWait(options.code.resendAfter);
-  const { guard, dialog } = useReauth({ username: account.username ?? "", windowSeconds: options.reauthWindow });
+  const { guard, dialog } = useReauth({ username: account.username ?? "", windowSeconds: options.reauthWindow, toDo: "changeEmail" });
   const [address, setAddress] = useState("");
   const [step, setStep] = useState<"address" | "code">("address");
   const verifying = Boolean(account.email) && !account.emailVerified;

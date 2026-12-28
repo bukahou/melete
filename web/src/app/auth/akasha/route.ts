@@ -1,16 +1,22 @@
+import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { oidc } from "@/lib/auth";
-import { safeReturnPath } from "@/lib/session";
+import { commitTripCookie, decodeAccountId, readAccessToken, readTripCookie, safeReturnPath } from "@/lib/session";
+import { withTrip } from "@/lib/signInTrip";
 
 /**
- * 发起 Akasha 登录：直接把浏览器送去 api 的 /auth/oidc/start。
- * state / nonce / PKCE 全在 api 侧 —— web 这里没有任何事务状态。
- * next 只传本站路径；api 侧的白名单会再校一次。
- * 同源路径校验统一走 session-core（2026-10-21：这里此前是手写的前缀判定，放行 "/\" 与控制字符）。
+ * 发起第三方登录：直接把浏览器送去 api 的 /auth/oidc/start。
+ * 与上游之间的 state / nonce / PKCE 全在 api 侧；这里只记「这趟是从这个浏览器开始的」，回来时核对（lib/signInTrip.ts）。
+ *
+ * ?return= 登录好回到哪；?confirm=1 登录着的人再确认一次本人（管理员做要紧的事之前）：回来的还是同一个账号才回到那里。
  */
 export async function GET(req: Request) {
-  const next = safeReturnPath(new URL(req.url).searchParams.get("return"));
+  const asked = new URL(req.url).searchParams;
+  const confirming = asked.has("confirm") ? decodeAccountId(await readAccessToken()) : null;
+  const key = randomBytes(24).toString("base64url");
   const start = new URL(`${oidc.apiPublicBase}/auth/oidc/start`);
-  start.searchParams.set("next", next);
-  return NextResponse.redirect(start);
+  start.searchParams.set("next", `/auth/callback?attempt=${key}`);
+  const out = NextResponse.redirect(start, { headers: { "cache-control": "no-store" } });
+  commitTripCookie(out, withTrip(await readTripCookie(), { key, returnTo: safeReturnPath(asked.get("return")), ...(confirming ? { confirming } : {}) }));
+  return out;
 }

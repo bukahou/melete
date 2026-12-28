@@ -54,6 +54,10 @@ export type MyAccess = components["schemas"]["MyAccess"];
 export type MyProfile = components["schemas"]["MyProfile"];
 export type AdminUser = components["schemas"]["AdminUser"];
 export type AdminUserPage = components["schemas"]["AdminUserPage"];
+export type AdminUserDetail = components["schemas"]["AdminUserDetail"];
+export type Lockouts = components["schemas"]["Lockouts"];
+export type SetupCode = components["schemas"]["SetupCode"];
+export type MailReport = components["schemas"]["MailReport"];
 export type AccountOverview = components["schemas"]["AccountOverview"];
 export type StudySession = components["schemas"]["StudySession"];
 

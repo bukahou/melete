@@ -16,6 +16,7 @@ export type FieldName = "username" | "email" | "code" | "password" | "name";
 export const ACCOUNT_FLOWS = [
   "signIn", "registerCode", "register", "recoveryCode", "recovery", "recoveryLink", "setup",
   "rename", "reauth", "passwordCode", "changePassword", "emailCode", "changeEmail",
+  "createAccount", "issueSetupCode", "unlock", // 管理员的
 ] as const;
 export type AccountFlow = (typeof ACCOUNT_FLOWS)[number];
 
@@ -87,6 +88,9 @@ const BY_FLOW: Partial<Record<AccountFlow, Partial<Record<FailureReason, Rule>>>
   reauth: { invalid_credentials: { text: "password", field: "password" } },
   emailCode: { invalid_request: { text: "sameEmail", field: "email" } },
   changeEmail: { email_taken: { text: "emailTakenByOther" } },
+  createAccount: {
+    email_taken: { text: "emailTakenByOther", field: "email" }, invalid_request: { text: "name", field: "name" }, method_not_allowed: { text: "creationClosed" },
+  },
 };
 
 /**
@@ -100,6 +104,7 @@ const MAYBE_DONE: Partial<Record<AccountFlow, { reasons: FailureReason[]; text: 
   setup: { reasons: ["invalid_code"], text: "maybeSet" },
   changePassword: { reasons: ["invalid_code"], text: "maybeSet" },
   changeEmail: { reasons: ["invalid_code"], text: "maybeEmailChanged" },
+  createAccount: { reasons: ["username_taken"], text: "maybeCreated" },
 };
 
 /** 新密码的每一种问题 → 要不要用到位数 */

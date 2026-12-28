@@ -18,14 +18,14 @@ export type {
   Bank, BankDetail, Tag, QuestionSummary, QuestionDetail, QuestionPage,
   AnswerClaim, Choice, Reference, AttemptResult, ScheduleResult, DrillMode,
   Progress, Grade, TagStat, Resume, FocusCursor, DrillContext, Overview, StudySession,
-  SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUser, AdminUserPage, Tier, CurrentBank, SetSummary, DrillCursor, BankSession, TermSummary, TermDetail,
+  SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUser, AdminUserPage, AdminUserDetail, Lockouts, MailReport, Tier, CurrentBank, SetSummary, DrillCursor, BankSession, TermSummary, TermDetail,
 } from "./claims";
 export { voteDistribution, hasDisagreement, DRILL_MODES, parseDrillMode } from "./claims";
 
 import type {
   Bank, BankDetail, Tag, QuestionDetail, QuestionPage, AttemptResult, DrillMode,
   Progress, TagStat, Resume, DrillContext, Overview, StudySession,
-  SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUserPage, CurrentBank, SetSummary, TermSummary, TermDetail,
+  SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUserPage, AdminUserDetail, Lockouts, MailReport, CurrentBank, SetSummary, TermSummary, TermDetail,
 } from "./claims";
 
 import { headers } from "next/headers";
@@ -229,6 +229,17 @@ export const getMyProfile = () => get<MyProfile>("/me/profile", 0, true);
 
 /** admin：用户列表。非 admin 拿到 404。 */
 export const listAdminUsers = (page = 1) => get<AdminUserPage>(`/admin/users?page=${page}&pageSize=50`, 0, true);
+
+// 下面三个这个环境没开用户名 + 密码的账号时也是 404。新建账号、发设定码、解锁要转交访客地址、可能换令牌，在 lib/accountRelay.ts。
+
+/** admin：一个用户，另有能不能重置密码、锁没锁着。 */
+export const getAdminUser = (userId: string) => get<AdminUserDetail>(`/admin/users/${encodeURIComponent(userId)}`, 0, true);
+
+/** admin：现在因为连错太多次锁着的账号与来源。 */
+export const getLockouts = () => get<Lockouts>("/admin/lockouts", 0, true);
+
+/** admin：最近寄信的情况。 */
+export const getMailReport = () => get<MailReport>("/admin/mail", 0, true);
 
 /** 服务端调用：升级 / 降级（admin 页面表单 → BFF 路由 → 这里）。409 = 目标是 admin。 */
 export async function setUserTier(userId: string, tier: "basic" | "advanced"): Promise<{ ok: true } | { ok: false; status: number }> {

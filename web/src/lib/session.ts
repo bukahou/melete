@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { oidc } from "./auth";
 import { postAuth } from "./authApi";
+import { TRIP_TTL_S } from "./signInTrip";
 import { takeTurn } from "./tokenTurns";
 import {
   ACCESS_COOKIE,
@@ -98,6 +99,28 @@ export async function readDeviceCredential(): Promise<string | null> {
   return (await cookies()).get(deviceCookieName())?.value ?? null;
 }
 
+/**
+ * 出发去第三方登录的几趟（signInTrip.ts）。名字的规矩同设备凭据：线上带 `__Host-`，别的子域名塞不进来 ——
+ * 塞得进来的话，回来时的核对就没有意义了。
+ */
+function tripCookieName(): string {
+  return cookieBase().secure ? "__Host-melete_trip" : "melete_trip";
+}
+
+export async function readTripCookie(): Promise<string | null> {
+  return (await cookies()).get(tripCookieName())?.value ?? null;
+}
+
+/** null = 一趟都没有了，清掉。 */
+export function commitTripCookie(res: CookieWriter, trips: string | null): void {
+  if (trips === null) {
+    // __Host- 的 cookie 清掉时也要带 Secure 与 Path=/，不然浏览器不理
+    res.cookies.set(tripCookieName(), "", { ...cookieBase(), maxAge: 0 });
+    return;
+  }
+  res.cookies.set(tripCookieName(), trips, { ...cookieBase(), maxAge: TRIP_TTL_S });
+}
+
 /** 当前请求的 access token；没有则未登录。 */
 export async function readAccessToken(): Promise<string | null> {
   return (await cookies()).get(ACCESS_COOKIE)?.value ?? null;
@@ -132,6 +155,18 @@ export function renewSession(refreshToken: string, visitor: Headers): Promise<Re
     const renewal = await refreshWithApi(refreshToken, visitor);
     if (renewal.pair) replaced(renewal.pair);
     return renewal;
+  });
+}
+
+/**
+ * 这个浏览器换上了新的登录 next：原来的那条没有人再用了，结束它。
+ * 还是同一个账号时，别的标签页拿着旧的来，直接换给它新的（见 tokenTurns）。结束不了只留痕，不影响新的登录。
+ */
+export async function replaceSession(oldRefresh: string, next: TokenPair, sameAccount: boolean, visitor: Headers): Promise<void> {
+  await takeTurn(oldRefresh, async (latest, replaced) => {
+    await postAuth("/auth/logout", { refreshToken: latest?.refreshToken ?? oldRefresh }, visitor)
+      .catch((e) => logAuth("session.replace-failed", { cause: e instanceof Error ? e.name : "unknown" }));
+    if (sameAccount) replaced(next);
   });
 }
 

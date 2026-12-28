@@ -373,9 +373,10 @@ export interface paths {
          *     后端替所有客户端走完往返（state / nonce / PKCE 存在签名 cookie 里），两端登进的是同一个账号。
          *     登录结束后按 next 把浏览器送回发起方：
          *     · iOS 成功：302 `melete://auth/callback#access_token=…&refresh_token=…&expires_in=…`
-         *     · web 成功：302 `{WEB_ORIGIN}/auth/callback?ticket=<refresh_token>&next=…`，
-         *       web 服务端拿 ticket 去 /auth/refresh 换新的一对（轮换让 URL 里的票用一次即废）
-         *     · 失败：302 回发起方（iOS 是 `melete://auth/callback`，web 是 `{WEB_ORIGIN}/auth/login`）
+         *     · web 成功：302 `{WEB_ORIGIN}/auth/callback?ticket=<refresh_token>&…`，
+         *       web 服务端拿 ticket 去 /auth/refresh 换新的一对（轮换让 URL 里的票用一次即废）。
+         *       web 在出发时往 next 里放一个随机值、在浏览器里也记一份，回来时核对是不是同一个浏览器
+         *     · 失败：302 回发起方（iOS 是 `melete://auth/callback`；web 是 next 里的 `/auth/callback`，next 是别的时是 `{WEB_ORIGIN}/auth/login`）
          *       并带 `oidc_error ∈ {cancelled, state, upstream, banned, application}`；
          *       state 那一种不知道发起方是谁，一律回 web
          *     本端点手写挂载，不经生成层。
@@ -641,10 +642,166 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 用户列表（含档位）
+         * 用户列表（含档位、各用什么登录）
          * @description 按注册时间倒序分页。⛔ 非 admin 一律 404 —— 不暴露「有这个接口」。
          */
         get: operations["listAdminUsers"];
+        put?: never;
+        /**
+         * 新建一个用户名 + 密码的账号
+         * @description 管理员不经手密码：建好之后交回一个一次性的设定码，由本人在 /auth/setup-password 自己设。
+         *
+         *     这条会话要不久前认证过，不够近时回 403 `reauth_required`，`reauthMethod` 说怎么确认：
+         *     `password` = 调 /auth/reauth；`third_party` = 再走一次第三方登录，换上新的登录再来。
+         *
+         *     ⭐ 201 而没有 `setupCode` = 账号建好了，只是设定码没发出来，再调一次 /admin/users/{userId}/setup-code。⛔ 不要当成没建成。
+         *
+         *     | 状态 | reason | 什么时候 |
+         *     |---|---|---|
+         *     | 400 | `invalid_username` `invalid_email` | 不合规则（见 /auth/options） |
+         *     | 400 | `invalid_request` | 名字太长或有不能用的字符 |
+         *     | 403 | `reauth_required` | 见上 |
+         *     | 403 | `method_not_allowed` | 这个环境不许建号 |
+         *     | 409 | `username_taken` `email_taken` | 已经有人用了 |
+         *     | 503 | `lookup_unavailable` | 暂时不可用 |
+         *
+         *     ⛔ 非 admin 一律 404。没开用户名 + 密码账号的环境里，除了列表与档位，/admin/ 下的都是 404。
+         */
+        post: operations["createAdminUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 一个用户
+         * @description 列表里的那些之外，另有登着几台设备、能不能发设定码（不能的说为什么）、现在锁没锁着。⛔ 非 admin 一律 404。
+         */
+        get: operations["getAdminUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{userId}/setup-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 给一个用户名 + 密码的账号发设定码（重置密码）
+         * @description 还没设过密码的是重新发，设过的是重置。之前发过、还没用的作废。码只在这个回答里出现一次，不能缓存。
+         *
+         *     `suspectedCompromise`：怀疑密码被别人知道了。现在的密码马上作废，全部设备退出。
+         *     不选的话，现在的密码在设好新的之前还能用；知道它的人自己先改一次，这个码就用不了了。
+         *
+         *     ⭐ 拿到码的人就能登录那个账号，所以自己、别的 admin、第三方账号都发不了，而且这条会话要不久前认证过（见 POST /admin/users）。
+         *
+         *     | 状态 | reason | 什么时候 |
+         *     |---|---|---|
+         *     | 403 | `reauth_required` | 要先确认是本人 |
+         *     | 403 | `method_not_allowed` | 自己、别的 admin、第三方账号（各是哪一种见 GET /admin/users/{userId}） |
+         *     | 403 | `account_disabled` | 对方已停用 |
+         *     | 503 | `lookup_unavailable` | 暂时不可用 |
+         *
+         *     ⛔ 非 admin 一律 404；没有这个用户也是 404。
+         */
+        post: operations["issueSetupCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{userId}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提前解开一个账号的登录锁定
+         * @description 这条会话要不久前认证过（见 POST /admin/users）。本来就没锁着的也成功，`unlocked` 是 false。⛔ 非 admin 一律 404。
+         */
+        post: operations["unlockUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lockouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 现在锁着的账号与来源
+         * @description 连错太多次，过一阵会自己解开。锁着时密码对了也登不进：账号锁着，谁都登不进这个账号（他本人登录过的设备除外）；来源锁着，从那里谁都登不进。
+         *     ⛔ 非 admin 一律 404。
+         */
+        get: operations["listLockouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lockouts/addresses/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提前解开一个来源的登录锁定
+         * @description 要求与回答同 /admin/users/{userId}/unlock。
+         */
+        post: operations["unlockAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 最近寄信的情况
+         * @description 信在回答之后才寄，没寄出去时请求的人看不出来，要看这里。「寄出去了」= 发信服务器收下了，不等于对方收到。
+         *     ⛔ 没有收件地址：没有记。非 admin 一律 404。
+         */
+        get: operations["getMailReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1685,17 +1842,30 @@ export interface components {
         AdminUser: {
             /** @description 账号 id */
             id: string;
-            /** @description Akasha 带来的显示名（没有则为用户名）。只用于辨认 */
+            /** @description 名字（没有则为用户名）。只用于辨认 */
             displayName: string;
-            /** @description Akasha 带来的邮箱。只用于辨认，⛔ 不用于认证 */
+            /** @description 第三方账号的来自上游，只用于辨认；用户名 + 密码的账号见 emailVerified */
             email?: string;
-            /** @description Akasha 带来的头像地址 */
+            /** @description 第三方账号带来的头像地址 */
             avatarUrl?: string;
             tier: components["schemas"]["Tier"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             lastLoginAt?: string;
+            /**
+             * @description 用什么登录。没有 = 建号时没有记下
+             * @enum {string}
+             */
+            signInMethod?: "password" | "third_party";
+            /** @description 第三方登录的是哪一家，可以直接显示，如 Google。不知道的没有 */
+            providerName?: string;
+            /** @description 登录名；只有用户名 + 密码的账号才有 */
+            username?: string;
+            /** @description 用户名 + 密码的账号，邮箱确认过是本人的：能用它登录与找回密码。第三方账号总是 false */
+            emailVerified: boolean;
+            /** @description 用户名 + 密码的账号设好密码了没有。没设的登不进来，要凭设定码设。第三方账号总是 false */
+            passwordSet: boolean;
         };
         AdminUserPage: {
             items: components["schemas"]["AdminUser"][];
@@ -1703,6 +1873,121 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        NewAdminUser: {
+            /** @description 登录名，建好以后不能改。规则见 /auth/options */
+            username: string;
+            /** @description 显示的名字；不给就用用户名 */
+            name?: string;
+            email?: string;
+            /**
+             * @description 管理员确认过这个邮箱属于本人。是的话，本人才能用它登录与找回密码
+             * @default false
+             */
+            emailVerified: boolean;
+        };
+        AdminUserCreated: {
+            user: components["schemas"]["AdminUser"];
+            setupCode?: components["schemas"]["SetupCode"];
+        };
+        /** @description 一次性的设定码，连同要一起告诉本人的两样。⛔ 不缓存、不写日志、不放进网址 */
+        SetupCode: {
+            /** @description 本人设密码时要填的登录名 */
+            username: string;
+            /** @description 设定码，五个字一组；填的时候空格与大小写不用管 */
+            code: string;
+            /** @description 本人在哪里设密码 */
+            setupUrl: string;
+            /** @description 还有多少秒过期 */
+            expiresIn: number;
+        };
+        SetupCodeIssued: {
+            setupCode: components["schemas"]["SetupCode"];
+            /** @description 选了 suspectedCompromise 才有 */
+            signedOut?: {
+                /** @description 退出了几台设备 */
+                devices: number;
+                /** @description false = 可能还有没退出的，过一会儿再发一次 */
+                complete: boolean;
+            };
+        };
+        /**
+         * @description 为什么不能给这个账号发设定码：`self` 自己的，在「我的」里改 · `admin` 对方是 admin · `third_party` 第三方账号没有密码 ·
+         *     `disabled` 对方已停用
+         * @enum {string}
+         */
+        SetupCodeBlock: "self" | "admin" | "third_party" | "disabled";
+        AdminUserDetail: {
+            user: components["schemas"]["AdminUser"];
+            /** @description 登着几台设备 */
+            activeSessions: number;
+            setupCodeBlocked?: components["schemas"]["SetupCodeBlock"];
+            lockout?: components["schemas"]["Lockout"];
+        };
+        /** @description 现在锁着 */
+        Lockout: {
+            /** @description 记着几次失败 */
+            failures: number;
+            /**
+             * Format: date-time
+             * @description 之后没有新的失败的话，这时自己解开
+             */
+            lockedUntil: string;
+        };
+        Lockouts: {
+            accounts: {
+                user: components["schemas"]["LockedUser"];
+                lockout: components["schemas"]["Lockout"];
+            }[];
+            addresses: {
+                /** @description 来源地址；IPv6 是一段（/64）的起始地址 */
+                address: string;
+                lockout: components["schemas"]["Lockout"];
+            }[];
+            /** @description 另有几个登录名锁着、但没有这样的账号。⛔ 只给个数：可能是误填的密码 */
+            unknownNames: number;
+        };
+        LockedUser: {
+            id: string;
+            displayName: string;
+            username: string;
+        };
+        Unlocked: {
+            /** @description false = 本来就没锁着 */
+            unlocked: boolean;
+        };
+        MailReport: {
+            /** @description false = 这个环境没配发信，一封都不寄 */
+            configured: boolean;
+            /** @description 下面两个数看的是近几天 */
+            days: number;
+            sent: number;
+            failed: number;
+            /**
+             * Format: date-time
+             * @description 最近寄出去的一封，不限近几天；没有 = 保留着的记录里没有
+             */
+            lastSentAt?: string;
+            /** @description 近几天没寄出去的，最近几封，新的在前 */
+            recentFailures: {
+                /** Format: date-time */
+                at: string;
+                /** @description 哪种信；现有的见 MailLetter，以后会加 */
+                letter: string;
+                /** @description 没寄出去的原因大类；现有的见 MailFailureCause，以后会加 */
+                cause: string;
+            }[];
+        };
+        /**
+         * @description `MailReport.recentFailures.letter` 现有的取值；同 AuthFailureReason，只用来穷举
+         * @enum {string}
+         */
+        MailLetter: "code:register" | "code:recover_password" | "code:change_password" | "code:change_email" | "code:setup_password" | "notice:existing_account" | "notice:password_changed" | "notice:recovery_completed" | "notice:password_set" | "notice:setup_issued" | "notice:email_changed";
+        /**
+         * @description `MailReport.recentFailures.cause` 现有的取值；同 AuthFailureReason，只用来穷举。
+         *     `unreachable` 连不上 · `insecure` 加密不对 · `auth` 发信账号没通过认证 · `refused` 服务器拒收 · `timeout` 等太久 · `other` 说不上来
+         * @enum {string}
+         */
+        MailFailureCause: "unreachable" | "insecure" | "auth" | "refused" | "timeout" | "other";
         /**
          * @description 题库的**自描述展示元数据**。前端不得写死任何题库特有的词：
          *     标签轴叫什么（AWS 是「服务」、LPIC 是「命令与工具」）、考纲权重、及格线，
@@ -2377,8 +2662,9 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description 登录后去向。web 传本站绝对路径（如 /banks/aws-saa-c03）；
-                 *     iOS 固定传 `melete://auth/callback`（可带 ?then=应用内目标）。其余值一律丢弃。
+                 * @description 登录后去向。iOS 固定传 `melete://auth/callback`（可带 ?then=应用内目标）。
+                 *     web 传收票据的那一页自己 `/auth/callback`，后面可以带查询串：成功与失败都回到它，自带的查询串原样留着。
+                 *     传本站的别的路径（如 /banks/aws-saa-c03）时，成功回到 /auth/callback 并带上 next。其余值一律丢弃。
                  */
                 next?: string;
             };
@@ -2706,6 +2992,190 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    createAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAdminUser"];
+            };
+        };
+        responses: {
+            /** @description 建好了 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserCreated"];
+                };
+            };
+            400: components["responses"]["NotDone"];
+            403: components["responses"]["NotDone"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    getAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    issueSetupCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default false */
+                    suspectedCompromise?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 发出来了 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupCodeIssued"];
+                };
+            };
+            403: components["responses"]["NotDone"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    unlockUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 没锁着了 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Unlocked"];
+                };
+            };
+            403: components["responses"]["NotDone"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    listLockouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lockouts"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    unlockAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description /admin/lockouts 给的那个，原样交回来 */
+                    address: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 没锁着了 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Unlocked"];
+                };
+            };
+            403: components["responses"]["NotDone"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    getMailReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailReport"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["NotDone"];
         };
     };
     setUserTier: {

@@ -9,7 +9,7 @@ vi.mock("@/lib/session", () => session);
 
 import { GET } from "./route";
 
-const visit = () => GET(new Request("https://web.example.test/auth/logout"));
+const visit = (headers: Record<string, string> = {}) => GET(new Request("https://web.example.test/auth/logout", { headers }));
 
 describe("登出", () => {
   const api = vi.fn<typeof fetch>();
@@ -47,5 +47,23 @@ describe("登出", () => {
     api.mockRejectedValueOnce(new Error("down"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await visit()).headers.get("location")).toBe("https://web.example.test/");
+  });
+
+  it("别的网站领来的不登出：登录还在，用自己的页面去首页", async () => {
+    session.readRefreshToken.mockResolvedValue("refresh-1");
+    for (const site of ["cross-site", "same-site"]) {
+      const res = await visit({ "sec-fetch-site": site });
+      expect(res.status).toBe(200); // ⛔ 不是跳转：跳转会接着算在别的网站头上
+      expect(await res.text()).toContain('http-equiv="refresh" content="0;url=/"');
+      expect(res.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(session.clearSession).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it("本站的、手输的照常登出", async () => {
+    session.readRefreshToken.mockResolvedValue("refresh-1");
+    for (const site of ["same-origin", "none"]) expect((await visit({ "sec-fetch-site": site })).status).toBe(307);
+    expect(session.clearSession).toHaveBeenCalledTimes(2);
   });
 });
