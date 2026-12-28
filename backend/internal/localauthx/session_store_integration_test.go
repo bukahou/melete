@@ -3,6 +3,7 @@ package localauthx
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -35,18 +36,34 @@ func contractUserID(name string) string {
 	return uuid.NewSHA1(contractNS, []byte(name)).String()
 }
 
+// contractUsers 契约套件里出现的全部逻辑名。
+var contractUsers = []string{"u1", "u2", "someone-else"}
+
 func TestSessionStoreContractIntegration(t *testing.T) {
 	db := testDB(t)
-	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM user_sessions`) })
+	// ⛔ 只清套件自己那几个人的会话，不清全表：各个包的测试同时跑在同一个库上，
+	// 清全表会把别的包刚建的会话一起删掉，那边就时好时坏。
+	clearContractSessions := func() error {
+		for _, name := range contractUsers {
+			if _, err := db.Exec(`DELETE FROM user_sessions WHERE user_id = ?`, userid.UserID(contractUserID(name))); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	t.Cleanup(func() { _ = clearContractSessions() })
 	storetest.RunSessionStoreTests(t, func(t *testing.T) localauth.SessionStore {
-		// 每个子测试一张干净的表（套件要求）。
-		// ⛔ 清全表在这里是安全的：user_sessions 是本次新建的，melete 现在的
-		// 登录走的是 user_sessions（阶段 2 之前那张旧登录会话表已于阶段 6 退役）。
-		if _, err := db.Exec(`DELETE FROM user_sessions`); err != nil {
+		// 套件要求每个子测试都从没有会话的状态开始
+		if err := clearContractSessions(); err != nil {
 			t.Fatal(err)
 		}
 		return NewSessionStore(db)
-	}, storetest.SessionOptions{UserID: contractUserID})
+	}, storetest.SessionOptions{UserID: func(name string) string {
+		if !slices.Contains(contractUsers, name) {
+			t.Errorf("契约用了没登记的名字 %q：补进 contractUsers，否则它的会话清不掉", name)
+		}
+		return contractUserID(name)
+	}})
 }
 
 // 单射自检：套件要求「不同逻辑名不得映到同一个 id」。
@@ -54,7 +71,7 @@ func TestSessionStoreContractIntegration(t *testing.T) {
 // 会因为"所有人是同一个人"而无声通过 —— 恒绿的假绿。
 func TestContractUserIDIsInjective(t *testing.T) {
 	seen := map[string]string{}
-	for _, n := range []string{"u1", "u2", "someone-else", "u3"} {
+	for _, n := range append([]string{"u3"}, contractUsers...) {
 		id := contractUserID(n)
 		if prev, dup := seen[id]; dup {
 			t.Fatalf("映射不是单射：%q 与 %q 都映到 %s", prev, n, id)
