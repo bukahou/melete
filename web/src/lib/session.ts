@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { oidc } from "./auth";
 import { postAuth } from "./authApi";
 import { TRIP_TTL_S } from "./signInTrip";
-import { takeTurn } from "./tokenTurns";
+import { takeOnlyTurn, takeTurn } from "./tokenTurns";
 import {
   ACCESS_COOKIE,
   REFRESH_COOKIE,
@@ -150,12 +150,21 @@ export async function refreshWithApi(refreshToken: string, visitor: Headers): Pr
 
 /** 给这个登录续期；别的标签页刚续过的，直接拿它换好的那一对。 */
 export function renewSession(refreshToken: string, visitor: Headers): Promise<Renewal> {
-  return takeTurn(refreshToken, async (latest, replaced) => {
+  return takeTurn(refreshToken, renewWith(refreshToken, visitor));
+}
+
+/** 拿登录回来的一次性票据换第一对令牌。与续期是同一个接口，只是票据用过就不再认（见 takeOnlyTurn）。 */
+export function redeemTicket(ticket: string, visitor: Headers): Promise<Renewal> {
+  return takeOnlyTurn(ticket, renewWith(ticket, visitor));
+}
+
+function renewWith(refreshToken: string, visitor: Headers) {
+  return async (latest: TokenPair | null, replaced: (next: TokenPair) => void): Promise<Renewal> => {
     if (latest) return { pair: latest };
     const renewal = await refreshWithApi(refreshToken, visitor);
     if (renewal.pair) replaced(renewal.pair);
     return renewal;
-  });
+  };
 }
 
 /**

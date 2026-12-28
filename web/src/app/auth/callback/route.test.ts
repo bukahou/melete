@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined) }) }));
 
+import { renewSession } from "@/lib/session";
 import { GET as leave } from "../akasha/route";
 import { GET as arrive } from "./route";
 
@@ -81,6 +82,15 @@ describe("第三方登录：从哪个浏览器出发，就回哪个浏览器", (
     expect(jar.has(TRIP)).toBe(false);
     expect(await comeBack(`${back}&ticket=${ticketFor("u2")}`)).toBe("/auth/login?oidc_error=browser");
     expect(jar.get("melete_rt")).toBe(`new-${ticket}`);
+  });
+
+  it("登录好之后，网址里那张票就没用了：换成谁的 cookie 拿它来，都由接口去判", async () => {
+    const ticket = ticketFor("u1");
+    await comeBack(`${await depart()}&ticket=${ticket}`);
+    sent = [];
+    const replayed = await renewSession(ticket, new Headers());
+    expect(replayed.pair).toBeFalsy();
+    expect(sent).toEqual([{ path: "/auth/refresh", refreshToken: ticket }]); // 问到了接口，重放检测才起作用
   });
 
   it("对不上：不登录、说清楚，票当场作废；登录着的还是原来的人", async () => {

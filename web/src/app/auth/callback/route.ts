@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { oidc } from "@/lib/auth";
 import { postAuth } from "@/lib/authApi";
 import {
-  commitSignIn, commitTripCookie, logAuth, readRefreshToken, readTripCookie, renewSession, replaceSession,
+  commitSignIn, commitTripCookie, logAuth, readRefreshToken, readTripCookie, redeemTicket, replaceSession,
 } from "@/lib/session";
 import { takeTrip } from "@/lib/signInTrip";
 
@@ -39,7 +39,7 @@ export async function GET(req: Request) {
     trip.confirming ? goTo(trip.returnTo, { confirm: reason }) : goTo("/auth/login", { oidc_error: reason, ...(trip.returnTo === "/" ? {} : { return: trip.returnTo }) });
   if (!ticket) return failed(asked.get("oidc_error") ?? "state");
 
-  const { pair } = await renewSession(ticket, req.headers);
+  const { pair } = await redeemTicket(ticket, req.headers);
   if (!pair) {
     logAuth("login.ticket-failed");
     return failed("upstream");
