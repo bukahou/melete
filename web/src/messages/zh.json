@@ -208,15 +208,193 @@
     "oidcApplication": "登录时出了点问题，请重试",
     "modalTitle": "登录 / 注册",
     "autoRegister": "第一次登录时，会自动为你创建 Melete 账号。",
-    "passwordTitle": "调试账号登录",
+    "withPasswordOrRegister": "用密码登录或注册",
+    "withPassword": "用密码登录"
+  },
+  "account": {
     "username": "用户名",
+    "usernameOrEmail": "用户名或邮箱",
+    "email": "邮箱",
+    "name": "名字",
     "password": "密码",
-    "submit": "登录",
-    "badCredentials": "用户名或密码错误",
-    "rateLimited": "试得太多了，过几分钟再试",
-    "rateLimitedFor": "试得太多了，请 {minutes} 分钟后再试",
-    "debugOnly": "仅限调试账号",
-    "backToThirdParty": "返回第三方账号登录"
+    "newPassword": "新密码",
+    "choosePassword": "设一个密码",
+    "code": "验证码",
+    "show": "显示",
+    "hide": "隐藏",
+    "showPassword": "显示密码",
+    "cancel": "取消",
+    "usernameTip": "{min} 到 {max} 位，用字母、数字和 _ . -。建好以后不能改。",
+    "passwordTip": "至少 {min} 位。",
+    "codeStillGood": "验证码还能用，不用重新收。",
+    "sendCode": "发验证码",
+    "sentTo": "发到 <b>{email}</b> 了",
+    "useAnother": "换一个",
+    "resendIn": "没收到？看看垃圾邮件，或 {seconds} 秒后重新发。",
+    "notReceived": "没收到？看看垃圾邮件，或",
+    "resend": "重新发一封",
+    "sentAgain": "又发了一封，用最新的那个验证码。",
+    "signIn": "登录",
+    "signInTitle": "用密码登录",
+    "otherWays": "其他登录方式",
+    "backToSignIn": "登录",
+    "goSignIn": "去登录",
+    "forgot": "忘了密码",
+    "registerLink": "注册新账号",
+    "needsScript": "这一页要打开 JavaScript 才能用。",
+    "signInMessage": {
+      "signedOut": "登录已经失效，请重新登录",
+      "passwordChanged": "密码改好了，请用新密码登录",
+      "passwordChangedBreached": "密码改好了，请用新密码登录",
+      "passwordMaybeChanged": "可能已经改好了，用新密码登录试试",
+      "emailChanged": "邮箱换好了，请重新登录"
+    },
+    "register": {
+      "title": "注册",
+      "step": "第 {n} 步，共 2 步",
+      "emailTip": "收验证码，以后也能用它登录和找回密码。",
+      "submit": "建好并登录",
+      "googleTitle": "用过 Google 登录？请继续用 Google",
+      "googleDetail": "在这里注册的是另一个账号，做题记录不会合到一起。"
+    },
+    "done": {
+      "registered": "账号建好了",
+      "passwordSet": "密码设好了",
+      "breached": "这个密码在别处泄露过",
+      "breachedDetail": "账号能正常用，但建议换一个只在这里用的密码。",
+      "changeNow": "现在换一个",
+      "later": "先不换，开始做题",
+      "laterBack": "先不换，继续",
+      "notSignedIn": "密码已经设好，只是这台设备没登录上。用新密码登录就行。"
+    },
+    "recovery": {
+      "title": "找回密码",
+      "send": "发信",
+      "googleNote": "用 Google 登录的账号没有密码，直接用 Google 登录就行。",
+      "codeTitle": "看一下邮箱",
+      "codeBody": "如果 <b>{email}</b> 有账号，信已经发过去了。点信里的按钮，或把验证码填在这里。",
+      "submit": "换成新密码并登录",
+      "linkTitle": "设一个新密码",
+      "linkNote": "设好以后，其他设备都会退出，这台直接登录。",
+      "deadTitle": "这个链接不能用了",
+      "deadBody": "它只能用一次，{hours} 小时后也会失效。",
+      "again": "重新发一封",
+      "otherEmail": "换一个邮箱"
+    },
+    "setup": {
+      "title": "给你的账号设一个密码",
+      "loginName": "登录名",
+      "loginNameTip": "管理员告诉你的用户名。",
+      "code": "设定码",
+      "codeTip": "空格和大小写不用管。",
+      "submit": "设好并登录"
+    },
+    "closed": {
+      "unreachable": {
+        "title": "现在打不开这一页",
+        "body": "没连上服务，过一会儿再试。用 Google 登录的不受影响。"
+      },
+      "registrationClosed": {
+        "title": "现在不开放注册",
+        "body": "可以用 Google 登录，第一次登录会自动建账号；或者请管理员给你建一个。"
+      },
+      "noMailToRegister": {
+        "title": "现在不能注册",
+        "body": "注册要往邮箱发验证码，而现在发不出邮件。过一会儿再试，或先用 Google 登录。"
+      },
+      "noMailToRecover": {
+        "title": "现在不能找回密码",
+        "body": "找回要往邮箱发信，而现在发不出邮件。过一会儿再试，急的话请联系管理员。"
+      }
+    },
+    "mine": {
+      "title": "登录方式",
+      "thirdParty": "第三方账号",
+      "googleNote": "名字、头像和邮箱来自 Google，每次登录时同步。密码也在 Google 那边改。",
+      "thirdPartyNote": "名字、头像和邮箱来自你的第三方账号，每次登录时同步；在 Melete 里不能修改。",
+      "rename": "改",
+      "changeEmail": "换邮箱",
+      "verifyEmail": "去验证",
+      "addEmail": "加邮箱",
+      "changePassword": "改密码",
+      "noEmail": "还没填",
+      "unverified": "还没验证",
+      "verifyFirst": "邮箱验证过之后，才能用它登录、找回和改密码。",
+      "addFirst": "加一个邮箱并验证之后，才能找回和改密码。",
+      "noMail": "现在发不出邮件，暂时不能改密码和邮箱。",
+      "unavailable": "登录方式暂时取不到，其余功能不受影响。",
+      "renamed": "名字改好了",
+      "emailChanged": "邮箱换好了，以后用新邮箱登录",
+      "emailVerified": "邮箱验证好了"
+    },
+    "renamePanel": {
+      "title": "改名字",
+      "tip": "最多 {max} 个字。",
+      "submit": "保存"
+    },
+    "passwordPanel": {
+      "title": "改密码",
+      "send": "往 <b>{email}</b> 发一个验证码，确认是你在改。",
+      "note": "改好以后，所有设备都要重新登录，包括这一台。",
+      "submit": "改密码"
+    },
+    "emailPanel": {
+      "title": "换邮箱",
+      "addTitle": "加邮箱",
+      "verifyTitle": "验证邮箱",
+      "newEmail": "新邮箱",
+      "tip": "会往这个邮箱发验证码。换好以后，用新邮箱登录，其他设备都会退出。",
+      "verifyTip": "会往这个邮箱发验证码。填错了可以在这里改。",
+      "submit": "换邮箱",
+      "verifySubmit": "验证"
+    },
+    "reauth": {
+      "title": "先确认是你本人",
+      "body": "登录已经超过 {minutes} 分钟。再输一次密码，就能接着换邮箱。",
+      "confirm": "确认"
+    },
+    "failures": {
+      "empty": "这一项还没填",
+      "generic": "出了点问题，再试一次",
+      "unanswered": "没连上，或者等得太久了。再试一次",
+      "unavailable": "服务暂时不可用，过一会儿再试",
+      "credentials": "用户名或密码不对",
+      "password": "密码不对",
+      "throttledSignIn": "试得太多了，{unit, select, seconds {过 {n} 秒再试} minutes {过 {n} 分钟再试} hours {过 {n} 小时再试} other {过一会儿再试}}",
+      "throttledDetail": "登录过的浏览器不受影响。急的话可以找回密码。",
+      "throttled": "太频繁了，{unit, select, seconds {过 {n} 秒再试} minutes {过 {n} 分钟再试} hours {过 {n} 小时再试} other {过一会儿再试}}",
+      "disabled": "这个账号已停用，无法登录",
+      "registrationClosed": "现在不开放注册",
+      "code": "验证码不对，或者已经过期",
+      "codeLength": "验证码是 {length} 位数字",
+      "usernameTaken": "这个用户名已经有人用了",
+      "emailTaken": "这个邮箱已经有账号了，直接登录或找回密码",
+      "emailTakenByOther": "这个邮箱已经是别的账号在用",
+      "username": "这个用户名不能用，看看下面的要求",
+      "email": "邮箱地址不对，检查一下",
+      "sameEmail": "和现在的邮箱一样",
+      "name": "名字太长，或里面有不能用的字符",
+      "notAllowed": "这个账号不能这样做",
+      "actionRequired": "这个账号要先设一个新密码",
+      "actionRequiredDetail": "用管理员给的设定码，或者用「忘了密码」。",
+      "reauthRequired": "请先确认是你本人",
+      "mail": "现在发不出邮件，过一会儿再试",
+      "setupCode": "登录名或设定码不对，或者设定码过期了",
+      "setupCodeDetail": "设定码 {hours} 小时内有效，只能用一次。过期了就请管理员重新发。",
+      "maybeRegistered": "可能已经注册好了，用刚才的密码登录试试",
+      "maybeSet": "可能已经设好了，用新密码登录试试",
+      "maybeEmailChanged": "可能已经换好了，看看上面的邮箱变了没有"
+    },
+    "problems": {
+      "too_short": "太短了，至少 {limit} 位",
+      "too_long": "太长了，最多 {limit} 位",
+      "common": "这个密码太常见了，换一个",
+      "same_as_identifier": "不能和用户名或邮箱一样",
+      "invalid_characters": "里面有不能用的字符",
+      "same_as_current": "和现在的密码一样，换一个",
+      "breached": "这个密码在别处泄露过，换一个",
+      "unknown": "这个密码不能用，换一个"
+    }
   },
   "settings": {
     "title": "设置",

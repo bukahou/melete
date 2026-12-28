@@ -1,63 +1,42 @@
 import { NextResponse } from "next/server";
-import { oidc, passwordLogin } from "@/lib/auth";
-import { postAuth } from "@/lib/authApi";
-import { waitMinutes, type PasswordLoginError } from "@/lib/passwordLoginError";
-import { commitDevice, commitSession, logAuth, readDeviceCredential, safeReturnPath, type TokenPair } from "@/lib/session";
+import { oidc } from "@/lib/auth";
+import { callAsGuest, refused, succeeded, thisDevice, textFields, type ApiAnswer } from "@/lib/accountRelay";
+import { isKnownReason } from "@/lib/accountFailure";
+import { commitSignIn, logAuth, safeReturnPath, type TokenPair } from "@/lib/session";
 
 /**
- * 调试账号的密码登录：转发给 API 换 token，再把 token 落进 httpOnly cookie。
- * 表单在 /auth/login/password —— 一个不在任何地方链接的页面；开关关着时本路由与那一页都是 404。
- * ⭐ 能不能登进去由 API 自己的开关决定：本层开着而 API 没开，同样 404。
+ * 用密码登录：转发给 API 换 token，再把 token 落进 httpOnly cookie。
+ *
+ * 两种交法，做的是同一件事：
+ *   · 页面上的脚本交 JSON，回 JSON —— 没成时填过的都还在；
+ *   · 脚本没跑起来时，浏览器直接提交表单，回 303。
+ * 这个环境没开密码登录时，API 回 404，这里也是 404。
  */
 export async function POST(req: Request) {
-  if (!passwordLogin.enabled) return new NextResponse(null, { status: 404 });
+  const scripted = req.headers.get("content-type")?.includes("json") ?? false;
+  const fields = scripted ? await textFields(req, "username", "password") : null;
+  const form = fields ? null : await req.formData();
+  const username = fields?.username ?? String(form?.get("username") ?? "");
+  const password = fields?.password ?? String(form?.get("password") ?? "");
+  const answer = await callAsGuest(req.headers, "/auth/password", { username, password, ...(await thisDevice(req.headers)) });
+  if (answer.status === 404) return new NextResponse(null, { status: 404 });
 
-  const form = await req.formData();
-  const username = String(form.get("username") ?? "");
-  const password = String(form.get("password") ?? "");
-  const returnTo = safeReturnPath(String(form.get("return") ?? ""));
-
-  // 错误只回一个代码（被限时另带还要等几分钟），文案由页面查表 —— ⛔ 不把任何来自 API 的文字带进 URL
-  const back = (error: PasswordLoginError, wait: number | null = null) => {
-    const url = new URL("/auth/login/password", oidc.origin);
-    url.searchParams.set("return", returnTo);
-    url.searchParams.set("error", error);
-    if (wait !== null) url.searchParams.set("wait", String(wait));
-    // 303：把 POST 变 GET，避免刷新时重复提交
-    return NextResponse.redirect(url, 303);
-  };
-
-  if (!username || !password) return back("credentials");
-
-  const res = await postAuth(
-    "/auth/password",
-    {
-      username,
-      password,
-      deviceInfo: req.headers.get("user-agent")?.slice(0, 200) ?? "web",
-      deviceCredential: (await readDeviceCredential()) ?? undefined,
-    },
-    req.headers,
-  );
-  switch (res.status) {
-    case 404: // API 自己的开关没开 —— 与本层没开一样是 404
-      return new NextResponse(null, { status: 404 });
-    case 401: // 用户名不存在与密码不对是同一个回答，⛔ 不细分
-      return back("credentials");
-    case 403:
-      return back("disabled");
-    case 429: // 错得太多被锁住，或登录得太频繁：密码对了也进不来，要等
-      return back("rate", waitMinutes(((await res.json().catch(() => null)) as { retryAfter?: unknown } | null)?.retryAfter));
+  const signedIn = answer.status === 200;
+  const out = form ? redirectTo(signedIn, answer, safeReturnPath(String(form.get("return") ?? ""))) : signedIn ? succeeded() : refused(answer);
+  if (signedIn) {
+    commitSignIn(out, answer.body as unknown as TokenPair);
+    logAuth("login.password");
   }
-  if (!res.ok) {
-    console.error("[auth] API 密码登录失败", res.status, await res.text());
-    return new NextResponse("认证服务不可用", { status: 502 });
-  }
-
-  const pair = (await res.json()) as TokenPair;
-  const out = NextResponse.redirect(new URL(returnTo, oidc.origin), 303);
-  commitSession(out, pair);
-  commitDevice(out, pair);
-  logAuth("login.password", {});
   return out;
+}
+
+/** 没成的回登录页。网址里只有原因码与还要等多少秒，⛔ 不带填过的东西，也不带接口的文字。 */
+function redirectTo(signedIn: boolean, { body }: ApiAnswer, returnTo: string): NextResponse {
+  const to = new URL(signedIn ? returnTo : "/auth/login/password", oidc.origin);
+  if (!signedIn) {
+    to.searchParams.set("return", returnTo);
+    to.searchParams.set("error", isKnownReason(body?.reason) ? body.reason : "failed");
+    if (typeof body?.retryAfter === "number") to.searchParams.set("wait", String(body.retryAfter));
+  }
+  return NextResponse.redirect(to, 303); // 303：把 POST 变 GET，刷新时不重复提交
 }

@@ -8,7 +8,7 @@ import { getMyProfile } from "@/lib/api";
 import { SideNav } from "@/components/SideNav";
 import { GuestShell } from "@/components/GuestShell";
 import type { Locale } from "@/i18n/locales";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { DEFAULT_THEME, THEME_COOKIE, isTheme } from "@/lib/theme";
 import "./globals.css";
 
@@ -32,7 +32,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // 登录态决定是否显示导航（侧栏）；用户名从 token 的 cookie 拿不到，
   // 显示名改由页面按需取（避免每个页面都为了导航多打一次 API）
-  const signedIn = Boolean(await readAccessToken());
+  //
+  // 登录这一族页面（/auth/）一律画成弹窗，不管登录着没有：登录着的人也会打开找回、设定密码，
+  // 而且那时手里的登录可能已经失效 —— ⛔ 不能为了画侧栏去取资料，一失效就把人从这一页带走。
+  const path = (await headers()).get("x-pathname") ?? "";
+  const signedIn = !path.startsWith("/auth/") && Boolean(await readAccessToken());
   // 档位只用来决定显不显示「用户管理」入口（P9 #27）。取不到就当不是 admin —— 少显示一个入口，⛔ 不影响页面
   // 资料只用来画侧栏「我的」的头像。取不到就退回通用图标 —— ⛔ 不影响页面
   const profile = signedIn ? await getMyProfile().catch((e) => { unstable_rethrow(e); return null; }) : null;
