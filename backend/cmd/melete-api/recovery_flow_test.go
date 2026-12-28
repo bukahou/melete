@@ -12,6 +12,11 @@ import (
 	kernel "github.com/bukahou/akasha/pkg/idp/account"
 	"github.com/bukahou/akasha/pkg/idp/localaccount"
 
+	"github.com/bukahou/melete/backend/internal/account"
+	"github.com/bukahou/melete/backend/internal/auth"
+	"github.com/bukahou/melete/backend/internal/credentials"
+	"github.com/bukahou/melete/backend/internal/identitykernel"
+	"github.com/bukahou/melete/backend/internal/session"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -381,5 +386,59 @@ func TestPasswordSetWhileOthersRenewIntegration(t *testing.T) {
 			t.Fatalf("第 %d 轮：找回之后刚登录的不能用", round)
 		}
 		e.exec("DELETE FROM idp_local_counters WHERE counter_key LIKE ? OR counter_key LIKE ?", "%"+e.tag+"%", "%"+e.network()+"%")
+	}
+}
+
+// changedBeforeSignIn 内核刚把新密码写好、这台设备的会话还没建，密码就又换掉了：把那几毫秒的空档固定住。
+type changedBeforeSignIn struct {
+	credentials.SignIns
+	change func()
+}
+
+func (c changedBeforeSignIn) SignInAfter(ctx context.Context, step *localaccount.Step, checked *account.CheckedPassword, deviceInfo, clientIP string) (*auth.Pair, error) {
+	c.change()
+	return c.SignIns.SignInAfter(ctx, step, checked, deviceInfo, clientIP)
+}
+
+// 找回设好的密码，在登录这台设备之前又被换掉：密码那一步算做成了，但不登录，不留会话。
+func TestPasswordReplacedBeforeRecoverySignsInIntegration(t *testing.T) {
+	e := newLoginEnv(t, loginOptions{})
+	a := e.localAccount("owner", 0)
+	local, accounts := e.app.local, account.NewMySQLRepository(e.db)
+	signIns, err := auth.NewService(auth.Config{
+		Accounts: accounts, Sessions: session.NewStore(e.db), Passwords: local.SignIn, Evictor: local.Admin, Epochs: local.Epochs,
+		Revocations: local.Revocations, Events: identitykernel.EventLogger(e.log), JWTSecret: strings.Repeat("x", 32),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recoverOnce := func(change func()) credentials.PasswordSet {
+		t.Helper()
+		svc, err := credentials.NewService(credentials.Config{
+			Kernel: local.Accounts, Local: account.NewLocalStore(e.db), Accounts: accounts, SignIns: changedBeforeSignIn{signIns, change}, MailAvailable: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, link := e.askRecovery(e.visitor(0), a.email)
+		done, err := svc.Recover(context.Background(), credentials.Recovery{Link: localaccount.RecoveryLinkToken(link), NewPassword: newPassword})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.mail.Next() // 通知
+		e.later(2 * time.Minute)
+		return done
+	}
+	if done := recoverOnce(func() {}); done.Session == nil {
+		t.Fatal("对照：没换时登录得了")
+	}
+	e.exec("UPDATE user_sessions SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ?", userid.UserID(a.id))
+	done := recoverOnce(func() {
+		if _, err := local.Password.Change(context.Background(), localaccount.PasswordChange{UserID: kernel.UserID(a.id), Current: newPassword, New: newPassword + "-3"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if done.Session != nil || e.liveSessions(a.id) != 0 {
+		t.Errorf("密码已经不是刚设的那个了，却登录了（%d 条会话）", e.liveSessions(a.id))
 	}
 }
