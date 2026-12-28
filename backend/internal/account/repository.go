@@ -32,6 +32,8 @@ type Repository interface {
 	FindByID(ctx context.Context, id string) (*Account, error)
 	// EstablishFederated 幂等确立联邦账号：按 (provider, subject) 找，找不到则建（建号时写入上游资料）。
 	EstablishFederated(ctx context.Context, provider string, p FederatedProfile) (*Account, error)
+	// UpstreamOf 第三方账号经哪个上游登录，如 "google"、"akasha"；没有上游身份的是空串。
+	UpstreamOf(ctx context.Context, id string) (string, error)
 	// TouchLogin 记一次成功登录（users.last_login_at）。
 	TouchLogin(ctx context.Context, id string) error
 }
@@ -193,6 +195,24 @@ func (r *mysqlRepository) TouchLogin(ctx context.Context, id string) error {
 		return fmt.Errorf("记录登录时间: %w", err)
 	}
 	return nil
+}
+
+// UpstreamOf 直连上游的与经 akasha 的，身份各记在一张表里；一个账号只会在其中一张。
+func (r *mysqlRepository) UpstreamOf(ctx context.Context, id string) (provider string, err error) {
+	bin, err := userid.Encode(id)
+	if err != nil {
+		return "", err
+	}
+	err = r.db.GetContext(ctx, &provider, `
+		SELECT provider FROM upstream_identities WHERE user_id = ?
+		UNION ALL SELECT provider FROM identities WHERE user_id = ? LIMIT 1`, bin, bin)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("读账号的上游: %w", err)
+	}
+	return provider, nil
 }
 
 func (r *mysqlRepository) findByIdentity(ctx context.Context, provider, subject string) (*Account, error) {

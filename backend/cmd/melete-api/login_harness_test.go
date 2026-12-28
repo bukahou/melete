@@ -30,6 +30,7 @@ import (
 
 	"github.com/bukahou/melete/backend/internal/clientsource"
 	"github.com/bukahou/melete/backend/internal/config"
+	"github.com/bukahou/melete/backend/internal/mailer/smtptest"
 	"github.com/bukahou/melete/backend/internal/sourcelimit"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
@@ -47,8 +48,9 @@ type loginEnv struct {
 	t              *testing.T
 	db             *sqlx.DB
 	google, akasha *fakeupstream.Server
-	url            string // 服务的地址，不带路径
-	tag            string // 本用例独有：上游编号、显示名（⇒ 用户名）都以它开头
+	mail           *smtptest.Server // 收信端：寄出去的信都到这里
+	url            string           // 服务的地址，不带路径
+	tag            string           // 本用例独有：上游编号、显示名（⇒ 用户名）都以它开头
 	logs           *lockedBuffer
 	log            *slog.Logger
 	handler        atomic.Pointer[http.Handler]
@@ -65,6 +67,14 @@ type loginOptions struct {
 	passwordOff bool
 	// password 密码登录的频率额度；零值 = 线上的缺省
 	password sourcelimit.Quota
+	// registration 谁能注册；空 = 开放
+	registration config.RegistrationMode
+	// mailOff 没配发信
+	mailOff bool
+	// mailHourlyLimit 注册与换邮箱的信每小时几封；0 = 大到碰不到（计数是全站的，几个用例、几次运行共用一份）
+	mailHourlyLimit int
+	// breached 这个密码在别处泄露过
+	breached string
 }
 
 func newLoginEnv(t *testing.T, opts loginOptions) *loginEnv {
@@ -79,7 +89,7 @@ func newLoginEnv(t *testing.T, opts loginOptions) *loginEnv {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	e := &loginEnv{
-		t: t, db: db, google: fakeupstream.New(t), akasha: fakeupstream.New(t),
+		t: t, db: db, google: fakeupstream.New(t), akasha: fakeupstream.New(t), mail: smtptest.New(t),
 		tag: fmt.Sprintf("rt%d", time.Now().UnixNano()), logs: &lockedBuffer{},
 	}
 	e.log = slog.New(slog.NewJSONHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
@@ -105,6 +115,9 @@ func (e *loginEnv) config(opts loginOptions) *config.Config {
 		PasswordLogin: "on",
 		// 用例里的请求都不带来源地址，限不到；专门测限频率的用例自己改
 		LimitPasswordLogin: sourcelimit.Quota{PerMinute: 30, Burst: 30}, LimitSocialStart: sourcelimit.Quota{PerMinute: 60, Burst: 60},
+		LimitRegistration: sourcelimit.Quota{PerMinute: 30, Burst: 30}, LimitRecovery: sourcelimit.Quota{PerMinute: 30, Burst: 30},
+		SMTPHost: e.mail.Host, SMTPPort: e.mail.Port, SMTPUsername: smtptest.Username, SMTPPassword: smtptest.Password, SMTPFrom: "noreply@example.test",
+		MailHourlyLimit: 1_000_000, Registration: config.RegistrationOpen,
 	}
 	if cfg.SocialLogin == "" {
 		cfg.SocialLogin = config.SocialLoginGoogle
@@ -115,6 +128,15 @@ func (e *loginEnv) config(opts loginOptions) *config.Config {
 	if opts.password != (sourcelimit.Quota{}) {
 		cfg.LimitPasswordLogin = opts.password
 	}
+	if opts.registration != "" {
+		cfg.Registration = opts.registration
+	}
+	if opts.mailOff {
+		cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom = "", 0, "", "", ""
+	}
+	if opts.mailHourlyLimit != 0 {
+		cfg.MailHourlyLimit = opts.mailHourlyLimit
+	}
 	if opts.googleOff {
 		cfg.GoogleClientID, cfg.GoogleClientSecret = "", ""
 	}
@@ -124,9 +146,14 @@ func (e *loginEnv) config(opts loginOptions) *config.Config {
 // deploy 用这份配置装配一遍，换掉正在跑的那一份（地址不变）—— 等于改了配置重启一次。
 func (e *loginEnv) deploy(opts loginOptions) {
 	e.t.Helper()
+	e.deployConfig(e.config(opts), opts)
+}
+
+func (e *loginEnv) deployConfig(cfg *config.Config, opts loginOptions) {
+	e.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.t.Cleanup(cancel)
-	app, err := newApp(ctx, e.config(opts), e.db, e.externals(opts), e.log)
+	app, err := newApp(ctx, cfg, e.db, e.externals(opts), e.log)
 	if err != nil {
 		e.t.Fatalf("装配: %v", err)
 	}
@@ -152,17 +179,20 @@ func (e *loginEnv) openDatabase(name string) *sqlx.DB {
 }
 
 func (e *loginEnv) externals(opts loginOptions) externals {
-	return externals{google: e.fakeGoogle(opts), breach: neverBreached{}}
+	return externals{google: e.fakeGoogle(opts), breach: fakeBreaches{opts.breached}, mailRoots: e.mail.Roots}
 }
 
-// neverBreached 不出网的泄露检查：什么口令都没泄露过。
-type neverBreached struct{}
+// fakeBreaches 不出网的泄露检查：只有 password 这一个泄露过（空 = 什么都没泄露过）。
+type fakeBreaches struct{ password string }
 
-func (neverBreached) Check(context.Context, string) (localaccount.BreachResult, error) {
+func (f fakeBreaches) Check(_ context.Context, password string) (localaccount.BreachResult, error) {
+	if f.password != "" && password == f.password {
+		return localaccount.BreachResult{Verdict: localaccount.BreachFound, Count: 3}, nil
+	}
 	return localaccount.BreachResult{Verdict: localaccount.BreachClean}, nil
 }
 
-func (neverBreached) Kind() string { return "none" }
+func (fakeBreaches) Kind() string { return "none" }
 
 func (e *loginEnv) fakeGoogle(opts loginOptions) upstreamFactory {
 	return func(clientID, clientSecret string) federation.OIDCUpstream {
@@ -183,10 +213,12 @@ func (e *loginEnv) deleteRows() {
 	for _, raw := range ids {
 		if id, err := userid.Decode(raw); err == nil {
 			_, _ = e.db.Exec("DELETE FROM idp_local_epochs WHERE epoch_key = ?", id)
+			_, _ = e.db.Exec("DELETE FROM idp_local_codes WHERE subject LIKE ? OR payload LIKE ?", "%"+id+"%", "%"+id+"%")
 		}
 	}
+	_, _ = e.db.Exec("DELETE FROM idp_local_codes WHERE subject LIKE ?", "%"+e.tag+"%") // 注册的验证码记在邮箱名下
 	// 失败计数的键：登录名、它折叠大小写之后的写法（前面有别的字节），与本用例独有的来源
-	_, _ = e.db.Exec("DELETE FROM idp_local_counters WHERE counter_key LIKE ? OR counter_key LIKE ?", "%"+e.tag+"%", e.network()+"%")
+	_, _ = e.db.Exec("DELETE FROM idp_local_counters WHERE counter_key LIKE ? OR counter_key LIKE ?", "%"+e.tag+"%", "%"+e.network()+"%")
 	for _, table := range []string{"user_sessions", "attempt", "card"} {
 		_, _ = e.db.Exec("DELETE FROM "+table+" WHERE user_id IN ("+mine+")", e.tag+"%")
 	}

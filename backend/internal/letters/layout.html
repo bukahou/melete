@@ -1,0 +1,23 @@
+{{- /* 能直接寄的 HTML：表格排版 + 行内样式（多数邮箱只认这些），深色与窄屏写在 <style> 里，认得的邮箱才生效。
+每一格自己写字体：有的邮箱里层的表格不继承外层的。图标打不开时 alt 是空的，旁边的「Melete」照样在。 */ -}}
+{{- define "gap"}}<tr><td style="height:{{.}}px;line-height:{{.}}px;font-size:0">&nbsp;</td></tr>{{end -}}
+<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>{{.Subject}}</title>
+<style>
+body{margin:0}
+@media (prefers-color-scheme:dark){.bg{background:#121a1c!important}.card{background:#1e2a2c!important;border-color:#273436!important}.tx{color:#d3dcdd!important}.mu{color:#8b9a9e!important}.line{border-color:#273436!important}.box{background:#19343a!important;color:#5fc0d2!important}.cta{background:#1a6e7d!important;color:#eaf6f8!important}}
+@media (max-width:620px){.out{padding:12px!important}}
+</style></head>
+<body class="bg" style="margin:0;background:#e3f0f0"><div style="display:none;max-height:0;overflow:hidden">{{.Preview}}</div>
+<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e3f0f0"><tr><td class="out" align="center" style="padding:32px 16px">
+<table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;border:1px solid #cfe0e1;border-radius:14px;background:#f5fafa;text-align:left"><tr><td style="padding:24px 26px 26px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>{{with .IconURL}}<td style="padding-right:9px"><img src="{{.}}" width="28" height="28" alt="" style="display:block;border:0"></td>{{end}}<td class="tx" style="font:600 16px/1.2 'Noto Serif CJK SC',Georgia,serif;color:#1e2a32">Melete</td></tr></table></td></tr>{{template "gap" 14}}
+<tr><td><h1 class="tx" style="margin:0;font-family:{{.Font}};font-weight:600;font-size:18px;line-height:1.4;color:#1e2a32">{{.Heading}}</h1></td></tr>{{template "gap" 14}}
+<tr><td class="tx" style="font-family:{{.Font}};font-size:14px;line-height:1.65;color:#1e2a32">{{range .Lead}}{{if eq .Style "strong"}}<b style="overflow-wrap:anywhere">{{.Text}}</b>{{else if eq .Style "mono"}}<b class="tx" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#1e2a32;overflow-wrap:anywhere">{{.Text}}</b>{{else}}{{.Text}}{{end}}{{end}}</td></tr>{{template "gap" 14}}
+{{- with .Button}}<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="cta" align="center" bgcolor="#0b7285" style="border-radius:9px;background:#0b7285"><a class="cta" href="{{.URL}}" style="display:block;padding:13px 16px;border-radius:9px;background:#0b7285;color:#ffffff;font-family:{{$.Font}};font-weight:600;font-size:14.5px;line-height:20px;text-align:center;text-decoration:none">{{.Label}}</a></td></tr></table></td></tr>{{template "gap" 14}}{{end}}
+{{- with .CodeHint}}<tr><td class="mu" style="font-family:{{$.Font}};font-size:12.5px;line-height:1.6;color:#5a6a72">{{.}}</td></tr>{{template "gap" 14}}{{end}}
+{{- if .CodeFirst}}<tr><td class="box" align="center" style="border-radius:10px;background:#d5ebee;padding:12px 0;font-family:{{.Font}};font-weight:600;font-size:32px;line-height:1.65;letter-spacing:.1em;font-variant-numeric:tabular-nums;color:#0b7285;white-space:nowrap"><span style="padding-right:.3em">{{.CodeFirst}}</span>{{.CodeRest}}</td></tr>{{template "gap" 14}}<tr><td class="mu" style="font-family:{{.Font}};font-size:12.5px;line-height:1.6;color:#5a6a72">{{.CodeValid}}</td></tr>{{template "gap" 14}}{{end}}
+<tr><td class="line mu" style="border-top:1px solid #cfe0e1;padding-top:12px;font-family:{{.Font}};font-size:12px;line-height:1.65;color:#5a6a72">{{.Foot}}</td></tr>
+</table></td></tr></table>
+</td></tr></table></body></html>

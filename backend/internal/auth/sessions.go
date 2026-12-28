@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	kernel "github.com/bukahou/akasha/pkg/idp/account"
 	"github.com/bukahou/akasha/pkg/idp/audit"
@@ -76,6 +77,39 @@ func (s *Service) evictReplayed(ctx context.Context, userID string) {
 func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	defer s.checks.forget()
 	return s.sessions.EndByToken(ctx, refreshToken)
+}
+
+// CurrentSession 这张访问令牌所属的会话（什么时候、经哪里认证的）；已经结束的是 false。
+func (s *Service) CurrentSession(ctx context.Context, userID, sessionID string) (session.Session, bool, error) {
+	return s.sessions.Find(ctx, userID, sessionID)
+}
+
+// Reissue 当前这台设备换一套新的令牌，会话还是那一条；之前的续期令牌不能再用。会话已经结束时是 ErrRevoked。
+//
+// authenticatedAt 刚刚又核对过一次本人的时刻；零值 = 这次没有核对。
+// notBefore 刚推进过吊销纪元时，新令牌的签发时刻不能早于它（身份内核的 ReissueAt）；零值 = 没有。
+//
+// 次序同 StartSession：读吊销纪元 → 写会话 → 再读一次账号 → 签令牌。
+func (s *Service) Reissue(ctx context.Context, userID, sessionID string, authenticatedAt, notBefore time.Time) (*Pair, error) {
+	epochs := s.tokens.loadEpochs(ctx, userID)
+	if notBefore.After(epochs.user) { // 纪元读不到时靠它：不然新令牌一出来就已经失效
+		epochs.user = notBefore
+	}
+	refresh, found, err := s.sessions.Rekey(ctx, userID, sessionID, authenticatedAt)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, ErrRevoked
+	}
+	a, err := s.accounts.FindByID(ctx, userID)
+	if err != nil && !errors.Is(err, account.ErrNotFound) {
+		return nil, fmt.Errorf("换新令牌时读账号: %w", err)
+	}
+	if !a.CanLogin() {
+		return nil, ErrRevoked
+	}
+	return s.pairOf(a, refresh, sessionID, epochs)
 }
 
 // ListSessions 我的登录设备。

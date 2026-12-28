@@ -8,9 +8,11 @@ package config
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/caarlos0/env/v11"
 
+	"github.com/bukahou/melete/backend/internal/mailer"
 	"github.com/bukahou/melete/backend/internal/sourcelimit"
 )
 
@@ -53,6 +55,24 @@ type Config struct {
 	// 一个来源登录得多快，「每分钟几次/最多连着几次」；写错或不是正数就起不来
 	LimitPasswordLogin sourcelimit.Quota `env:"MELETE_LIMIT_PASSWORD_LOGIN" envDefault:"30/30"`
 	LimitSocialStart   sourcelimit.Quota `env:"MELETE_LIMIT_SOCIAL_START" envDefault:"60/60"`
+	// 同上：注册的两步合计；找回的两步与凭设定码设密码合计
+	LimitRegistration sourcelimit.Quota `env:"MELETE_LIMIT_REGISTRATION" envDefault:"30/30"`
+	LimitRecovery     sourcelimit.Quota `env:"MELETE_LIMIT_RECOVERY" envDefault:"30/30"`
+
+	// 发信（SMTP，STARTTLS）。五项要么都配、要么都不配；没配时注册、找回、改密码、换邮箱回「现在发不出邮件」，别的照常
+	SMTPHost     string `env:"MELETE_SMTP_HOST"`
+	SMTPPort     int    `env:"MELETE_SMTP_PORT"`
+	SMTPUsername string `env:"MELETE_SMTP_USERNAME"`
+	SMTPPassword string `env:"MELETE_SMTP_PASSWORD"`
+	// SMTPFrom 发件地址，只写地址；收件人看到的名字固定是 Melete
+	SMTPFrom string `env:"MELETE_SMTP_FROM"`
+	// MailHourlyLimit 注册与换邮箱的信，全站每小时最多寄几封：收信的地址是人随便填的，寄多了退信会连累发信账号。
+	// 找回与改密码另算，不受它影响
+	MailHourlyLimit int `env:"MELETE_MAIL_HOURLY_LIMIT" envDefault:"60"`
+
+	// Registration 谁能注册用户名 + 密码的账号。只认三个值，写错就起不来 —— ⛔ 不静默变成谁都能注册。
+	// 只管密码账号：第三方首次登录建号不看它
+	Registration RegistrationMode `env:"MELETE_REGISTRATION" envDefault:"admin_only"`
 
 	MaxOpenConns int    `env:"MELETE_DB_MAX_CONNS" envDefault:"20"`
 	LogLevel     string `env:"MELETE_LOG_LEVEL" envDefault:"info"`
@@ -77,6 +97,18 @@ const (
 	SocialLoginGoogle SocialLoginRoute = "google"
 )
 
+// RegistrationMode 见 Config.Registration。
+type RegistrationMode string
+
+const (
+	RegistrationOpen      RegistrationMode = "open"       // 谁都能注册，管理员也能建号
+	RegistrationAdminOnly RegistrationMode = "admin_only" // 只有管理员能建号
+	RegistrationClosed    RegistrationMode = "closed"     // 谁都不能
+)
+
+// MailConfigured 发信配了没有（Load 保证五项不会只有几项）。
+func (c *Config) MailConfigured() bool { return c.SMTPHost != "" }
+
 // GoogleConfigured Google 客户端配了没有（Load 保证两项不会只有一项）。
 func (c *Config) GoogleConfigured() bool { return c.GoogleClientID != "" }
 
@@ -85,10 +117,50 @@ func Load() (*Config, error) {
 	if err := env.Parse(&cfg); err != nil {
 		return nil, fmt.Errorf("读取配置失败（凭证类无默认值是有意为之）: %w", err)
 	}
-	if err := cfg.checkSocialLogin(); err != nil {
+	cfg.WebOrigin = strings.TrimRight(cfg.WebOrigin, "/")
+	if err := errors.Join(cfg.checkSocialLogin(), cfg.checkMail(), cfg.checkRegistration()); err != nil {
 		return nil, err
 	}
 	return &cfg, nil
+}
+
+// checkMail 报错只点名是哪几个键，⛔ 不带值。
+func (c *Config) checkMail() error {
+	if c.MailHourlyLimit <= 0 {
+		return errors.New("MELETE_MAIL_HOURLY_LIMIT 必须大于 0")
+	}
+	var missing []string
+	for _, item := range []struct {
+		key string
+		set bool
+	}{
+		{"MELETE_SMTP_HOST", c.SMTPHost != ""}, {"MELETE_SMTP_PORT", c.SMTPPort != 0}, {"MELETE_SMTP_USERNAME", c.SMTPUsername != ""},
+		{"MELETE_SMTP_PASSWORD", c.SMTPPassword != ""}, {"MELETE_SMTP_FROM", c.SMTPFrom != ""},
+	} {
+		if !item.set {
+			missing = append(missing, item.key)
+		}
+	}
+	switch {
+	case len(missing) == 5:
+		return nil
+	case len(missing) > 0:
+		return fmt.Errorf("发信的五项要么都配、要么都不配，还缺 %s", strings.Join(missing, "、"))
+	case c.SMTPPort < 1 || c.SMTPPort > 65535:
+		return errors.New("MELETE_SMTP_PORT 不是合法的端口")
+	case !mailer.ValidFrom(c.SMTPFrom):
+		return errors.New("MELETE_SMTP_FROM 要是一个邮箱地址，不带名字")
+	}
+	return nil
+}
+
+func (c *Config) checkRegistration() error {
+	switch c.Registration {
+	case RegistrationOpen, RegistrationAdminOnly, RegistrationClosed:
+		return nil
+	default:
+		return fmt.Errorf("MELETE_REGISTRATION 只能是 %s、%s 或 %s", RegistrationOpen, RegistrationAdminOnly, RegistrationClosed)
+	}
 }
 
 // checkSocialLogin 第三方登录的几项要么不配、要么配齐。报错只点名是哪个键，⛔ 不带值。

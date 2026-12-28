@@ -41,6 +41,325 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 用户名 + 密码账号的规则与开关（不用登录）
+         * @description 登录、注册、设密码的页面照它提示与决定显示什么，⛔ 不在前端另写一份。
+         *     本环境没有打开用户名 + 密码账号时，本接口与下面这一族一样是 404：页面据此只显示第三方登录。
+         */
+        get: operations["getAccountOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/register/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 注册的第一步：往邮箱寄验证码
+         * @description | 状态 | reason | 什么时候 |
+         *     |---|---|---|
+         *     | 400 | `invalid_username` · `invalid_email` | 不合规则 |
+         *     | 403 | `admission_denied` | 现在不开放注册 |
+         *     | 409 | `username_taken` | 用户名有人用了（没有寄信，换一个马上能再来） |
+         *     | 429 | `throttled` | 太频繁；`retryAfter` 秒之后再试 |
+         *     | 503 | `delivery_unavailable` | 现在发不出邮件 |
+         *
+         *     **204 不代表这个邮箱能注册**：它已经有账号时照样是 204，改为给邮箱的主人寄一封提醒。页面一律说「已发送」。
+         */
+        post: operations["sendRegistrationCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 注册的第二步：验证码 + 密码，建好并登录
+         * @description | 状态 | reason | 什么时候 |
+         *     |---|---|---|
+         *     | 400 | `password_rejected` | 密码不合规则，见 `problems`。**验证码没有用掉**，换个密码再交 |
+         *     | 400 | `invalid_code` | 验证码不对、过期或用过了 |
+         *     | 400 | `invalid_username` · `invalid_email` | 不合规则 |
+         *     | 400 | `invalid_request` | 名字不合规则 |
+         *     | 403 | `admission_denied` | 现在不开放注册 |
+         *     | 409 | `username_taken` · `email_taken` | 有人用了 |
+         *     | 429 | `throttled` | 试得太多 |
+         *     | 503 | `lookup_unavailable` | 暂时不可用 |
+         *
+         *     验证码只能用一次。**做成了、但回答没收到**的，再交一次会得到 `username_taken` 或 `invalid_code`：
+         *     这一步交过的，页面要另说一句「可能已经注册好了，用刚才的密码登录试试」。
+         */
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/recovery/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 找回的第一步：往邮箱寄验证码与链接
+         * @description **这个邮箱有没有账号都是 204**，页面一律说「如果有账号，信已经发过去了」。第三方登录的账号没有密码，收不到信。
+         *
+         *     信里的验证码与按钮任用一个。验证码要在申请的这台设备上填（带上同一份 `deviceCredential`）；换一台设备用信里的按钮。
+         *
+         *     没做成的只有与账号无关的几种：429 `throttled`、503 `delivery_unavailable`。
+         */
+        post: operations["sendRecoveryCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/recovery/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 找回的第二步：设新密码并登录
+         * @description `email` + `code`，或信里链接带的 `link`，正好给一种。设好之后其他设备全部退出，这台直接登录。
+         *
+         *     信里的按钮指向网页 `/auth/recovery#token=…`。⛔ **打开那一页只显示表单，提交时才调本接口**：邮箱会预先打开信里的链接，
+         *     一打开就用掉的话，本人就用不了了。读到 `token` 之后先把它从地址栏去掉。
+         *
+         *     | 状态 | reason | 什么时候 |
+         *     |---|---|---|
+         *     | 400 | `password_rejected` | 密码不合规则，见 `problems`。验证码与链接都没有用掉 |
+         *     | 400 | `invalid_code` | 验证码或链接不对、过期、用过了，或寄出之后密码换过 |
+         *     | 400 | `invalid_request` | 两种都给了，或都没给 |
+         *     | 403 | `account_disabled` | 账号已停用 |
+         *     | 429 | `throttled` | 试得太多 |
+         *     | 503 | `lookup_unavailable` | 暂时不可用 |
+         *
+         *     **做成了、但回答没收到**的，再交一次会得到 `invalid_code`：这一步交过的，页面要另说一句
+         *     「可能已经设好了，用新密码登录试试」。
+         */
+        post: operations["completeRecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/setup-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 凭管理员给的设定码设密码并登录
+         * @description 管理员新建的账号第一次设密码、或管理员发起的重置。设好之后其他设备全部退出，这台直接登录。
+         *     设定码里的空格、连字符与大小写都不计较。信里的按钮指向网页 `/auth/setup`。
+         *
+         *     没做成的原因同 /auth/recovery/complete；`invalid_code` 是登录名或设定码不对、或过期了，分不出是哪一种。
+         */
+        post: operations["setupPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的账号怎么登录、能改什么 */
+        get: operations["getAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 改名字
+         * @description 只有用户名 + 密码的账号能改（第三方账号是 403 `method_not_allowed`）；用户名不能改。
+         *     400 `invalid_request`：要 1 到 `nameMaxLength` 个字，不能有换行。前后的空白会去掉。
+         */
+        patch: operations["renameAccount"];
+        trace?: never;
+    };
+    "/auth/reauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 再交一次密码，确认是本人
+         * @description 别的接口回 `reauth_required` 时用：`reauthMethod` 是 `password` 的走这里，做完再来一次原来那件事。
+         *     每次都真的核对，刚登录过也一样。
+         *
+         *     成功时这台设备换一套新的令牌，**之前那张 refresh 马上作废**，要立刻存下新的。
+         *     回答没收到的，拿原来的 access 再调一次本接口即可。
+         *
+         *     | 状态 | reason | 什么时候 |
+         *     |---|---|---|
+         *     | 403 | `invalid_credentials` | 密码不对。⛔ 不要当成登录失效 |
+         *     | 403 | `method_not_allowed` | 第三方账号，没有密码 |
+         *     | 429 | `throttled` | 试得太多；与登录共用一份次数 |
+         *     | 503 | `lookup_unavailable` | 暂时不可用 |
+         */
+        post: operations["reauthenticate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/password/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 改密码的第一步：往本人的邮箱寄验证码
+         * @description 寄到账号上验证过的邮箱，不收请求里的地址。
+         *     没做成：403 `method_not_allowed`（第三方账号，或没有验证过的邮箱）、429 `throttled`、503 `delivery_unavailable`。
+         */
+        post: operations["sendPasswordChangeCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/password/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 改密码的第二步：验证码 + 新密码
+         * @description **改完所有设备都退出，包括这一台**：清掉这台的令牌，去登录页用新密码登录。回答里的 `device` 照存。
+         *
+         *     没做成的原因同 /auth/recovery/complete，另有 403 `method_not_allowed`。
+         *     **做成了、但回答没收到**的，再交一次会是 401（登录已经失效）：这一步交过的，页面要说
+         *     「可能已经改好了，用新密码登录试试」，⛔ 不要只当成登录过期。
+         */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/email/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 换邮箱的第一步：往新地址寄验证码
+         * @description 现在的邮箱还没验证过的，填同一个地址就是去验证它。
+         *
+         *     | 状态 | reason | 什么时候 |
+         *     |---|---|---|
+         *     | 400 | `invalid_email` | 地址不正确 |
+         *     | 400 | `invalid_request` | 和现在的邮箱一样 |
+         *     | 403 | `reauth_required` | 登录有一段时间了，先确认是本人（怎么确认看 `reauthMethod`），再来一次 |
+         *     | 403 | `method_not_allowed` | 第三方账号 |
+         *     | 429 | `throttled` | 太频繁 |
+         *     | 503 | `delivery_unavailable` · `lookup_unavailable` | 发不出邮件，或暂时不可用 |
+         */
+        post: operations["sendEmailChangeCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/email/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 换邮箱的第二步：交新地址收到的验证码
+         * @description 换好之后其他设备都退出，这台换一套新的令牌（之前那张 refresh 作废，要立刻存下新的），并给旧地址寄一封通知。
+         *
+         *     | 状态 | reason | 什么时候 |
+         *     |---|---|---|
+         *     | 400 | `invalid_code` | 验证码不对、过期或用过了 |
+         *     | 403 | `method_not_allowed` | 第三方账号 |
+         *     | 409 | `email_taken` | 这个邮箱已经是别的账号的 |
+         *     | 503 | `lookup_unavailable` | 暂时不可用 |
+         *
+         *     **做成了、但回答没收到**的，再交一次会是 401 或 `invalid_code`：重新读一次 /auth/account，看邮箱换了没有。
+         */
+        post: operations["confirmEmailChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/oidc/start": {
         parameters: {
             query?: never;
@@ -1128,21 +1447,184 @@ export interface components {
             display: string;
             device?: components["schemas"]["DeviceCredential"];
         };
-        /** @description 登录过的设备的凭据，只有密码登录成功时才有。怎么存、怎么带见 /auth/password */
+        /**
+         * @description 登录过的设备的凭据。用密码登录、注册、找回、凭设定码设密码、改密码成功时才有。怎么存、怎么带见 /auth/password；
+         *     收 `deviceCredential` 的接口都要原样带上。
+         */
         DeviceCredential: {
             /** @description 不透明的文字，原样存、原样带 */
             credential: string;
             /** @description 还有多少秒过期 */
             expiresIn: number;
         };
-        /** @description 登录没有成功 */
+        /** @description 登录、注册、找回、改密码、换邮箱没有做成 */
         AuthFailure: {
             /** @description 给人看的说明 */
             message: string;
-            /** @description 稳定的原因码，给程序判断用 */
+            /** @description 稳定的原因码，给程序判断用；没见过的直接显示 message */
             reason: string;
             /** @description 还要等多少秒再试；只有 throttled 才有 */
             retryAfter?: number;
+            /** @description 新密码不合规则的每一条；只有 password_rejected 才有 */
+            problems?: components["schemas"]["PasswordProblem"][];
+            reauthMethod?: components["schemas"]["ReauthMethod"];
+        };
+        PasswordProblem: {
+            /**
+             * @description `too_short` 太短 · `too_long` 太长 · `common` 太常见 · `same_as_identifier` 和用户名或邮箱相同 ·
+             *     `invalid_characters` 有不能用的字符 · `same_as_current` 和现在的一样 · `breached` 在别处泄露过
+             */
+            problem: string;
+            /** @description too_short 是最少几位，too_long 是最多几位；别的没有 */
+            limit?: number;
+        };
+        /**
+         * @description 怎么再确认一次是本人：`password` = 调 /auth/reauth 交密码；`third_party` = 再走一次第三方登录。
+         *     随 `reauth_required` 与 /auth/account 给出。
+         * @enum {string}
+         */
+        ReauthMethod: "password" | "third_party";
+        AccountOptions: {
+            /** @description 现在能不能自己注册 */
+            registrationOpen: boolean;
+            /** @description 发不发得出信。发不出时注册、找回、改密码、换邮箱都做不了 */
+            mailAvailable: boolean;
+            username: {
+                minLength: number;
+                maxLength: number;
+                /** @description 整个用户名要匹配的正则。大写也收，存成小写 */
+                pattern: string;
+            };
+            password: {
+                minLength: number;
+                maxLength: number;
+            };
+            code: {
+                /** @description 邮箱验证码几位数字 */
+                length: number;
+                /** @description 多少秒过期 */
+                expiresIn: number;
+                /** @description 隔多少秒才能重新寄 */
+                resendAfter: number;
+            };
+            /** @description 名字最多几个字 */
+            nameMaxLength: number;
+            /** @description 登录或确认过本人之后，多少秒之内换邮箱不用再确认 */
+            reauthWindow: number;
+        };
+        RegistrationCodeRequest: {
+            username: string;
+            email: string;
+        };
+        RegistrationRequest: {
+            username: string;
+            /** @description 与第一步填的一样 */
+            email: string;
+            code: string;
+            /** Format: password */
+            password: string;
+            /** @description 显示的名字；不填就用用户名 */
+            name?: string;
+            /** @description 设备标识，用于「我的登录设备」 */
+            deviceInfo?: string;
+            deviceCredential?: string;
+        };
+        RecoveryCodeRequest: {
+            email: string;
+            deviceCredential?: string;
+        };
+        RecoveryRequest: {
+            /** @description 与第一步填的一样 */
+            email?: string;
+            code?: string;
+            /** @description 信里链接 token= 后面的那一串 */
+            link?: string;
+            /** Format: password */
+            newPassword: string;
+            deviceInfo?: string;
+            deviceCredential?: string;
+        };
+        SetupPasswordRequest: {
+            /** @description 登录名（用户名，或验证过的邮箱） */
+            identifier: string;
+            /** @description 设定码 */
+            code: string;
+            /** Format: password */
+            newPassword: string;
+            deviceInfo?: string;
+            deviceCredential?: string;
+        };
+        PasswordChangeCodeRequest: {
+            deviceCredential?: string;
+        };
+        PasswordChangeRequest: {
+            code: string;
+            /** Format: password */
+            newPassword: string;
+            deviceCredential?: string;
+        };
+        EmailChangeCodeRequest: {
+            newEmail: string;
+        };
+        EmailConfirmRequest: {
+            code: string;
+        };
+        ReauthRequest: {
+            /** Format: password */
+            password: string;
+            deviceCredential?: string;
+        };
+        RenameRequest: {
+            name: string;
+        };
+        AccountName: {
+            name: string;
+        };
+        /** @description 密码已经设好 */
+        PasswordSet: {
+            /** @description 这台设备的登录。没有 = 密码已经设好，只是这台没登录上：请本人用新密码登录，⛔ 不要说失败 */
+            session?: components["schemas"]["TokenPair"];
+            /** @description 这个密码在别处泄露过：照样设好了，提醒本人换一个。false 不等于查过没有泄露，⛔ 不要显示成「密码安全」 */
+            passwordBreached: boolean;
+        };
+        PasswordChanged: {
+            device?: components["schemas"]["DeviceCredential"];
+            /** @description 见 PasswordSet */
+            passwordBreached: boolean;
+        };
+        EmailChanged: {
+            /** @description 现在的邮箱 */
+            email: string;
+            /** @description 没有 = 邮箱已经换好，只是这台要重新登录 */
+            session?: components["schemas"]["TokenPair"];
+        };
+        Reauthenticated: {
+            session: components["schemas"]["TokenPair"];
+            /** @description 多少秒之内不用再确认 */
+            recentAuthFor: number;
+        };
+        AccountOverview: {
+            /**
+             * @description 这个账号用什么登录
+             * @enum {string}
+             */
+            signInMethod: "password" | "third_party";
+            /** @description 第三方登录的是哪一家，如 google；用户名 + 密码的没有 */
+            provider?: string;
+            /** @description 显示的名字 */
+            name: string;
+            /** @description 只有用户名 + 密码的账号才有 */
+            username?: string;
+            /** @description 只有用户名 + 密码的账号才有；第三方账号的见 /me/profile */
+            email?: string;
+            /** @description 没验证过的邮箱不能用来登录、找回与改密码 */
+            emailVerified: boolean;
+            canChangePassword: boolean;
+            canChangeEmail: boolean;
+            canRename: boolean;
+            /** @description 还有多少秒换邮箱不用再确认是本人；0 = 现在就要先确认 */
+            recentAuthFor: number;
+            reauthMethod: components["schemas"]["ReauthMethod"];
         };
         Error: {
             message: string;
@@ -1473,6 +1955,24 @@ export interface components {
                 "application/json": components["schemas"]["AuthFailure"];
             };
         };
+        /** @description 没有做成，原因见 reason（各接口的说明里列了会有哪几种） */
+        NotDone: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthFailure"];
+            };
+        };
+        /** @description 密码设好了 */
+        PasswordIsSet: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["PasswordSet"];
+            };
+        };
         /** @description 资源不存在 */
         NotFound: {
             headers: {
@@ -1542,6 +2042,320 @@ export interface operations {
             409: components["responses"]["SignInFailed"];
             429: components["responses"]["SignInFailed"];
             503: components["responses"]["SignInFailed"];
+        };
+    };
+    getAccountOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOptions"];
+                };
+            };
+        };
+    };
+    sendRegistrationCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description 已受理 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["NotDone"];
+            403: components["responses"]["NotDone"];
+            409: components["responses"]["NotDone"];
+            429: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["PasswordIsSet"];
+            400: components["responses"]["NotDone"];
+            403: components["responses"]["NotDone"];
+            409: components["responses"]["NotDone"];
+            429: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    sendRecoveryCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description 已受理 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    completeRecovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["PasswordIsSet"];
+            400: components["responses"]["NotDone"];
+            403: components["responses"]["NotDone"];
+            429: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    setupPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupPasswordRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["PasswordIsSet"];
+            400: components["responses"]["NotDone"];
+            403: components["responses"]["NotDone"];
+            429: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    getAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOverview"];
+                };
+            };
+            503: components["responses"]["NotDone"];
+        };
+    };
+    renameAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameRequest"];
+            };
+        };
+        responses: {
+            /** @description 存下来的样子 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountName"];
+                };
+            };
+            400: components["responses"]["NotDone"];
+            403: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    reauthenticate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReauthRequest"];
+            };
+        };
+        responses: {
+            /** @description 是本人 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reauthenticated"];
+                };
+            };
+            403: components["responses"]["NotDone"];
+            429: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    sendPasswordChangeCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description 已受理 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["NotDone"];
+            429: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description 改好了，所有设备都已退出 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordChanged"];
+                };
+            };
+            400: components["responses"]["NotDone"];
+            403: components["responses"]["NotDone"];
+            429: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    sendEmailChangeCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description 已受理 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["NotDone"];
+            403: components["responses"]["NotDone"];
+            429: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
+        };
+    };
+    confirmEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description 换好了 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailChanged"];
+                };
+            };
+            400: components["responses"]["NotDone"];
+            403: components["responses"]["NotDone"];
+            409: components["responses"]["NotDone"];
+            503: components["responses"]["NotDone"];
         };
     };
     oidcStart: {

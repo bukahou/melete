@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -26,12 +27,14 @@ import (
 	"github.com/bukahou/melete/backend/internal/bank"
 	"github.com/bukahou/melete/backend/internal/clientsource"
 	"github.com/bukahou/melete/backend/internal/config"
+	"github.com/bukahou/melete/backend/internal/credentials"
 	"github.com/bukahou/melete/backend/internal/glossary"
 	"github.com/bukahou/melete/backend/internal/health"
 	"github.com/bukahou/melete/backend/internal/httpapi"
 	"github.com/bukahou/melete/backend/internal/httpauth"
 	"github.com/bukahou/melete/backend/internal/httplocale"
 	"github.com/bukahou/melete/backend/internal/identitykernel"
+	"github.com/bukahou/melete/backend/internal/mailer"
 	"github.com/bukahou/melete/backend/internal/platform/database"
 	"github.com/bukahou/melete/backend/internal/question"
 	"github.com/bukahou/melete/backend/internal/session"
@@ -100,6 +103,8 @@ type externals struct {
 	google upstreamFactory
 	// breach 泄露口令检查
 	breach localaccount.BreachChecker
+	// mailRoots 连发信服务器时认哪些证书；nil = 系统自带的
+	mailRoots *x509.CertPool
 }
 
 // app 装配好的服务：全部路由，与要在后台跑的两样。
@@ -142,16 +147,18 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 	if err := identitykernel.CheckLocalSchema(schemaCtx, db.DB); err != nil {
 		return nil, err
 	}
-	sessions := session.NewStore(db)
+	sessions, localStore, accountRepo := session.NewStore(db), account.NewLocalStore(db), account.NewMySQLRepository(db)
 	local, err := identitykernel.NewLocalAccounts(identitykernel.LocalConfig{
-		Store: account.NewLocalStore(db), DB: db.DB, Revoker: sessions,
-		CodeKey: []byte(cfg.VerificationPepper), RootSecret: cfg.JWTSecret, Breach: ext.breach, Log: log,
+		Store: localStore, DB: db.DB, Revoker: sessions,
+		CodeKey: []byte(cfg.VerificationPepper), RootSecret: cfg.JWTSecret, Breach: ext.breach,
+		Registration: registrationModes[cfg.Registration], Mail: newMailSender(cfg, ext.mailRoots, log),
+		MailHourlyLimit: cfg.MailHourlyLimit, SiteURL: cfg.WebOrigin, Log: log,
 	})
 	if err != nil {
 		return nil, err
 	}
 	authSvc, err := auth.NewService(auth.Config{
-		Accounts: account.NewMySQLRepository(db), Sessions: sessions,
+		Accounts: accountRepo, Sessions: sessions,
 		Passwords: local.SignIn, Evictor: local.Admin, Epochs: local.Epochs, Revocations: local.Revocations,
 		Events: identitykernel.EventLogger(log), JWTSecret: cfg.JWTSecret,
 	})
@@ -159,7 +166,14 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 		return nil, err
 	}
 
-	server := httpapi.NewServer(bankSvc, questionSvc, studySvc, glossary.NewService(db), access.NewService(db), authSvc, log)
+	credentialsSvc, err := credentials.NewService(credentials.Config{
+		Kernel: local.Accounts, Local: localStore, Accounts: accountRepo, SignIns: authSvc, MailAvailable: cfg.MailConfigured(),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	server := httpapi.NewServer(bankSvc, questionSvc, studySvc, glossary.NewService(db), access.NewService(db), authSvc, credentialsSvc, log)
 
 	r := chi.NewRouter()
 	// ⚠️ 刻意【不用】middleware.RealIP：它信任谁都能写的 X-Forwarded-For。来源地址只认 clientsource 那一个头。
@@ -179,14 +193,16 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 	// ⛔ 免认证端点【逐条列出完整路径】，⛔ 不能用前缀：前缀意味着以后每个加在 /auth/ 下的端点都默认公开。
 	// 忘记登记的新端点会【要求认证】，而不是【放弃认证】。
 	publicPaths := []string{
-		apiBase + httpapi.PasswordLoginPath, // 登录：这时还没有 token
-		apiBase + "/auth/refresh",           // 刷新：拿 refresh 换，不看 access
-		apiBase + "/auth/logout",            // 登出：同上
+		apiBase + "/auth/refresh", // 刷新：拿 refresh 换，不看 access
+		apiBase + "/auth/logout",  // 登出：同上
 		// ── 第三方登录：浏览器导航，手写挂载（third_party_login.go）──
 		apiBase + loginStartPath,
 		apiBase + akashaCallback,
 		apiBase + upstreamStart,
 		apiBase + upstreamCallback,
+	}
+	for _, p := range httpapi.PublicPasswordRoutes() { // 密码登录、注册、找回：这时还没有 token
+		publicPaths = append(publicPaths, apiBase+p)
 	}
 
 	// 用户名 + 密码账号：开关没打开时，这一族端点一律 404（清单见 httpapi.PasswordRoutes）。启动时打一行，开没开看日志就知道。
@@ -194,7 +210,7 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 	for _, p := range httpapi.PasswordRoutes() {
 		passwordPaths = append(passwordPaths, apiBase+p)
 	}
-	log.Info("用户名 + 密码账号", "enabled", cfg.PasswordLoginEnabled())
+	log.Info("用户名 + 密码账号", "enabled", cfg.PasswordLoginEnabled(), "registration", string(cfg.Registration), "mail", cfg.MailConfigured())
 
 	login, err := newThirdPartyLogin(ctx, cfg, db, authSvc, ext.google, log)
 	if err != nil {
@@ -204,13 +220,15 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 	r.Route(apiBase, func(v1 chi.Router) {
 		// 次序：先限量（请求体、按来源限频率）→ 再认证 → 再做事
 		v1.Use(httpauth.LimitBody(maxBodyBytes))
+		v1.Use(httpauth.NoStore(apiBase + "/auth/"))
 		v1.Use(clientsource.Middleware)
 		// 没打开的功能 ⇒ 404。⚠️ 必须排在限频率与认证之前（理由见 HidePaths）
 		if !cfg.PasswordLoginEnabled() {
 			v1.Use(httpauth.HidePaths(passwordPaths...))
 		}
-		v1.Use(httpapi.LimitLogins(httpapi.LoginQuotas{Password: cfg.LimitPasswordLogin, SocialStart: cfg.LimitSocialStart},
-			apiBase+httpapi.PasswordLoginPath, []string{apiBase + loginStartPath, apiBase + upstreamStart}, cfg.WebOrigin))
+		v1.Use(httpapi.LimitLogins(httpapi.LoginQuotas{
+			Password: cfg.LimitPasswordLogin, Registration: cfg.LimitRegistration, Recovery: cfg.LimitRecovery, SocialStart: cfg.LimitSocialStart,
+		}, apiBase, []string{loginStartPath, upstreamStart}, cfg.WebOrigin))
 		// 业务端点要求 access token；认证端点豁免（那时还没有 token）
 		v1.Use(httpauth.RequireUserExcept(authSvc, publicPaths...))
 		// 语言协商：客户端用 Accept-Language 表达，服务端在白名单里挑。
@@ -221,6 +239,22 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 		api.HandlerFromMux(httpapi.NewHandler(server), v1)
 	})
 	return &app{handler: r, login: login, local: local}, nil
+}
+
+// registrationModes 配置里的写法 → 身份内核的。
+var registrationModes = map[config.RegistrationMode]localaccount.RegistrationMode{
+	config.RegistrationOpen: localaccount.RegistrationOpen, config.RegistrationAdminOnly: localaccount.RegistrationAdminOnly,
+	config.RegistrationClosed: localaccount.RegistrationClosed,
+}
+
+// newMailSender 发信；没配时是 nil，注册、找回、改密码、换邮箱回「现在发不出邮件」。
+func newMailSender(cfg *config.Config, roots *x509.CertPool, log *slog.Logger) localaccount.MessageSender {
+	if !cfg.MailConfigured() {
+		return nil // ⛔ 不能返回一个空的 *LetterSender：装进接口就不是 nil 了，内核会以为配了
+	}
+	return mailer.NewLetterSender(mailer.SMTPConfig{
+		Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, From: cfg.SMTPFrom, Roots: roots,
+	}, cfg.WebOrigin, log)
 }
 
 // serve 监听端口，直到收到退出信号、在途请求收尾为止。

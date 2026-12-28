@@ -85,7 +85,7 @@ func TestBankAccessIntegration(t *testing.T) {
 	qrepo := question.NewMySQLRepository(db)
 	srv := NewServer(bank.NewService(bank.NewMySQLRepository(db)), question.NewService(qrepo),
 		study.NewService(db, qrepo), glossary.NewService(db), access.NewService(db),
-		nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	// 带身份的上下文：走真实的认证中间件 + 假的令牌解析器 —— ⛔ 不为测试开「直接注入身份」的后门
 	as := func(id userid.UserID) context.Context {

@@ -314,7 +314,7 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at           DATETIME      NOT NULL,
   password_hash        VARCHAR(255)  NULL,       -- NULL = 纯 OIDC 账号
   password_changed_at  DATETIME      NULL,       -- ⭐ 吊销判定用它，不是逐条删 session
-  email                VARCHAR(255)  NULL,       -- ⚠️ 只能由「向本应用完成邮箱验证」写入
+  email                VARCHAR(255)  NULL,       -- 用户名 + 密码账号的邮箱；没验证过的（见下一列）不能用来登录与找回
   email_verified       TINYINT(1)    NOT NULL DEFAULT 0,
   upstream_email       VARCHAR(255)  NULL,       -- ⛔ 永不自动提升为 email，即使字面相同
   display_name         VARCHAR(128)  NULL,
@@ -335,9 +335,12 @@ CREATE TABLE IF NOT EXISTS users (
   must_change          TINYINT(1)    NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY uk_username (username),
-  -- 🔴 安全相关：按邮箱只能找到一个人，两个账号验证同一邮箱会让找回密码改到错误的账号。
-  --    ⭐ MySQL 的 UNIQUE 允许多行 NULL，纯 OIDC 账号照常并存。
-  UNIQUE KEY uk_email (email),
+  -- 🔴 安全相关：一个【验证过的】邮箱只能属于一个账号 —— 两个账号验证同一个地址，找回密码会改到错误的那个。
+  --    没验证过的不受约束：它没被证明属于谁，⛔ 不能因此占住别人的地址。唯一约束因此建在下面这个生成列上
+  --    （没验证的是 NULL，NULL 之间不冲突）；TiDB 的表达式索引不收 IF，所以不写成函数索引。
+  verified_email       VARCHAR(255)  GENERATED ALWAYS AS (IF(email_verified = 1, email, NULL)) VIRTUAL,
+  UNIQUE KEY uk_verified_email (verified_email),
+  KEY idx_email (email),
   UNIQUE KEY uk_internal_id (internal_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 

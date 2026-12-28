@@ -15,8 +15,9 @@ import (
 func limited(password, social int) http.Handler {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	quota := func(burst int) sourcelimit.Quota { return sourcelimit.Quota{PerMinute: 60, Burst: burst} }
-	return clientsource.Middleware(LimitLogins(LoginQuotas{Password: quota(password), SocialStart: quota(social)},
-		"/api/v1/auth/password", []string{"/api/v1/auth/oidc/start", "/api/v1/auth/federation/google/start"}, "https://web.example.test")(ok))
+	return clientsource.Middleware(LimitLogins(
+		LoginQuotas{Password: quota(password), Registration: quota(password), Recovery: quota(password), SocialStart: quota(social)},
+		"/api/v1", []string{"/auth/oidc/start", "/auth/federation/google/start"}, "https://web.example.test")(ok))
 }
 
 func visit(h http.Handler, method, target, address string) *httptest.ResponseRecorder {
@@ -96,12 +97,37 @@ func TestSocialStartIsLimited(t *testing.T) {
 	}
 }
 
+// 注册、找回、登录着的人确认本人与改密码也限：各组各算各的，同一组里合计。
+func TestAccountFlowsAreLimited(t *testing.T) {
+	const visitor = "203.0.113.1"
+	h := limited(4, 1)
+	groups := [][]string{
+		{"/auth/password"},
+		{"/auth/register/code", "/auth/register"},
+		{"/auth/recovery/code", "/auth/recovery/complete", "/auth/setup-password"},
+		{"/auth/reauth", "/auth/password/code", "/auth/password/change"},
+	}
+	for _, paths := range groups {
+		for i := range 4 {
+			if path := paths[i%len(paths)]; visit(h, "POST", "/api/v1"+path, visitor).Code != http.StatusNoContent {
+				t.Fatalf("%s：还没到额度，或被别的组用掉了", path)
+			}
+		}
+		for _, path := range paths {
+			if w := visit(h, "POST", "/api/v1"+path, visitor); w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" {
+				t.Errorf("%s：%d", path, w.Code)
+			}
+		}
+	}
+}
+
 // 续期、登出、回调、读题目都不限：限了会让已登录的人掉线。
 func TestOtherPathsAreNotLimited(t *testing.T) {
 	h := limited(1, 1)
 	for _, entry := range [][2]string{
 		{"POST", "/api/v1/auth/refresh"}, {"POST", "/api/v1/auth/logout"}, {"GET", "/api/v1/auth/oidc/callback"},
 		{"GET", "/api/v1/auth/federation/google/callback"}, {"GET", "/api/v1/auth/sessions"}, {"GET", "/api/v1/banks"}, {"GET", "/api/v1/auth/password"},
+		{"GET", "/api/v1/auth/options"}, {"GET", "/api/v1/auth/account"},
 	} {
 		for range 20 {
 			if w := visit(h, entry[0], entry[1], "203.0.113.1"); w.Code != http.StatusNoContent {

@@ -6,11 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
+	"github.com/bukahou/akasha/pkg/idp/i18n"
 	"github.com/bukahou/akasha/pkg/idp/localaccount"
+	"github.com/bukahou/akasha/pkg/idp/localaccount/messages"
 	"github.com/bukahou/akasha/pkg/idp/localaccount/sqlstore"
 
 	"github.com/bukahou/melete/backend/internal/clientsource"
+	"github.com/bukahou/melete/backend/internal/httplocale"
+	"github.com/bukahou/melete/backend/internal/letters"
 )
 
 const (
@@ -18,12 +23,18 @@ const (
 	hashConcurrency = 2
 	// deviceKeyLabel 从根密钥派生设备凭据的密钥时用的用途标签。⚠️ 改它等于换密钥：登录过的设备都要重新登录一次才又认得
 	deviceKeyLabel = "melete/devices"
+	// operatorName 内核自带文字的信（本站没写的种类）里的署名
+	operatorName = "Melete"
+	// reauthWindow 换邮箱要这条会话在多久之内认证过
+	reauthWindow = 10 * time.Minute
 )
 
 // LocalStore 本地账号的用户表（account.LocalStore）。⛔ 只能看得见用户名 + 密码的账号。
 type LocalStore interface {
 	localaccount.UserReader
 	localaccount.IdentifierStore
+	localaccount.LocalUserCreator
+	localaccount.ProfileWriter
 	localaccount.PasswordStore
 }
 
@@ -40,7 +51,15 @@ type LocalConfig struct {
 	RootSecret string
 	// Breach 查新口令有没有出现在泄露库里（PwnedPasswords）；命中只提醒，不拒绝
 	Breach localaccount.BreachChecker
-	Log    *slog.Logger
+	// Registration 谁能注册：开放、只有管理员能建号、关闭
+	Registration localaccount.RegistrationMode
+	// Mail 发信；nil = 没配：注册、找回、改密码、换邮箱回「现在发不出邮件」，别的照常
+	Mail localaccount.MessageSender
+	// MailHourlyLimit 注册与换邮箱的信全站每小时最多几封，必须大于 0（找回与改密码另算，见 mailQuota）
+	MailHourlyLimit int
+	// SiteURL 网站的地址，不带末尾的 /。找回信里的链接指向它
+	SiteURL string
+	Log     *slog.Logger
 }
 
 // PwnedPasswords 查 Have I Been Pwned：只把口令 SHA-1 的前 5 位发出去。查不了时放行并留痕。
@@ -58,10 +77,12 @@ type LocalAccounts struct {
 // NewLocalAccounts 校验配置并装配，不访问网络、不读写数据库（表建没建由 CheckLocalSchema 核对）。
 //
 // ⛔ 不给内核会话那一块（Sessions）：它只认本地账号，而本应用两种账号共用一套会话。
-// 没开注册、没给发信与找回链接：现在没有用到它们的接口。
 func NewLocalAccounts(cfg LocalConfig) (*LocalAccounts, error) {
 	if cfg.Store == nil || cfg.Revoker == nil || cfg.Breach == nil || cfg.Log == nil {
 		return nil, errors.New("本地账号缺少用户表、踢会话的、泄露检查或日志")
+	}
+	if cfg.MailHourlyLimit <= 0 || cfg.SiteURL == "" { // ⛔ 0 与负数在内核里是「用它的缺省」与「不限」
+		return nil, errors.New("本地账号缺少网站的地址，或每小时最多寄几封信不是正数")
 	}
 	store, err := sqlstore.NewStore(cfg.DB, sqlstore.MySQL)
 	if err != nil {
@@ -71,17 +92,34 @@ func NewLocalAccounts(cfg LocalConfig) (*LocalAccounts, error) {
 	if err != nil {
 		return nil, fmt.Errorf("派生设备凭据的密钥: %w", err)
 	}
+	templates, err := messages.DefaultCatalog(messages.CatalogOptions{
+		Operator: i18n.Operator{Name: operatorName}, DefaultLocale: letters.LanguageFor(""),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("装配信的文字: %w", err)
+	}
+	quota := newMailQuota(store, cfg.MailHourlyLimit)
 	epochs := newRevocationEpochs(store)
 	events := EventLogger(cfg.Log)
 	accounts, err := localaccount.NewAccounts(localaccount.Config{
-		Users: cfg.Store, Identifiers: cfg.Store, Passwords: cfg.Store,
+		Users: cfg.Store, Identifiers: cfg.Store, Creator: cfg.Store, Profiles: cfg.Store, Passwords: cfg.Store,
 		// 都放数据库：没有别的共享存储，而放进程里的话重启就全部作废
-		Flows: store, LoginCounters: store, SendCounters: store, Codes: store, LongCodes: store, Epochs: epochs,
-		Revoker: cfg.Revoker,
+		Flows: store, LoginCounters: store, SendCounters: quota, Codes: store, LongCodes: store, Epochs: epochs,
+		Revoker:  cfg.Revoker,
+		Messages: cfg.Mail, Templates: templates, DefaultLocale: letters.LanguageFor(""),
+		// 信跟着页面当时的语言走
+		Locale: func(ctx context.Context) string { return letters.LanguageFor(httplocale.RequestLocale(ctx)) },
+		RecoveryLink: func(token localaccount.RecoveryLinkToken) string {
+			return letters.RecoveryLink(cfg.SiteURL, string(token))
+		},
 		Policy: localaccount.Policy{
-			// 没写的都用内核的缺省：账号连错 10 次、一个来源合计错 50 次之后锁住，锁着时口令对了也不放行
+			// 没写的都用内核的缺省：账号连错 10 次、一个来源合计错 50 次之后锁住，锁着时口令对了也不放行；
+			// 发信另有每个地址、每个来源的上限
 			Identifiers:      []localaccount.IdentifierKind{localaccount.IdentifierUsername, localaccount.IdentifierEmail},
 			UsernameRequired: true,
+			Registration:     cfg.Registration,
+			ReauthWindow:     reauthWindow,
+			Send:             localaccount.SendPolicy{Global: quota.window()},
 			Password:         localaccount.PasswordPolicy{Breach: cfg.Breach, HashConcurrency: hashConcurrency},
 		},
 		Keys: localaccount.KeyRing{

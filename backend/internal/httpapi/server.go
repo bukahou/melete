@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"time"
 
 	"github.com/bukahou/akasha/pkg/idp/localaccount"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/auth"
 	"github.com/bukahou/melete/backend/internal/bank"
 	"github.com/bukahou/melete/backend/internal/clientsource"
+	"github.com/bukahou/melete/backend/internal/credentials"
 	"github.com/bukahou/melete/backend/internal/glossary"
 	"github.com/bukahou/melete/backend/internal/httpauth"
 	"github.com/bukahou/melete/backend/internal/httplocale"
@@ -36,16 +36,18 @@ type Server struct {
 	access access.Service
 	// auth 是登录与会话的唯一入口
 	auth *auth.Service
-	log  *slog.Logger
+	// credentials 用户名 + 密码账号自己能做的事
+	credentials *credentials.Service
+	log         *slog.Logger
 }
 
 func NewServer(
 	banks bank.Service, questions question.Service, studies study.Service, glossarySvc glossary.Service,
-	accessSvc access.Service, authSvc *auth.Service, log *slog.Logger,
+	accessSvc access.Service, authSvc *auth.Service, credentialsSvc *credentials.Service, log *slog.Logger,
 ) *Server {
 	return &Server{
 		banks: banks, questions: questions, studies: studies, glossary: glossarySvc, access: accessSvc,
-		auth: authSvc, log: log,
+		auth: authSvc, credentials: credentialsSvc, log: log,
 	}
 }
 
@@ -273,13 +275,9 @@ func (s *Server) PasswordLogin(ctx context.Context, req api.PasswordLoginRequest
 		DeviceInfo: deref(req.Body.DeviceInfo), ClientIP: clientsource.AddressFrom(ctx),
 	})
 	if err != nil {
-		return accountFailure(ctx, s.log, "PasswordLogin", err, false), nil
+		return s.notDone(ctx, "PasswordLogin", err, flowSignIn), nil
 	}
-	out := toTokenPair(pair)
-	if pair.Device != "" {
-		out.Device = &api.DeviceCredential{Credential: string(pair.Device), ExpiresIn: int(localaccount.DeviceCredentialsMaxAge / time.Second)}
-	}
-	return api.PasswordLogin200JSONResponse(out), nil
+	return api.PasswordLogin200JSONResponse(toTokenPair(pair)), nil
 }
 
 func (s *Server) RefreshToken(ctx context.Context, req api.RefreshTokenRequestObject) (api.RefreshTokenResponseObject, error) {
@@ -308,6 +306,7 @@ func toTokenPair(p *auth.Pair) api.TokenPair {
 		ExpiresIn:    p.ExpiresIn,
 		AccountId:    p.AccountID,
 		Display:      p.Display,
+		Device:       toDeviceCredential(p.Device),
 	}
 }
 

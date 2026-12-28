@@ -48,3 +48,17 @@ func TestHidePathsIsExactPathNotPrefix(t *testing.T) {
 		})
 	}
 }
+
+// 登录、注册、找回这一族的回答都不许缓存，哪怕出错；别的地址不受影响。
+func TestNoStore(t *testing.T) {
+	h := NoStore("/api/v1/auth/")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	for path, want := range map[string]string{
+		"/api/v1/auth/password": "no-store", "/api/v1/auth/register": "no-store", "/api/v1/auth/oidc/callback": "no-store", "/api/v1/banks": "",
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, path, nil))
+		if got := w.Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s：%q，期望 %q", path, got, want)
+		}
+	}
+}
