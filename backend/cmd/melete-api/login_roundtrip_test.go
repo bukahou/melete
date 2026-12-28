@@ -266,6 +266,21 @@ func TestAkashaLoginUnchangedIntegration(t *testing.T) {
 	landsOn(t, e.browser().mustOpen(e.url+apiBase+"/auth/oidc/callback?code=x&state=made-up"), webOrigin+"/auth/login?oidc_error=state")
 }
 
+// 停用的账号经 akasha 也进不来：App 与网页都按 banned 送回，不交令牌，也不留下能用的会话。
+func TestAkashaLoginDisabledAccountIntegration(t *testing.T) {
+	e := newLoginEnv(t, loginOptions{route: config.SocialLoginAkasha})
+	who := e.person("banned")
+	in := e.opened(e.browser().signIn(e.akasha, who, nativeReturn))
+	if _, err := e.db.Exec("UPDATE users SET status = 3 WHERE id = ?", userid.UserID(in.accountID)); err != nil {
+		t.Fatal(err)
+	}
+	landsOn(t, e.browser().signIn(e.akasha, who, nativeReturn), nativeReturn+"?oidc_error=banned")
+	landsOn(t, e.browser().signIn(e.akasha, who, "/banks/x"), webOrigin+"/auth/login?oidc_error=banned")
+	if n := e.count("SELECT COUNT(*) FROM user_sessions WHERE user_id = ? AND revoked_at IS NULL", userid.UserID(in.accountID)); n != 1 {
+		t.Errorf("没吊销的会话有 %d 条，期望只有停用之前的 1 条", n)
+	}
+}
+
 // 切换开关的那一刻正在途中的登录，两个方向都能走完。
 func TestLoginInFlightSurvivesSwitchIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{route: config.SocialLoginAkasha})

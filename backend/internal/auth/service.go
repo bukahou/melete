@@ -133,8 +133,7 @@ func (s *Service) EstablishFederated(ctx context.Context, p account.FederatedPro
 	if err != nil {
 		return nil, err
 	}
-	s.touchLogin(ctx, a.ID)
-	return s.issue(ctx, a, deviceInfo, clientIP)
+	return s.StartSession(ctx, a.ID, deviceInfo, clientIP)
 }
 
 // touchLogin 记登录时间。⚠️ 失败只记日志、⛔ 不让登录失败 —— 它是展示用的，不是认证的一部分。
@@ -144,7 +143,7 @@ func (s *Service) touchLogin(ctx context.Context, id string) {
 	}
 }
 
-// StartSession 给身份已经核对过的账号建会话（直连上游的第三方登录用）：建会话、现读一次账号能不能用、记登录时间、签令牌。
+// StartSession 给身份已经在上游核对过的账号建会话（第三方登录的两条路共用）：建会话、现读一次账号能不能用、记登录时间、签令牌。
 //
 // ⭐ 先写会话、再读账号：恰好在这之间被停用的人，拿不到一张还能用到过期的 access token。
 // 账号不存在、停用、软删都是 ErrAccountUnavailable，刚写的会话随即吊销。
