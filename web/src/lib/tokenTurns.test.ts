@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TokenPair } from "./session-core";
-import { takeTurn } from "./tokenTurns";
+import { takeOnlyTurn, takeTurn } from "./tokenTurns";
 
 const pairOf = (n: string): TokenPair => ({ accessToken: `access-${n}`, refreshToken: `refresh-${n}`, expiresIn: 900, accountId: "id", display: "我" });
 /** 每个用例用自己的令牌：记着的东西是全进程一份 */
@@ -69,6 +69,27 @@ describe("同一个登录的令牌一次只换一张", () => {
       await renew(token, api);
     }
     expect(api).toHaveBeenCalledOnce();
+  });
+
+  it("只该用一次的票：同时来的拿到同一对；换完就不再认，之后拿它来的由接口去判", async () => {
+    const ticket = fresh();
+    const redeem = (api: (token: string) => Promise<TokenPair>) =>
+      takeOnlyTurn(ticket, async (latest, replaced) => {
+        if (latest) return latest;
+        const next = await api(ticket);
+        replaced(next);
+        return next;
+      });
+    const first = pairOf(`${ticket}-first`);
+    const api = vi.fn(async () => { await vi.advanceTimersByTimeAsync(5); return first; });
+    expect(await Promise.all([redeem(api), redeem(api)])).toEqual([first, first]);
+    expect(api).toHaveBeenCalledOnce();
+
+    const replayed = vi.fn(async () => { throw new Error("接口认出是重放"); });
+    await expect(renew(ticket, replayed)).rejects.toThrow("重放");
+    expect(replayed).toHaveBeenCalledWith(ticket);
+    // 换到的那一对照常排队，不受影响
+    expect((await renew(first.refreshToken, async () => pairOf(`${ticket}-second`))).refreshToken).toBe(`refresh-${ticket}-second`);
   });
 
   it("前一个出错，不连累后一个", async () => {

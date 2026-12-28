@@ -50,6 +50,18 @@ export function takeTurn<T>(refreshToken: string, work: (latest: TokenPair | nul
   return result;
 }
 
+/**
+ * 同 takeTurn，用在只该用一次的令牌上（登录回来时网址里带的票）：换完、没有人在等了，马上不再认它。
+ *
+ * 网址会留在浏览器记录里，⛔ 不能像 cookie 里的令牌那样再认两分钟：之后谁拿着它来，都要由接口去认出是重放。
+ * 同时来的几个仍在排队里，拿到同一对。
+ */
+export function takeOnlyTurn<T>(ticket: string, work: Parameters<typeof takeTurn<T>>[1]): Promise<T> {
+  return takeTurn(ticket, work).finally(() => {
+    if (lines.get(ticket)?.waiting === 0) lines.delete(ticket);
+  });
+}
+
 function lineOf(refreshToken: string): Line {
   forgetOld();
   let line = lines.get(refreshToken);
