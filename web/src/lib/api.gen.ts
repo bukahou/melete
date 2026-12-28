@@ -13,7 +13,27 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 用户名密码登录 */
+        /**
+         * 用户名（或邮箱）+ 密码登录
+         * @description `username` 填用户名或验证过的邮箱。
+         *
+         *     没成功时按 `reason` 判断，⛔ 不比对 `message` 的文字：
+         *
+         *     | 状态 | reason | 什么时候 |
+         *     |---|---|---|
+         *     | 401 | `invalid_credentials` | 用户名不存在、密码不对、这个账号没有密码 —— 分不出是哪一种 |
+         *     | 429 | `throttled` | 错得太多被暂时锁住（**密码对了也不放行**），或这个来源登录得太频繁。`retryAfter` 是还要等多少秒，另带 `Retry-After` 头 |
+         *     | 403 | `account_disabled` | 密码对了，但账号已停用 |
+         *     | 409 | `action_required` | 密码对了，但要先做完别的事（如改密码），现在还没有做它的地方 |
+         *     | 503 | `lookup_unavailable` | 暂时不可用，稍后再试 |
+         *
+         *     没见过的 `reason` 直接显示 `message`。
+         *
+         *     **登录过的设备**：成功时的 `device` 要存在这台设备上（网页放 httpOnly cookie，App 放系统钥匙串），
+         *     下次登录随 `deviceCredential` 原样带上。有了它，别人拿这个用户名连着输错，锁不住本人这台设备。
+         *     每次登录成功都换新的，照存、盖掉旧的；没给就不要动原来的；**登出时不要删**。
+         *     它不能代替密码，但与密码同级对待：不写日志、不放进网址。
+         */
         post: operations["passwordLogin"];
         delete?: never;
         options?: never;
@@ -141,156 +161,6 @@ export interface paths {
         put?: never;
         /** 登出（吊销该会话） */
         post: operations["logout"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/register/code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 发注册验证码
-         * @description ⛔ 邮箱已被占用时【仍然返回 204】—— 否则这个端点就是一个
-         *     「这个邮箱注册过没有」的查询接口。真正的处置是给那个地址的主人
-         *     发一封「有人用你的邮箱注册」的通知：⭐ 知情权落在地址主人身上，
-         *     ⛔ 不落在请求方身上。
-         */
-        post: operations["sendRegisterCode"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/register": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 完成注册 */
-        post: operations["register"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/recovery/code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 发找回验证码
-         * @description ⛔⛔ 无论该地址有没有账号、有没有已验证邮箱，一律返回 204。
-         *     ⚠️ 任何差别（返回码、耗时、文案）都会让它变成
-         *     「这个邮箱有账号吗」的查询接口。
-         *     ⭐ 联邦账号在这里自然落空（没有本应用验证过的邮箱）——
-         *     案卷 §18.3.2：「不实现 = 安全」，⛔ 不是「忘记实现 = 洞」。
-         */
-        post: operations["sendRecoveryCode"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/recovery/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 用验证码重置密码 */
-        post: operations["completeRecovery"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/email/code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 给新邮箱发验证码（改邮箱第一步）
-         * @description ⛔ 不改库。新地址已被占用时对请求方【仍然成功】（防枚举），
-         *     但给那个地址的主人发一封通知。
-         */
-        post: operations["sendEmailChangeCode"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/email/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 确认改邮箱
-         * @description ⭐ 会给【旧邮箱】发一封「你的邮箱被改成了 X」的通知 ——
-         *     那不是礼貌，是安全要件：它是账号接管链上唯一会让受害者察觉的信号。
-         *     ⚠️ 改完会吊销全部会话并为当前设备重签；tokens 缺失表示没重签
-         *     （邮箱已改好），⛔ 不代表失败。
-         */
-        post: operations["confirmEmailChange"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/password/change": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 修改密码 / 首次设置密码
-         * @description ⭐ 两件事同一个入口：**要不要验旧密码由账号当前有没有密码决定**，
-         *     ⛔ 不由请求里传不传 oldPassword 决定 —— 否则漏传就等于跳过了旧密码校验。
-         *     纯 OIDC 账号（从未设过密码）调用时 oldPassword 留空即可。
-         *
-         *     ⚠️ 改密会吊销该账号【全部】会话，并为当前设备重签一对新 token。
-         *     若响应里没有 tokens，说明没有重签（口令已改好），⛔ 不代表失败 —— 需重新登录。
-         */
-        post: operations["changePassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1213,37 +1083,17 @@ export interface components {
             source: "bank_label" | "community_vote" | "ai_verdict" | "user_note";
         };
         Credentials: {
+            /** @description 用户名，或验证过的邮箱 */
             username: string;
             /** Format: password */
             password: string;
             /** @description 设备标识，用于「我的登录设备」 */
             deviceInfo?: string;
+            /** @description 这台设备上次登录成功时存下的 device.credential；没有就不带 */
+            deviceCredential?: string;
         };
         RefreshRequest: {
             refreshToken: string;
-        };
-        PasswordChanged: {
-            /** @description 新密码出现在已知泄露集合中（⭐ 仍然放行，见 checked） */
-            breached: boolean;
-            /**
-             * @description 出现次数。⭐ 警告的说服力几乎全在这个数字上 ——
-             *     「出现过 3 次」与「出现过 200 万次」对用户是完全不同的风险。
-             */
-            breachCount: number;
-            /**
-             * @description 是否真的完成了一次泄露检查。
-             *     ⛔⛔ 前端不得把 checked=false && breached=false 显示成「密码安全」——
-             *     checked=false 有两种成因（未启用 / 查询失败），对用户没有区别：
-             *     两种情况下「没有警告」都不等于「这个密码是安全的」。
-             */
-            checked: boolean;
-            /** @description 被吊销的会话数（含当前那条） */
-            revokedCount: number;
-            /**
-             * @description 为当前设备重签的新 token。
-             *     ⚠️ 缺失表示没有重签（密码已改好），⛔ 不代表失败 —— 用户需重新登录。
-             */
-            tokens?: components["schemas"]["TokenPair"];
         };
         SessionInfo: {
             /** @description 会话 id（canonical UUID） */
@@ -1265,8 +1115,8 @@ export interface components {
             current: boolean;
         };
         /**
-         * @description access 是 JWT（不落库，TTL 1h）；refresh 是不透明随机串（落库，可吊销）。
-         *     对齐 geass-v3：refresh 不做成 JWT —— 生命周期以月计的凭证必须能撤回。
+         * @description access 是 JWT（不落库，有效期很短）；refresh 是不透明随机串（落库，可吊销）。
+         *     被登出、停用或改了密码之后，还没过期的 access 也会很快失效：接口回 401，照常拿 refresh 去换，换不到就是要重新登录。
          */
         TokenPair: {
             accessToken: string;
@@ -1276,6 +1126,23 @@ export interface components {
             /** @description 账号 id（canonical UUIDv7 文本） */
             accountId: string;
             display: string;
+            device?: components["schemas"]["DeviceCredential"];
+        };
+        /** @description 登录过的设备的凭据，只有密码登录成功时才有。怎么存、怎么带见 /auth/password */
+        DeviceCredential: {
+            /** @description 不透明的文字，原样存、原样带 */
+            credential: string;
+            /** @description 还有多少秒过期 */
+            expiresIn: number;
+        };
+        /** @description 登录没有成功 */
+        AuthFailure: {
+            /** @description 给人看的说明 */
+            message: string;
+            /** @description 稳定的原因码，给程序判断用 */
+            reason: string;
+            /** @description 还要等多少秒再试；只有 throttled 才有 */
+            retryAfter?: number;
         };
         Error: {
             message: string;
@@ -1597,13 +1464,13 @@ export interface components {
         };
     };
     responses: {
-        /** @description 登录尝试过于频繁 */
-        TooManyRequests: {
+        /** @description 没有登录成功，原因见 reason（各状态各是什么见 /auth/password 的说明） */
+        SignInFailed: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/json": components["schemas"]["AuthFailure"];
             };
         };
         /** @description 资源不存在 */
@@ -1670,16 +1537,11 @@ export interface operations {
                     "application/json": components["schemas"]["TokenPair"];
                 };
             };
-            /** @description 用户名或密码错误 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            429: components["responses"]["TooManyRequests"];
+            401: components["responses"]["SignInFailed"];
+            403: components["responses"]["SignInFailed"];
+            409: components["responses"]["SignInFailed"];
+            429: components["responses"]["SignInFailed"];
+            503: components["responses"]["SignInFailed"];
         };
     };
     oidcStart: {
@@ -1822,279 +1684,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    sendRegisterCode: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    username: string;
-                    /** Format: email */
-                    email: string;
-                };
-            };
-        };
-        responses: {
-            /** @description 已受理（⛔ 无论邮箱是否已被占用） */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 发送过于频繁 */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    register: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    username: string;
-                    password: string;
-                    /** Format: email */
-                    email: string;
-                    code: string;
-                    displayName?: string;
-                    deviceInfo?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description 注册成功，直接登录 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        tokens: components["schemas"]["TokenPair"];
-                        breached: boolean;
-                        breachCount: number;
-                        /** @description ⛔ false 时不得显示为「密码安全」 */
-                        checked: boolean;
-                    };
-                };
-            };
-            /** @description 验证码无效 / 密码不合规 / 用户名或邮箱已被占用 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    sendRecoveryCode: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: email */
-                    email: string;
-                };
-            };
-        };
-        responses: {
-            /** @description 已受理（⛔ 无论该地址是否可找回） */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 发送过于频繁 */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    completeRecovery: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: email */
-                    email: string;
-                    code: string;
-                    newPassword: string;
-                };
-            };
-        };
-        responses: {
-            /** @description 已重置（旧会话全部吊销，需重新登录） */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasswordChanged"];
-                };
-            };
-            /** @description 验证码无效 / 新密码不合规 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    sendEmailChangeCode: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: email */
-                    newEmail: string;
-                };
-            };
-        };
-        responses: {
-            /** @description 已受理 */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 发送过于频繁 */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    confirmEmailChange: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    code: string;
-                    deviceInfo?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description 已修改 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        tokens?: components["schemas"]["TokenPair"];
-                    };
-                };
-            };
-            /** @description 验证码无效 / 邮箱已被占用 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    changePassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description 当前密码；首次设置密码时留空 */
-                    oldPassword?: string;
-                    newPassword: string;
-                    deviceInfo?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description 已修改 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasswordChanged"];
-                };
-            };
-            /** @description 新密码不符合要求 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 当前密码不正确 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
             };
         };
     };

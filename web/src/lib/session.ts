@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { oidc } from "./auth";
+import { postAuth } from "./authApi";
 import {
   ACCESS_COOKIE,
   REFRESH_COOKIE,
@@ -18,8 +19,6 @@ export * from "./session-core";
  * `cookies.set` —— 2026-09-08 之前它们各写各的，于是 cookie 寿命（auth.ts）
  * 和刷新时机（proxy.ts）脱节了 5 分钟，谁也没发现。改一处 = 改全部，是这个门面的意义。
  */
-
-const API = process.env.MELETE_API_BASE ?? "http://localhost:8899/api/v1";
 
 /** NextResponse 与 Route Handler 的 response 都满足这个最小接口。 */
 export interface CookieWriter {
@@ -48,7 +47,7 @@ export function commitSession(res: CookieWriter, pair: TokenPair): void {
   res.cookies.set(REFRESH_COOKIE, pair.refreshToken, { ...base, maxAge: 30 * 24 * 3600 });
 }
 
-/** 登出：两个都清。 */
+/** 登出：两个都清。⛔ 不清设备凭据（见 commitDevice）。 */
 export function clearSession(res: CookieWriter): void {
   res.cookies.delete(ACCESS_COOKIE);
   res.cookies.delete(REFRESH_COOKIE);
@@ -65,6 +64,29 @@ export function markRenewed(res: CookieWriter): void {
   res.cookies.set(RENEW_MARK_COOKIE, "1", { ...cookieBase(), maxAge: RENEW_MARK_TTL_S });
 }
 
+/**
+ * 「登录过的设备」的凭据。有了它，别人拿这个用户名连着输错，锁不住本人登录过的浏览器。它不能代替密码。
+ *
+ * - 内容由 API 给，本层只管存取：下次密码登录原样带上，API 给了新的就盖掉原来的，没给就不动；
+ * - ⛔ 登出时不清：清了，下次登录又成了新设备；
+ * - ⛔ 与密码同级：不写日志、不放进网址。
+ *
+ * 线上的名字带 `__Host-` 前缀：浏览器只收本域名自己经 https 设的，别的子域名盖不掉它。
+ * 本机用 http 开发时浏览器不收这种，另用一个不带前缀的名字。
+ */
+export function deviceCookieName(): string {
+  return cookieBase().secure ? "__Host-melete_device" : "melete_device";
+}
+
+export function commitDevice(res: CookieWriter, pair: TokenPair): void {
+  if (!pair.device) return;
+  res.cookies.set(deviceCookieName(), pair.device.credential, { ...cookieBase(), maxAge: pair.device.expiresIn });
+}
+
+export async function readDeviceCredential(): Promise<string | null> {
+  return (await cookies()).get(deviceCookieName())?.value ?? null;
+}
+
 /** 当前请求的 access token；没有则未登录。 */
 export async function readAccessToken(): Promise<string | null> {
   return (await cookies()).get(ACCESS_COOKIE)?.value ?? null;
@@ -79,17 +101,13 @@ export async function hasRenewMark(): Promise<boolean> {
 }
 
 /**
- * 拿 refresh 去 API 换一对新的。失败（过期 / 被吊销 / 被判重放 / 网络）一律 null。
+ * 拿 refresh 去 API 换一对新的。失败（过期 / 被吊销 / 被判重放 / 网络）一律 null。visitor 是访客这次请求的头。
  *
  * ⚠️ 调用方必须保证**同一时刻只有一个**调用在飞（proxy 只在文档导航上调）——
- *    gokit 把并发使用同一个 refresh 判为重放并吊销全部会话，且刻意没有开关。
+ *    API 把并发使用同一个 refresh 判为重放并吊销全部会话，没有开关。
  */
-export async function refreshWithApi(refreshToken: string): Promise<TokenPair | null> {
-  const res = await fetch(`${API}/auth/refresh`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ refreshToken }),
-  }).catch(() => null);
+export async function refreshWithApi(refreshToken: string, visitor: Headers): Promise<TokenPair | null> {
+  const res = await postAuth("/auth/refresh", { refreshToken }, visitor).catch(() => null);
   if (!res?.ok) return null;
   return (await res.json()) as TokenPair;
 }

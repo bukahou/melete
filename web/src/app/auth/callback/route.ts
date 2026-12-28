@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { oidc } from "@/lib/auth";
+import { postAuth } from "@/lib/authApi";
 import { commitSession, logAuth, safeReturnPath, type TokenPair } from "@/lib/session";
-
-const API = process.env.MELETE_API_BASE ?? "http://localhost:8899/api/v1";
 
 /**
  * api 完成 Akasha 往返后把浏览器送回这里，带一张一次性票据（refresh token）。
@@ -22,11 +21,7 @@ export async function GET(req: Request) {
     return NextResponse.redirect(new URL("/auth/login?oidc_error=state", oidc.origin));
   }
 
-  const res = await fetch(`${API}/auth/refresh`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ refreshToken: ticket }),
-  }).catch(() => null);
+  const res = await postAuth("/auth/refresh", { refreshToken: ticket }, req.headers).catch(() => null);
 
   if (!res?.ok) {
     console.error("[auth] 票据兑换失败", res?.status);
