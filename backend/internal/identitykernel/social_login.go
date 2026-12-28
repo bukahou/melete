@@ -24,6 +24,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/account"
 	"github.com/bukahou/melete/backend/internal/auth"
 	"github.com/bukahou/melete/backend/internal/loginreturn"
+	"github.com/bukahou/melete/backend/internal/session"
 )
 
 const (
@@ -84,7 +85,7 @@ type SocialConfig struct {
 
 // SessionStarter 上游登录成功之后建会话、签令牌（auth.Service 满足）。
 type SessionStarter interface {
-	StartSession(ctx context.Context, accountID, deviceInfo, clientIP string) (*auth.Pair, error)
+	StartSession(ctx context.Context, accountID string, from auth.SignInFrom) (*auth.Pair, error)
 }
 
 // SocialLogin 装配好的第三方登录：固定入口用的出发处理器，与内核的两个端点。
@@ -118,7 +119,7 @@ func NewSocialLogin(cfg SocialConfig, accounts kernel.Store, sessions SessionSta
 		AfterSignIn: s.afterSignIn,
 		Failed:      s.failed,
 		Pages:       failurePages{s},
-		Events:      eventLogger(log),
+		Events:      EventLogger(log),
 		Logger:      log,
 	})
 	if err != nil {
@@ -175,7 +176,9 @@ func usernameOf(_ context.Context, id kernel.UpstreamIdentity, taken func(string
 // afterSignIn 内核核对完、账号可用之后：建会话，把令牌交给客户端。
 func (s *SocialLogin) afterSignIn(w http.ResponseWriter, r *http.Request, in federation.UpstreamSignIn) {
 	// 不记来源地址：与经 akasha 登录那条路一致
-	pair, err := s.sessions.StartSession(r.Context(), string(in.User.ID), loginreturn.DeviceOf(in.Next), "")
+	pair, err := s.sessions.StartSession(r.Context(), string(in.User.ID), auth.SignInFrom{
+		Origin: session.Origin{AuthenticatedAt: in.At, Upstream: in.Upstream}, DeviceInfo: loginreturn.DeviceOf(in.Next),
+	})
 	if errors.Is(err, auth.ErrAccountUnavailable) {
 		s.redirectFailure(w, r, loginreturn.ReasonBanned, in.Next)
 		return

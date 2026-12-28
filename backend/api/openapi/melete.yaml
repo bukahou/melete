@@ -36,7 +36,26 @@ paths:
   /auth/password:
     post:
       tags: [auth]
-      summary: 用户名密码登录
+      summary: 用户名（或邮箱）+ 密码登录
+      description: |
+        `username` 填用户名或验证过的邮箱。
+
+        没成功时按 `reason` 判断，⛔ 不比对 `message` 的文字：
+
+        | 状态 | reason | 什么时候 |
+        |---|---|---|
+        | 401 | `invalid_credentials` | 用户名不存在、密码不对、这个账号没有密码 —— 分不出是哪一种 |
+        | 429 | `throttled` | 错得太多被暂时锁住（**密码对了也不放行**），或这个来源登录得太频繁。`retryAfter` 是还要等多少秒，另带 `Retry-After` 头 |
+        | 403 | `account_disabled` | 密码对了，但账号已停用 |
+        | 409 | `action_required` | 密码对了，但要先做完别的事（如改密码），现在还没有做它的地方 |
+        | 503 | `lookup_unavailable` | 暂时不可用，稍后再试 |
+
+        没见过的 `reason` 直接显示 `message`。
+
+        **登录过的设备**：成功时的 `device` 要存在这台设备上（网页放 httpOnly cookie，App 放系统钥匙串），
+        下次登录随 `deviceCredential` 原样带上。有了它，别人拿这个用户名连着输错，锁不住本人这台设备。
+        每次登录成功都换新的，照存、盖掉旧的；没给就不要动原来的；**登出时不要删**。
+        它不能代替密码，但与密码同级对待：不写日志、不放进网址。
       operationId: passwordLogin
       security: []          # 登录前尚无 token
       requestBody:
@@ -50,13 +69,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TokenPair" }
-        "401":
-          description: 用户名或密码错误
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
+        "401": { $ref: "#/components/responses/SignInFailed" }
+        "403": { $ref: "#/components/responses/SignInFailed" }
+        "409": { $ref: "#/components/responses/SignInFailed" }
+        "429": { $ref: "#/components/responses/SignInFailed" }
+        "503": { $ref: "#/components/responses/SignInFailed" }
 
   /auth/oidc/start:
     get:
@@ -168,234 +185,6 @@ paths:
       responses:
         "204":
           description: 已吊销（幂等：token 不存在也返回 204）
-
-  /auth/register/code:
-    post:
-      tags: [auth]
-      summary: 发注册验证码
-      description: |
-        ⛔ 邮箱已被占用时【仍然返回 204】—— 否则这个端点就是一个
-        「这个邮箱注册过没有」的查询接口。真正的处置是给那个地址的主人
-        发一封「有人用你的邮箱注册」的通知：⭐ 知情权落在地址主人身上，
-        ⛔ 不落在请求方身上。
-      operationId: sendRegisterCode
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [username, email]
-              properties:
-                username: { type: string }
-                email:    { type: string, format: email }
-      responses:
-        "204": { description: 已受理（⛔ 无论邮箱是否已被占用） }
-        "429":
-          description: 发送过于频繁
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-
-  /auth/register:
-    post:
-      tags: [auth]
-      summary: 完成注册
-      operationId: register
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [username, password, email, code]
-              properties:
-                username:    { type: string }
-                password:    { type: string }
-                email:       { type: string, format: email }
-                code:        { type: string }
-                displayName: { type: string }
-                deviceInfo:  { type: string }
-      responses:
-        "200":
-          description: 注册成功，直接登录
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [tokens, breached, breachCount, checked]
-                properties:
-                  tokens:      { $ref: "#/components/schemas/TokenPair" }
-                  breached:    { type: boolean }
-                  breachCount: { type: integer }
-                  checked:     { type: boolean, description: ⛔ false 时不得显示为「密码安全」 }
-        "400":
-          description: 验证码无效 / 密码不合规 / 用户名或邮箱已被占用
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-
-  /auth/recovery/code:
-    post:
-      tags: [auth]
-      summary: 发找回验证码
-      description: |
-        ⛔⛔ 无论该地址有没有账号、有没有已验证邮箱，一律返回 204。
-        ⚠️ 任何差别（返回码、耗时、文案）都会让它变成
-        「这个邮箱有账号吗」的查询接口。
-        ⭐ 联邦账号在这里自然落空（没有本应用验证过的邮箱）——
-        案卷 §18.3.2：「不实现 = 安全」，⛔ 不是「忘记实现 = 洞」。
-      operationId: sendRecoveryCode
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email]
-              properties:
-                email: { type: string, format: email }
-      responses:
-        "204": { description: 已受理（⛔ 无论该地址是否可找回） }
-        "429":
-          description: 发送过于频繁
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-
-  /auth/recovery/complete:
-    post:
-      tags: [auth]
-      summary: 用验证码重置密码
-      operationId: completeRecovery
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, code, newPassword]
-              properties:
-                email:       { type: string, format: email }
-                code:        { type: string }
-                newPassword: { type: string }
-      responses:
-        "200":
-          description: 已重置（旧会话全部吊销，需重新登录）
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/PasswordChanged" }
-        "400":
-          description: 验证码无效 / 新密码不合规
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-
-  /auth/email/code:
-    post:
-      tags: [auth]
-      summary: 给新邮箱发验证码（改邮箱第一步）
-      description: |
-        ⛔ 不改库。新地址已被占用时对请求方【仍然成功】（防枚举），
-        但给那个地址的主人发一封通知。
-      operationId: sendEmailChangeCode
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [newEmail]
-              properties:
-                newEmail: { type: string, format: email }
-      responses:
-        "204": { description: 已受理 }
-        "429":
-          description: 发送过于频繁
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-
-  /auth/email/confirm:
-    post:
-      tags: [auth]
-      summary: 确认改邮箱
-      description: |
-        ⭐ 会给【旧邮箱】发一封「你的邮箱被改成了 X」的通知 ——
-        那不是礼貌，是安全要件：它是账号接管链上唯一会让受害者察觉的信号。
-        ⚠️ 改完会吊销全部会话并为当前设备重签；tokens 缺失表示没重签
-        （邮箱已改好），⛔ 不代表失败。
-      operationId: confirmEmailChange
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [code]
-              properties:
-                code:       { type: string }
-                deviceInfo: { type: string }
-      responses:
-        "200":
-          description: 已修改
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  tokens: { $ref: "#/components/schemas/TokenPair" }
-        "400":
-          description: 验证码无效 / 邮箱已被占用
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-
-  /auth/password/change:
-    post:
-      tags: [auth]
-      summary: 修改密码 / 首次设置密码
-      description: |
-        ⭐ 两件事同一个入口：**要不要验旧密码由账号当前有没有密码决定**，
-        ⛔ 不由请求里传不传 oldPassword 决定 —— 否则漏传就等于跳过了旧密码校验。
-        纯 OIDC 账号（从未设过密码）调用时 oldPassword 留空即可。
-
-        ⚠️ 改密会吊销该账号【全部】会话，并为当前设备重签一对新 token。
-        若响应里没有 tokens，说明没有重签（口令已改好），⛔ 不代表失败 —— 需重新登录。
-      operationId: changePassword
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [newPassword]
-              properties:
-                oldPassword:
-                  type: string
-                  description: 当前密码；首次设置密码时留空
-                newPassword: { type: string }
-                deviceInfo:  { type: string }
-      responses:
-        "200":
-          description: 已修改
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/PasswordChanged" }
-        "400":
-          description: 新密码不符合要求
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "401":
-          description: 当前密码不正确
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
 
   /auth/sessions:
     get:
@@ -1002,11 +791,11 @@ components:
       schema: { type: string }
 
   responses:
-    TooManyRequests:
-      description: 登录尝试过于频繁
+    SignInFailed:
+      description: 没有登录成功，原因见 reason（各状态各是什么见 /auth/password 的说明）
       content:
         application/json:
-          schema: { $ref: "#/components/schemas/Error" }
+          schema: { $ref: "#/components/schemas/AuthFailure" }
 
     NotFound:
       description: 资源不存在
@@ -1442,43 +1231,16 @@ components:
       type: object
       required: [username, password]
       properties:
-        username: { type: string }
+        username: { type: string, description: 用户名，或验证过的邮箱 }
         password: { type: string, format: password }
         deviceInfo: { type: string, description: 设备标识，用于「我的登录设备」 }
+        deviceCredential: { type: string, description: 这台设备上次登录成功时存下的 device.credential；没有就不带 }
 
     RefreshRequest:
       type: object
       required: [refreshToken]
       properties:
         refreshToken: { type: string }
-
-    PasswordChanged:
-      type: object
-      required: [breached, breachCount, checked, revokedCount]
-      properties:
-        breached:
-          type: boolean
-          description: 新密码出现在已知泄露集合中（⭐ 仍然放行，见 checked）
-        breachCount:
-          type: integer
-          description: |
-            出现次数。⭐ 警告的说服力几乎全在这个数字上 ——
-            「出现过 3 次」与「出现过 200 万次」对用户是完全不同的风险。
-        checked:
-          type: boolean
-          description: |
-            是否真的完成了一次泄露检查。
-            ⛔⛔ 前端不得把 checked=false && breached=false 显示成「密码安全」——
-            checked=false 有两种成因（未启用 / 查询失败），对用户没有区别：
-            两种情况下「没有警告」都不等于「这个密码是安全的」。
-        revokedCount:
-          type: integer
-          description: 被吊销的会话数（含当前那条）
-        tokens:
-          allOf: [{ $ref: "#/components/schemas/TokenPair" }]
-          description: |
-            为当前设备重签的新 token。
-            ⚠️ 缺失表示没有重签（密码已改好），⛔ 不代表失败 —— 用户需重新登录。
 
     SessionInfo:
       type: object
@@ -1499,26 +1261,37 @@ components:
     TokenPair:
       type: object
       description: |
-        access 是 JWT（不落库，TTL 1h）；refresh 是不透明随机串（落库，可吊销）。
-        对齐 geass-v3：refresh 不做成 JWT —— 生命周期以月计的凭证必须能撤回。
+        access 是 JWT（不落库，有效期很短）；refresh 是不透明随机串（落库，可吊销）。
+        被登出、停用或改了密码之后，还没过期的 access 也会很快失效：接口回 401，照常拿 refresh 去换，换不到就是要重新登录。
       required: [accessToken, refreshToken, expiresIn, accountId, display]
       properties:
         accessToken:  { type: string }
         refreshToken: { type: string }
         expiresIn:    { type: integer, description: access token 剩余秒数（非绝对时间，免受客户端时钟偏差影响） }
-        # ⚠️ 2026-09-07 breaking change：integer/int64 → string（canonical UUID）。
-        # 账号 id 从 BIGINT 自增换成 UUIDv7（cross-exam 005 §22.2）——
-        # 理由是 TiDB 跳号严重，且 v7 时间有序避免 v4 的索引页分裂。
-        # ⛔ 消费方（web / iOS）必须同步改，⚠️ 旧 token 里的数字 sub 会被拒。
-        # ⛔ 刻意【不写 format: uuid】：那会让 oapi-codegen 产出
-        # openapi_types.UUID，于是 httpapi 层要多一次 UUID↔string 转换 ——
-        # 而「编解码只有一处」是本项目的硬规则（见 internal/localauthx/uuid.go）。
-        # 契约上它就是一个字符串；形态由 pattern 说明，⛔ 不由类型强加。
+        # ⛔ 刻意【不写 format: uuid】：那会让生成的 Go 类型变成 UUID，接口层要多转一次，而编解码只许有一处（internal/userid）
         accountId:
           type: string
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           description: 账号 id（canonical UUIDv7 文本）
         display:      { type: string }
+        device:       { $ref: "#/components/schemas/DeviceCredential" }
+
+    DeviceCredential:
+      type: object
+      description: 登录过的设备的凭据，只有密码登录成功时才有。怎么存、怎么带见 /auth/password
+      required: [credential, expiresIn]
+      properties:
+        credential: { type: string, description: 不透明的文字，原样存、原样带 }
+        expiresIn:  { type: integer, description: 还有多少秒过期 }
+
+    AuthFailure:
+      type: object
+      description: 登录没有成功
+      required: [message, reason]
+      properties:
+        message:    { type: string, description: 给人看的说明 }
+        reason:     { type: string, description: 稳定的原因码，给程序判断用 }
+        retryAfter: { type: integer, description: 还要等多少秒再试；只有 throttled 才有 }
 
     Error:
       type: object

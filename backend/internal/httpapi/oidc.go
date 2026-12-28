@@ -153,14 +153,7 @@ func (h *OIDCHandler) onAuthenticated(w http.ResponseWriter, r *http.Request, re
 		Subject: id.Subject, Display: displayNameOf(id),
 		Email: id.Email, AvatarURL: id.Picture,
 	}
-	// ⚠️ 「按 (provider, subject) 找或建账号」这一段属 akasha 范围（案卷 §35），
-	// 本次【不改其编排】—— 改的只是它底下的存储表（account → users+identities）
-	// 与它之后的发会话（melete 自己签 → 模块的 SessionGuard）。
-	//
-	// ⚠️ clientIP 传空串：这个回调是浏览器从 Akasha 302 回来的，
-	// 走的链路与普通 API 请求不同。⛔ 与其填一个可能不可信的值，
-	// 不如明确交空 —— 模块收到空串会降级，而不是记录一个错的 IP。
-	pair, err := h.auth.EstablishFederated(r.Context(), profile, loginreturn.DeviceOf(res.Next), "")
+	pair, err := h.auth.EstablishFederated(r.Context(), profile, loginreturn.DeviceOf(res.Next))
 	if errors.Is(err, auth.ErrAccountUnavailable) {
 		return loginreturn.FailureURL(h.cfg.WebOrigin, loginreturn.ReasonBanned, res.Next), nil
 	}

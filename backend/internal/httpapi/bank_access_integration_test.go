@@ -216,7 +216,7 @@ func TestBankAccessIntegration(t *testing.T) {
 
 type fakeParser struct{ id string }
 
-func (f fakeParser) ParseAccessToken(string) (auth.Claims, error) {
+func (f fakeParser) Authenticate(_ context.Context, _ string) (auth.Claims, error) {
 	return auth.Claims{UserID: f.id, SessionID: "test-session"}, nil
 }
 

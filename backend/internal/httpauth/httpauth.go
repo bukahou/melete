@@ -23,9 +23,9 @@ const (
 	sessionKey
 )
 
-// TokenParser 是本包对认证域的全部依赖 —— 接口定义在使用方，便于测试替换。
-type TokenParser interface {
-	ParseAccessToken(raw string) (auth.Claims, error)
+// Authenticator 核对一张访问令牌：签名、有效期、有没有被吊销 —— 接口定义在使用方，便于测试替换。
+type Authenticator interface {
+	Authenticate(ctx context.Context, raw string) (auth.Claims, error)
 }
 
 // AccountID 从请求上下文取出已认证的账号 id（canonical UUID 文本）。
@@ -44,8 +44,8 @@ func AccountID(ctx context.Context) (string, bool) {
 // 【当前这张票】。⛔ 绝不能由客户端在请求体里指定，否则任何人都能构造
 // 一个「保留别人的会话、踢掉我的」的请求。
 //
-// ⚠️ 可能为空（阶段 3 之前签发的票没有 sid）。调用方必须处理空值，
-// ⛔ 且不得在空值时退化成「登出全部」——那会把一次误操作放大成全员掉线。
+// ⚠️ 可能为空（令牌里没写）。调用方必须处理空值，
+// ⛔ 且不得在空值时退化成「登出全部」。
 func SessionID(ctx context.Context) (string, bool) {
 	id, ok := ctx.Value(sessionKey).(string)
 	return id, ok && id != ""
@@ -69,7 +69,7 @@ func SessionID(ctx context.Context) (string, bool) {
 // 而加端点的人不会去读中间件。改成完整路径之后，
 // 忘记登记的新端点会【要求认证】而不是【放弃认证】——
 // ⇒ 默认值通向安全的那一侧，与模块把 RotateUnknown 放在零值位同源。
-func RequireUserExcept(parser TokenParser, exempt ...string) func(http.Handler) http.Handler {
+func RequireUserExcept(tokens Authenticator, exempt ...string) func(http.Handler) http.Handler {
 	allow := make(map[string]bool, len(exempt))
 	for _, p := range exempt {
 		allow[p] = true
@@ -85,7 +85,7 @@ func RequireUserExcept(parser TokenParser, exempt ...string) func(http.Handler) 
 				writeJSONError(w, http.StatusUnauthorized, "缺少访问令牌")
 				return
 			}
-			claims, err := parser.ParseAccessToken(raw)
+			claims, err := tokens.Authenticate(r.Context(), raw)
 			if err != nil {
 				// 401 是给客户端的信号：拦截器见到它会自动去 refresh
 				writeJSONError(w, http.StatusUnauthorized, "访问令牌无效或已过期")
@@ -137,35 +137,12 @@ func writeJSONError(w http.ResponseWriter, code int, msg string) {
 	_, _ = w.Write([]byte(`{"message":"` + msg + `"}`))
 }
 
-// ── 可信客户端 IP ────────────────────────────────────────────────
-
-const clientIPKey ctxKey = 2
-
-// ClientIP 取出中间件解析好的可信客户端 IP。
-func ClientIP(ctx context.Context) (string, bool) {
-	ip, ok := ctx.Value(clientIPKey).(string)
-	return ip, ok && ip != ""
-}
-
-// ResolveClientIP 用模块的策略解析一次客户端 IP 并放进上下文。
-//
-// ⭐ 为什么解析在中间件而不是在守卫里：解析需要 HTTP 头，而模块的调用方
-// 常常隔着一次 RPC。模块因此只收结果不做解析（见其 Guard.Login ① 的注释）。
-//
-// ⚠️ 解析失败【不阻断请求】——它意味着请求没走预期链路（例如没有 CF 头）。
-// 模块收到空串会降级成「只按账号维度退避」，⛔ 而不是拒绝服务。
-// ⚠️ 但失败必须留痕：⛔ 不得逐个请求告警（不需要任何凭据就能触发，
-// 逐个告警本身是 DoS），所以这里只写 debug 级。
-func ResolveClientIP(strategy interface {
-	ClientIP(r *http.Request) (string, error)
-}) func(http.Handler) http.Handler {
+// LimitBody 请求体最大多少字节；超过的读到一半就断，由解析那一步报请求不合法。
+func LimitBody(maxBytes int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip, err := strategy.ClientIP(r)
-			if err != nil {
-				ip = ""
-			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientIPKey, ip)))
+			r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+			next.ServeHTTP(w, r)
 		})
 	}
 }

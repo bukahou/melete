@@ -69,3 +69,23 @@ func TestLoadSocialLogin(t *testing.T) {
 		})
 	}
 }
+
+// 频率的额度：不配用缺省；写错的起不来，⛔ 不静默当成不限。
+func TestLoadLoginLimits(t *testing.T) {
+	setRequired(t)
+	t.Setenv("MELETE_LIMIT_PASSWORD_LOGIN", "")
+	t.Setenv("MELETE_LIMIT_SOCIAL_START", "120/90")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.LimitPasswordLogin.String() != "30/30" || cfg.LimitSocialStart.String() != "120/90" {
+		t.Errorf("密码登录 %v，第三方出发 %v", cfg.LimitPasswordLogin, cfg.LimitSocialStart)
+	}
+	for _, bad := range []string{"off", "0/0", "30", "-1/5"} {
+		t.Setenv("MELETE_LIMIT_PASSWORD_LOGIN", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("%q 也起来了", bad)
+		}
+	}
+}

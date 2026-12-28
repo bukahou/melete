@@ -1,12 +1,7 @@
 // Package userid 是账号标识的唯一定义处：生成、编解码、以及可直接
 // 当 SQL 参数用的类型。
 //
-// ⚠️ 为什么它【不在】 internal/localauthx 里（2026-09-07 从那里搬出来）：
-// 账号 id 不是认证适配层的东西 —— study / question / httpapi 都要用它，
-// 而它们与共享认证模块毫无关系。把 id 原语留在 localauthx 会逼着
-// 业务包 import 一个认证适配器，分层就歪了。
-//
-// ⭐ 搬出来还有一个更硬的收益：`UserID` 这个类型可以进业务包的函数签名，
+// ⭐ `UserID` 这个类型可以进业务包的函数签名，
 // 于是「把一个普通 string 当账号 id 传进 SQL」变成【编译错误】，
 // 而不是一次静默的空结果。见下方 UserID 的注释。
 package userid
@@ -26,9 +21,8 @@ import (
 // 内存形态选 canonical 文本而不是 hex / base64，三个理由：
 //   · 它要进 access token 的 sub —— 文本形态必须可读、可 grep
 //   · 它要进日志与审计事件 —— 模块的 AuditEvent 里 userID 是 string
-//   · 模块【从不解释】它（SessionRecord.UserID 的注释明说不假设宿主的 id 形态），
-//     所以唯一的约束是：CredentialStore / SessionStore / AccountCreator
-//     三处拿到的必须是同一个串
+//   · 身份内核【从不解释】它，只逐字节比较，所以唯一的约束是：
+//     账号、会话、吊销纪元几处拿到的必须是同一个串
 //
 // ⛔⛔ 编解码只允许存在于本文件。
 //
@@ -39,7 +33,7 @@ import (
 //
 // 守门用这条命令，它必须为 0 行：
 //
-//	git grep 'uuid\.Parse\|uuid\.UUID\|\[16\]byte' -- backend/ | grep -v localauthx/uuid.go
+//	git grep 'uuid\.Parse\|uuid\.UUID\|\[16\]byte' -- backend/ | grep -v internal/userid/
 //
 // ⚠️ 并且【不做 int64 ↔ string 双向映射】。那会留下一个必须永远保持同步的
 // 翻译层，而翻译层是 bug 的产地。melete 的 int64 账号 id 在阶段 2 直接消失，
@@ -68,7 +62,7 @@ func New() (string, error) {
 // ⭐ 导出（原本是包内私有）：internal/account 等包也要读写 users.id，
 // 而「编解码只有一处」这条规则要求它们【调这个函数】而不是各自实现。
 // ⚠️ 守门测试因此仍然成立 —— 它查的是谁 import 了 github.com/google/uuid，
-// 而调用方只 import localauthx，⛔ 碰不到 uuid 包。
+// 而调用方只 import 本包，⛔ 碰不到 uuid 包。
 // ⇒ 导出反而让规则更硬：以前别的包想转换只能自己写（守门会红），
 //
 //	现在有一条合法的路，⛔ 没有理由再自己写。
@@ -113,7 +107,7 @@ func Decode(b []byte) (string, error) {
 // 塞进 SQL 参数的值，碰不到编码细节。
 //
 // ⚠️ 转换失败会以【查询错误】的形式冒出来，而不是编译错误。这是可接受的，
-// 因为 id 的形态在入口就被 token.ParseAccessToken 校验过了 ——
+// 因为 id 的形态在入口（验访问令牌时）就校验过了 ——
 // 到这一层还不是合法 UUID，说明有一条路径绕过了入口校验，
 // ⭐ 那种情况本来就该整个查询失败，而不是悄悄查出空集。
 type UserID string

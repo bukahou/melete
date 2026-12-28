@@ -27,8 +27,6 @@ func TestEveryAuthRouteIsClassified(t *testing.T) {
 		"/auth/logout":                 true,
 		"/auth/sessions":               true, // 登录设备
 		"/auth/sessions/revoke-others": true,
-		"/auth/email/code":             true, // 改邮箱：账号资料，不是密码
-		"/auth/email/confirm":          true,
 	}
 	password := map[string]bool{}
 	for _, p := range PasswordRoutes() {
