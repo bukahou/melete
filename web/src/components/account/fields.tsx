@@ -61,7 +61,7 @@ function Frame({ label, tip, errors, children }: {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 text-[0.82rem] text-muted">
       <label htmlFor={id}>{label}</label>
-      <span className={`flex items-center rounded-lg border bg-tile transition-shadow focus-within:border-accent-ink focus-within:ring-2 focus-within:ring-accent-ink/25 ${bad ? "border-warn" : "border-line"}`}>
+      <span className={`flex items-center rounded-lg border bg-tile transition-shadow focus-within:ring-2 ${bad ? "border-warn focus-within:ring-warn/25" : "border-line focus-within:border-accent-ink focus-within:ring-accent-ink/25"}`}>
         {children({ id, "aria-invalid": bad || undefined, "aria-describedby": describedBy })}
       </span>
       {bad && <span id={`${id}-error`} className="grid gap-0.5 text-[0.78rem] text-warn">{errors!.map((line) => <span key={line}>{line}</span>)}</span>}
