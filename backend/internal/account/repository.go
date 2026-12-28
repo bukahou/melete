@@ -2,12 +2,9 @@ package account
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
-	"math/big"
-	"regexp"
 	"strings"
 	"time"
 
@@ -130,7 +127,9 @@ func (r *mysqlRepository) EstablishFederated(ctx context.Context, provider strin
 	if strings.TrimSpace(display) == "" {
 		display = "学习者" // 上游没给任何名字时的兜底 —— 只在建号时用，⛔ 不参与同步
 	}
-	username, err := r.generateFederatedUsername(ctx, provider, display)
+	username, err := GenerateFederatedUsername(provider, display, func(name string) (bool, error) {
+		return usernameTaken(ctx, r.db, name)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -143,12 +142,12 @@ func (r *mysqlRepository) EstablishFederated(ctx context.Context, provider strin
 		return nil, err
 	}
 
-	err = r.inTx(ctx, func(tx *sqlx.Tx) error {
+	err = inTx(ctx, r.db, func(tx *sqlx.Tx) error {
 		now := time.Now().UTC()
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO users (id, username, status, created_at, updated_at, display_name, upstream_email, avatar_url)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			bin, username, StatusActive, now, now, nullStr(display), nullStr(p.Email), nullStr(p.AvatarURL)); err != nil {
+			INSERT INTO users (id, username, kind, status, created_at, updated_at, display_name, upstream_email, avatar_url)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			bin, username, KindThirdParty, StatusActive, now, now, nullStr(display), nullStr(p.Email), nullStr(p.AvatarURL)); err != nil {
 			return fmt.Errorf("建立联邦账号: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `
@@ -224,58 +223,8 @@ func (r *mysqlRepository) findByIdentity(ctx context.Context, provider, subject 
 	return row.toAccount()
 }
 
-var usernameCleaner = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
-
-// generateFederatedUsername 给联邦账号造一个 username。
-//
-// ⚠️ users.username 是 NOT NULL（§22：「oidc 可能没邮箱，但 username 必须有」），
-// 而上游给的 display 可能是中文 —— 清洗后会变成空串。
-// ⇒ 兜底用 provider 前缀 + 随机后缀。⛔ 不用 subject 派生：
-// subject 是 pairwise 的身份信息，不该出现在一个会被展示的字段里。
-func (r *mysqlRepository) generateFederatedUsername(ctx context.Context, provider, display string) (string, error) {
-	base := usernameCleaner.ReplaceAllString(display, "")
-	if len(base) > 32 {
-		base = base[:32]
-	}
-	if base == "" {
-		base = provider + "_user"
-	}
-	if taken, err := r.usernameTaken(ctx, base); err != nil {
-		return "", err
-	} else if !taken {
-		return base, nil
-	}
-	// ⚠️ 只试 3 次就放弃：撞 3 次说明要么基名极其常见、要么有人在刷，
-	// ⛔ 无限重试会把一次登录变成一个可被拖住的循环。
-	for range 3 {
-		n, err := rand.Int(rand.Reader, big.NewInt(10000))
-		if err != nil {
-			return "", fmt.Errorf("生成用户名后缀: %w", err)
-		}
-		cand := fmt.Sprintf("%s_%04d", base, n.Int64())
-		if taken, err := r.usernameTaken(ctx, cand); err != nil {
-			return "", err
-		} else if !taken {
-			return cand, nil
-		}
-	}
-	return "", errors.New("用户名生成冲突次数过多，请重试登录")
-}
-
-func (r *mysqlRepository) usernameTaken(ctx context.Context, name string) (bool, error) {
-	var one int
-	err := r.db.GetContext(ctx, &one, `SELECT 1 FROM users WHERE username = ?`, name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("查用户名是否占用: %w", err)
-	}
-	return true, nil
-}
-
-func (r *mysqlRepository) inTx(ctx context.Context, fn func(*sqlx.Tx) error) error {
-	tx, err := r.db.BeginTxx(ctx, nil)
+func inTx(ctx context.Context, db *sqlx.DB, fn func(*sqlx.Tx) error) error {
+	tx, err := db.BeginTxx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("开启事务: %w", err)
 	}

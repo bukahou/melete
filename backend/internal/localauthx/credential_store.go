@@ -12,6 +12,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"github.com/jmoiron/sqlx"
 
+	"github.com/bukahou/melete/backend/internal/account"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -186,11 +187,11 @@ func (s *credentialStore) CreateAccount(ctx context.Context, acct localauth.NewA
 	}
 	now := time.Now().UTC()
 	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO users (id, username, status, created_at, updated_at,
+		INSERT INTO users (id, username, kind, status, created_at, updated_at,
 		                   password_hash, password_changed_at,
 		                   email, email_verified, display_name)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		idBin, acct.Username, StatusActive, now, now,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		idBin, acct.Username, account.KindLocal, StatusActive, now, now,
 		nullStr(acct.PasswordHash), nullTime(acct.PasswordHash != "", now),
 		nullStr(acct.Email), acct.Email != "", nullStr(acct.DisplayName))
 	if err != nil {

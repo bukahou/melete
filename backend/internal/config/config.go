@@ -6,6 +6,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -29,6 +30,15 @@ type Config struct {
 	OIDCRedirectURL string `env:"MELETE_OIDC_REDIRECT_URL,required,notEmpty"`
 	// web 前端的源：OIDC 登录完成后把浏览器送回这里
 	WebOrigin string `env:"MELETE_WEB_ORIGIN,required,notEmpty"`
+
+	// SocialLogin 固定的登录入口（/auth/oidc/start）走哪条路：经 akasha，或直连 Google。
+	// 只认这两个值，写错就起不来 —— ⛔ 不静默走缺省的那条。
+	SocialLogin SocialLoginRoute `env:"MELETE_SOCIAL_LOGIN" envDefault:"akasha"`
+	// Google 客户端。两项一起配或一起不配；开关还没切过去时也可以先配好
+	GoogleClientID     string `env:"MELETE_GOOGLE_CLIENT_ID"`
+	GoogleClientSecret string `env:"MELETE_GOOGLE_CLIENT_SECRET"`
+	// APIPublicBase 本接口的公网地址，含路径前缀（网页也读它）。给 Google 登记的回调地址由它推出
+	APIPublicBase string `env:"MELETE_API_PUBLIC_BASE"`
 
 	// Mailer 发信通道。⛔ 无默认值：未配置即启动失败（用户裁决 ③）。
 	//
@@ -62,10 +72,46 @@ type Config struct {
 // PasswordLoginEnabled 见 Config.PasswordLogin：只有精确的 "on" 才算开。
 func (c *Config) PasswordLoginEnabled() bool { return c.PasswordLogin == "on" }
 
+// SocialLoginRoute 见 Config.SocialLogin。
+type SocialLoginRoute string
+
+const (
+	SocialLoginAkasha SocialLoginRoute = "akasha"
+	SocialLoginGoogle SocialLoginRoute = "google"
+)
+
+// GoogleConfigured Google 客户端配了没有（Load 保证两项不会只有一项）。
+func (c *Config) GoogleConfigured() bool { return c.GoogleClientID != "" }
+
 func Load() (*Config, error) {
 	var cfg Config
 	if err := env.Parse(&cfg); err != nil {
 		return nil, fmt.Errorf("读取配置失败（凭证类无默认值是有意为之）: %w", err)
 	}
+	if err := cfg.checkSocialLogin(); err != nil {
+		return nil, err
+	}
 	return &cfg, nil
+}
+
+// checkSocialLogin 第三方登录的几项要么不配、要么配齐。报错只点名是哪个键，⛔ 不带值。
+func (c *Config) checkSocialLogin() error {
+	if c.SocialLogin != SocialLoginAkasha && c.SocialLogin != SocialLoginGoogle {
+		return fmt.Errorf("MELETE_SOCIAL_LOGIN 只能是 %s 或 %s", SocialLoginAkasha, SocialLoginGoogle)
+	}
+	switch {
+	case c.GoogleClientID != "" && c.GoogleClientSecret == "":
+		return errors.New("配了 MELETE_GOOGLE_CLIENT_ID 却没有 MELETE_GOOGLE_CLIENT_SECRET")
+	case c.GoogleClientID == "" && c.GoogleClientSecret != "":
+		return errors.New("配了 MELETE_GOOGLE_CLIENT_SECRET 却没有 MELETE_GOOGLE_CLIENT_ID")
+	}
+	if c.SocialLogin == SocialLoginGoogle {
+		if !c.GoogleConfigured() {
+			return errors.New("MELETE_SOCIAL_LOGIN 是 google，却没有配 MELETE_GOOGLE_CLIENT_ID 与 MELETE_GOOGLE_CLIENT_SECRET")
+		}
+		if c.APIPublicBase == "" {
+			return errors.New("MELETE_SOCIAL_LOGIN 是 google，却没有配 MELETE_API_PUBLIC_BASE")
+		}
+	}
+	return nil
 }

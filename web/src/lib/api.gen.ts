@@ -21,29 +21,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/sso": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 用 Akasha id_token 换取本 API 的 token
-         * @description web 与 iOS 各自完成 OIDC 流程后，把拿到的 id_token 交给本端点。
-         *
-         *     **id_token 由本 API 自己验签**（Akasha JWKS + issuer + audience）——
-         *     绝不接受客户端自称的 sub：那等于任何人都能登录任意账号。
-         */
-        post: operations["ssoExchange"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/auth/oidc/start": {
         parameters: {
             query?: never;
@@ -52,11 +29,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 发起 Akasha 登录（浏览器导航，302）
-         * @description 后端替所有客户端当 Akasha 的 OIDC client（confidential + PKCE），
-         *     web 与 iOS 共用同一 client_id → 同一 pairwise sub → 同一账号。
-         *     生成 state / nonce / PKCE 存签名 cookie 后 302 到 Akasha /authorize。
-         *     本端点由 httpapi/oidc.go 手写挂载，不经生成层。
+         * 发起第三方登录（浏览器导航，302）
+         * @description web 与 iOS 登录的唯一入口；换上游时这个地址不变，客户端不用跟着改。
+         *     后端替所有客户端走完往返（state / nonce / PKCE 存在签名 cookie 里），两端登进的是同一个账号。
+         *     登录结束后按 next 把浏览器送回发起方：
+         *     · iOS 成功：302 `melete://auth/callback#access_token=…&refresh_token=…&expires_in=…`
+         *     · web 成功：302 `{WEB_ORIGIN}/auth/callback?ticket=<refresh_token>&next=…`，
+         *       web 服务端拿 ticket 去 /auth/refresh 换新的一对（轮换让 URL 里的票用一次即废）
+         *     · 失败：302 回发起方（iOS 是 `melete://auth/callback`，web 是 `{WEB_ORIGIN}/auth/login`）
+         *       并带 `oidc_error ∈ {cancelled, state, upstream, banned, application}`；
+         *       state 那一种不知道发起方是谁，一律回 web
+         *     本端点手写挂载，不经生成层。
          */
         get: operations["oidcStart"];
         put?: never;
@@ -75,14 +58,53 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Akasha 回调（浏览器导航，302）
-         * @description 验 state → 用 client_secret 换 code → 验 id_token 与 nonce → 确立账号 → 签发本站 token。
-         *     · iOS：302 `melete://auth/callback#access_token=…&refresh_token=…&expires_in=…`
-         *     · web：302 `{WEB_ORIGIN}/auth/callback?ticket=<refresh_token>&next=…`，
-         *       web 服务端拿 ticket 去 /auth/refresh 换新的一对（轮换让 URL 里的票用一次即废）
-         *     · 失败：302 回客户端并带 `oidc_error ∈ {cancelled, state, upstream, application}`
+         * 经 Akasha 登录时的回调（浏览器导航，302）
+         * @description 在 Akasha 登记的回调地址，客户端不直接打开。送回发起方的形状见 /auth/oidc/start。
+         *     手写挂载，不经生成层。
          */
         get: operations["oidcCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/federation/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 直连 Google 时的出发（浏览器导航，302）
+         * @description 固定入口 /auth/oidc/start 会转到这里，客户端不直接打开。
+         *     没有配置这个上游时，按 `oidc_error=upstream` 送回发起方。手写挂载，不经生成层。
+         */
+        get: operations["googleStart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/federation/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 直连 Google 时的回调（浏览器导航，302）
+         * @description 在 Google 登记的回调地址，客户端不直接打开。送回发起方的形状见 /auth/oidc/start。
+         *     手写挂载，不经生成层。
+         */
+        get: operations["googleCallback"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1197,12 +1219,6 @@ export interface components {
             /** @description 设备标识，用于「我的登录设备」 */
             deviceInfo?: string;
         };
-        SsoExchange: {
-            /** @description Akasha 签发的 id_token（由本 API 验签） */
-            idToken: string;
-            /** @description 设备标识，用于「我的登录设备」 */
-            deviceInfo?: string;
-        };
         RefreshRequest: {
             refreshToken: string;
         };
@@ -1666,40 +1682,6 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
-    ssoExchange: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SsoExchange"];
-            };
-        };
-        responses: {
-            /** @description 账号已确立 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TokenPair"];
-                };
-            };
-            /** @description id_token 无效 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            429: components["responses"]["TooManyRequests"];
-        };
-    };
     oidcStart: {
         parameters: {
             query?: {
@@ -1715,7 +1697,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 跳转到 Akasha */
+            /** @description 跳转到上游的授权页（中间可能先经过本站的出发端点） */
             302: {
                 headers: {
                     [name: string]: unknown;
@@ -1737,7 +1719,49 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 跳转回客户端 */
+            /** @description 跳转回发起方 */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    googleStart: {
+        parameters: {
+            query?: {
+                next?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 跳转到上游的授权页，或带 oidc_error 回发起方 */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    googleCallback: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 跳转回发起方 */
             302: {
                 headers: {
                     [name: string]: unknown;

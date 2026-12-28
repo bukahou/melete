@@ -8,6 +8,7 @@ import (
 	"github.com/bukahou/gokit/localauth"
 	"github.com/jmoiron/sqlx"
 
+	"github.com/bukahou/melete/backend/internal/account"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -24,13 +25,19 @@ func newAccounts(t *testing.T) (*credentialStore, *sqlx.DB) {
 }
 
 func TestCreateAccountDuplicatesIntegration(t *testing.T) {
-	s, _ := newAccounts(t)
+	s, db := newAccounts(t)
 	ctx := context.Background()
 
 	if _, err := s.CreateAccount(ctx, localauth.NewAccount{
 		Username: "it_alice", Email: "it_alice@example.com", PasswordHash: "$2a$10$x", DisplayName: "A",
 	}); err != nil {
 		t.Fatalf("首次建号: %v", err)
+	}
+
+	// 种类写成「本地」：第三方登录只看第三方账号，这一种它读不到
+	var kind int
+	if err := db.Get(&kind, `SELECT kind FROM users WHERE username = 'it_alice'`); err != nil || kind != account.KindLocal {
+		t.Fatalf("账号种类 = %d（%v），期望本地", kind, err)
 	}
 
 	// ⭐ 撞用户名 → CodeUsernameTaken，⛔ 不是 500。

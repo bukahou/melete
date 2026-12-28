@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	_ "github.com/go-sql-driver/mysql"
+	"github.com/jmoiron/sqlx"
 
 	"github.com/bukahou/gokit/localauth"
 
@@ -30,11 +31,11 @@ import (
 	"github.com/bukahou/melete/backend/internal/httpapi"
 	"github.com/bukahou/melete/backend/internal/httpauth"
 	"github.com/bukahou/melete/backend/internal/httplocale"
+	"github.com/bukahou/melete/backend/internal/identitykernel"
 	"github.com/bukahou/melete/backend/internal/localauthx"
 	"github.com/bukahou/melete/backend/internal/platform/database"
 	"github.com/bukahou/melete/backend/internal/question"
 	"github.com/bukahou/melete/backend/internal/study"
-	"github.com/bukahou/melete/backend/internal/token"
 )
 
 func main() {
@@ -72,6 +73,24 @@ func run() error {
 	}
 	defer db.Close()
 
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	app, err := newApp(ctx, cfg, db, identitykernel.GoogleUpstream, log)
+	if err != nil {
+		return err
+	}
+	app.login.run(ctx)
+	return serve(cfg.Addr, app.handler, log)
+}
+
+// app 装配好的服务：全部路由，与要在后台跑的第三方登录。
+type app struct {
+	handler http.Handler
+	login   *thirdPartyLogin
+}
+
+// newApp 依赖组装与路由。不监听端口、不起后台任务 —— 测试用同一份装配走完整的请求。
+func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, upstream upstreamFactory, log *slog.Logger) (*app, error) {
 	// 依赖组装：repository → service → handler，方向单向
 	questionRepo := question.NewMySQLRepository(db)
 	bankSvc := bank.NewService(bank.NewMySQLRepository(db))
@@ -86,11 +105,11 @@ func run() error {
 	creds := localauthx.NewCredentialStore(db)
 	ipFailures, err := localauthx.NewFailureStore(db, "ip")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	acctFailures, err := localauthx.NewFailureStore(db, "account")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// ⚠️ 四个位置参数【必填且无零值语义】—— 模块刻意用位置参数而不是可留空的
 	// Config：编译期强于运行期，必填让这个决定必须在【写代码时】做出，
@@ -107,7 +126,7 @@ func run() error {
 		localauth.WithAuditHook(auditTo(log)),
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	sessionGuard, err := localauth.NewSessionGuard(
 		localauthx.NewSessionStore(db),
@@ -116,7 +135,7 @@ func run() error {
 		localauth.WithSessionAudit(auditTo(log)),
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	authSvc := auth.NewService(guard, sessionGuard, accountRepo,
 		creds.LookupHashByUsername, cfg.JWTSecret, log)
@@ -146,7 +165,7 @@ func run() error {
 		// （无 Redis ⇒ TTL 就是残留窗口），⛔ 不是这里漏配。
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	authSvc = authSvc.WithPasswordGuard(passwordGuard)
 
@@ -157,18 +176,18 @@ func run() error {
 	// 在无人察觉下把验证码明文打进日志。
 	mailer, err := localauthx.NewMailer(cfg.Mailer, log)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// ⭐ 发码限流复用 login_failures 表，两个新 scope。
 	// ⚠️ 发码是【外部成本】：被刷 = 邮件配额烧光 + 对任意邮箱的骚扰。
 	// 参数用模块的默认值（用户裁决 D4：地址 3/10min + 60s 冷却、IP 20/h）。
 	verifyAddrFailures, err := localauthx.NewFailureStore(db, "vaddr")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	verifyIPFailures, err := localauthx.NewFailureStore(db, "vip")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	verifyGuard, err := localauth.NewVerificationGuard(
 		localauthx.NewVerificationStore(db), mailer,
@@ -178,7 +197,7 @@ func run() error {
 		localauth.WithVerificationAudit(auditTo(log)),
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	registrationGuard, err := localauth.NewRegistrationGuard(
 		verifyGuard, creds,
@@ -188,14 +207,14 @@ func run() error {
 		localauth.WithRegistrationAudit(auditTo(log)),
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	recoveryGuard, err := localauth.NewRecoveryGuard(
 		verifyGuard, localauthx.NewRecoveryResolver(db), passwordGuard,
 		localauth.WithRecoveryAudit(auditTo(log)),
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	emailChangeGuard, err := localauth.NewEmailChangeGuard(
 		verifyGuard, localauthx.NewEmailChanger(db), sessionGuard,
@@ -205,12 +224,11 @@ func run() error {
 		localauth.WithEmailChangeAudit(auditTo(log)),
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	authSvc = authSvc.WithEmailFlows(registrationGuard, recoveryGuard, emailChangeGuard)
 
-	oidcVerifier := token.NewOIDCVerifier(cfg.OIDCIssuer, cfg.OIDCClientID)
-	server := httpapi.NewServer(bankSvc, questionSvc, studySvc, glossary.NewService(db), access.NewService(db), authSvc, oidcVerifier, log)
+	server := httpapi.NewServer(bankSvc, questionSvc, studySvc, glossary.NewService(db), access.NewService(db), authSvc, log)
 
 	r := chi.NewRouter()
 	// ⚠️ 刻意【不用】middleware.RealIP：它无条件信任 X-Forwarded-For 的第一个值，
@@ -239,12 +257,14 @@ func run() error {
 	//
 	// ⚠️ 加新的免认证端点时，必须在这里显式加一行 —— 那正是希望发生的摩擦。
 	publicPaths := []string{
-		apiBase + "/auth/password",      // 登录：这时还没有 token
-		apiBase + "/auth/refresh",       // 刷新：拿 refresh 换，不看 access
-		apiBase + "/auth/logout",        // 登出：同上
-		apiBase + "/auth/sso",           // id_token 换本站 token
-		apiBase + "/auth/oidc/start",    // 浏览器导航，手写挂载
-		apiBase + "/auth/oidc/callback", // 同上
+		apiBase + "/auth/password", // 登录：这时还没有 token
+		apiBase + "/auth/refresh",  // 刷新：拿 refresh 换，不看 access
+		apiBase + "/auth/logout",   // 登出：同上
+		// ── 第三方登录：浏览器导航，手写挂载（third_party_login.go）──
+		apiBase + loginStartPath,
+		apiBase + akashaCallback,
+		apiBase + upstreamStart,
+		apiBase + upstreamCallback,
 		// ── 阶段 5 的公开端点（注册，此时用户当然还没有 token）──
 		apiBase + "/auth/register/code",
 		apiBase + "/auth/register",
@@ -268,17 +288,10 @@ func run() error {
 	}
 	log.Info("本地密码账号（密码登录 / 注册 / 改密码 / 找回）", "enabled", cfg.PasswordLoginEnabled())
 
-	ctx := context.Background()
-	// 后端替 web 与 iOS 当 Akasha 的 OIDC client（两个浏览器导航端点，绕开 JSON 生成层）
-	oidcHandler := httpapi.NewOIDCHandler(ctx, httpapi.OIDCConfig{
-		Issuer:       cfg.OIDCIssuer,
-		ClientID:     cfg.OIDCClientID,
-		ClientSecret: cfg.OIDCClientSecret,
-		RedirectURL:  cfg.OIDCRedirectURL,
-		CookieSecret: cfg.JWTSecret, // oidcrp 会 HKDF 派生，不直接使用
-		WebOrigin:    cfg.WebOrigin,
-		MountPath:    apiBase + "/auth/oidc",
-	}, authSvc, log)
+	login, err := newThirdPartyLogin(ctx, cfg, db, authSvc, upstream, log)
+	if err != nil {
+		return nil, err
+	}
 
 	r.Route(apiBase, func(v1 chi.Router) {
 		// ⛔ 这里曾经有一个按 IP 的登录限流器，2026-09-06 用户裁定整个删除：
@@ -304,13 +317,17 @@ func run() error {
 		// ⚠️ 白名单是【有译文的语言】，不是「界面支持的语言」—— 界面文案在前端，
 		// 与题库译文是两件事，⛔ 别把两个清单混成一个。
 		v1.Use(httplocale.NegotiateLocale("zh", "ja", "en"))
-		oidcHandler.Register(v1) // 在 /auth/ 前缀下：限流与豁免天然覆盖
+		login.register(v1)
 		api.HandlerFromMux(api.NewStrictHandler(server, nil), v1)
 	})
+	return &app{handler: r, login: login}, nil
+}
 
+// serve 监听端口，直到收到退出信号、在途请求收尾为止。
+func serve(addr string, handler http.Handler, log *slog.Logger) error {
 	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           r,
+		Addr:              addr,
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -329,7 +346,7 @@ func run() error {
 		close(idle)
 	}()
 
-	log.Info("melete-api 启动", "addr", cfg.Addr)
+	log.Info("melete-api 启动", "addr", addr)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

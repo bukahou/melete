@@ -1505,15 +1505,6 @@ type SetSummary struct {
 	Total int `json:"total"`
 }
 
-// SsoExchange defines model for SsoExchange.
-type SsoExchange struct {
-	// DeviceInfo 设备标识，用于「我的登录设备」
-	DeviceInfo *string `json:"deviceInfo,omitempty"`
-
-	// IdToken Akasha 签发的 id_token（由本 API 验签）
-	IdToken string `json:"idToken"`
-}
-
 // StudySession defines model for StudySession.
 type StudySession struct {
 	BankName string `json:"bankName"`
@@ -1983,9 +1974,6 @@ type RegisterJSONRequestBody RegisterJSONBody
 // SendRegisterCodeJSONRequestBody defines body for SendRegisterCode for application/json ContentType.
 type SendRegisterCodeJSONRequestBody SendRegisterCodeJSONBody
 
-// SsoExchangeJSONRequestBody defines body for SsoExchange for application/json ContentType.
-type SsoExchangeJSONRequestBody = SsoExchange
-
 // ChooseMyBankJSONRequestBody defines body for ChooseMyBank for application/json ContentType.
 type ChooseMyBankJSONRequestBody ChooseMyBankJSONBody
 
@@ -2039,9 +2027,6 @@ type ServerInterface interface {
 	// 登出其它设备（保留当前这台）
 	// (POST /auth/sessions/revoke-others)
 	RevokeOtherSessions(w http.ResponseWriter, r *http.Request)
-	// 用 Akasha id_token 换取本 API 的 token
-	// (POST /auth/sso)
-	SsoExchange(w http.ResponseWriter, r *http.Request)
 	// 题库列表
 	// (GET /banks)
 	ListBanks(w http.ResponseWriter, r *http.Request)
@@ -2201,12 +2186,6 @@ func (_ Unimplemented) ListSessions(w http.ResponseWriter, r *http.Request) {
 // 登出其它设备（保留当前这台）
 // (POST /auth/sessions/revoke-others)
 func (_ Unimplemented) RevokeOtherSessions(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// 用 Akasha id_token 换取本 API 的 token
-// (POST /auth/sso)
-func (_ Unimplemented) SsoExchange(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2664,20 +2643,6 @@ func (siw *ServerInterfaceWrapper) RevokeOtherSessions(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeOtherSessions(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// SsoExchange operation middleware
-func (siw *ServerInterfaceWrapper) SsoExchange(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SsoExchange(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3812,9 +3777,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/auth/sessions/revoke-others", wrapper.RevokeOtherSessions)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/auth/sso", wrapper.SsoExchange)
-	})
-	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/banks", wrapper.ListBanks)
 	})
 	r.Group(func(r chi.Router) {
@@ -4455,56 +4417,6 @@ func (response RevokeOtherSessions409JSONResponse) VisitRevokeOtherSessionsRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SsoExchangeRequestObject struct {
-	Body *SsoExchangeJSONRequestBody
-}
-
-type SsoExchangeResponseObject interface {
-	VisitSsoExchangeResponse(w http.ResponseWriter) error
-}
-
-type SsoExchange200JSONResponse TokenPair
-
-func (response SsoExchange200JSONResponse) VisitSsoExchangeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SsoExchange401JSONResponse Error
-
-func (response SsoExchange401JSONResponse) VisitSsoExchangeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SsoExchange429JSONResponse struct{ TooManyRequestsJSONResponse }
-
-func (response SsoExchange429JSONResponse) VisitSsoExchangeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5189,9 +5101,6 @@ type StrictServerInterface interface {
 	// 登出其它设备（保留当前这台）
 	// (POST /auth/sessions/revoke-others)
 	RevokeOtherSessions(ctx context.Context, request RevokeOtherSessionsRequestObject) (RevokeOtherSessionsResponseObject, error)
-	// 用 Akasha id_token 换取本 API 的 token
-	// (POST /auth/sso)
-	SsoExchange(ctx context.Context, request SsoExchangeRequestObject) (SsoExchangeResponseObject, error)
 	// 题库列表
 	// (GET /banks)
 	ListBanks(ctx context.Context, request ListBanksRequestObject) (ListBanksResponseObject, error)
@@ -5757,37 +5666,6 @@ func (sh *strictHandler) RevokeOtherSessions(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeOtherSessionsResponseObject); ok {
 		if err := validResponse.VisitRevokeOtherSessionsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// SsoExchange operation middleware
-func (sh *strictHandler) SsoExchange(w http.ResponseWriter, r *http.Request) {
-	var request SsoExchangeRequestObject
-
-	var body SsoExchangeJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.SsoExchange(ctx, request.(SsoExchangeRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "SsoExchange")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(SsoExchangeResponseObject); ok {
-		if err := validResponse.VisitSsoExchangeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -19,7 +19,6 @@ import (
 	"github.com/bukahou/melete/backend/internal/httplocale"
 	"github.com/bukahou/melete/backend/internal/question"
 	"github.com/bukahou/melete/backend/internal/study"
-	"github.com/bukahou/melete/backend/internal/token"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -34,17 +33,16 @@ type Server struct {
 	// ⭐ auth 是登录的唯一入口。⛔ 注意这里【没有】account.Service ——
 	// 阶段 3 起 melete 不再有自己的「校验密码」这件事，那全在模块里。
 	auth *auth.Service
-	oidc *token.OIDCVerifier
 	log  *slog.Logger
 }
 
 func NewServer(
 	banks bank.Service, questions question.Service, studies study.Service, glossarySvc glossary.Service,
-	accessSvc access.Service, authSvc *auth.Service, oidc *token.OIDCVerifier, log *slog.Logger,
+	accessSvc access.Service, authSvc *auth.Service, log *slog.Logger,
 ) *Server {
 	return &Server{
 		banks: banks, questions: questions, studies: studies, glossary: glossarySvc, access: accessSvc,
-		auth: authSvc, oidc: oidc, log: log,
+		auth: authSvc, log: log,
 	}
 }
 
@@ -276,23 +274,6 @@ func (s *Server) PasswordLogin(ctx context.Context, req api.PasswordLoginRequest
 		return nil, s.fail("PasswordLogin", err)
 	}
 	return api.PasswordLogin200JSONResponse(toTokenPair(pair)), nil
-}
-
-// SsoExchange 用 Akasha id_token 换本 API 的 token。
-//
-// id_token **由本 API 自己验签**，不接受客户端自称的 sub ——
-// web 与 iOS 都只是把 OIDC 流程拿到的凭证交过来，身份由签名说了算。
-func (s *Server) SsoExchange(ctx context.Context, req api.SsoExchangeRequestObject) (api.SsoExchangeResponseObject, error) {
-	profile, err := s.oidc.Verify(ctx, req.Body.IdToken)
-	if err != nil {
-		s.log.Warn("id_token 验签失败", "err", err)
-		return api.SsoExchange401JSONResponse{Message: "id_token 无效"}, nil
-	}
-	pair, err := s.auth.EstablishFederated(ctx, profile, deref(req.Body.DeviceInfo), clientIP(ctx))
-	if err != nil {
-		return nil, s.fail("SsoExchange.establish", err)
-	}
-	return api.SsoExchange200JSONResponse(toTokenPair(pair)), nil
 }
 
 func (s *Server) RefreshToken(ctx context.Context, req api.RefreshTokenRequestObject) (api.RefreshTokenResponseObject, error) {

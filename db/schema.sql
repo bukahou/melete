@@ -328,12 +328,20 @@ CREATE TABLE IF NOT EXISTS users (
   last_login_ip        VARBINARY(16) NULL,       -- ⚠️ 必须是解析后的可信 IP
   deleted_at           DATETIME      NULL,
   current_bank_id      BIGINT        NULL,       -- P9：首页显示哪个题库。NULL = 没选过（⛔ 不给默认值）
+  -- 账号种类：0 未知 / 1 本地（用户名 + 密码）/ 2 第三方。建号时写下，之后不变。
+  -- ⛔ 零值是「未知」，不属于任何一种：漏写种类的账号经身份内核登不进来，而不是被当成某一种。
+  kind                 TINYINT       NOT NULL DEFAULT 0,
+  -- 第三方账号的稳定键，由身份内核在建号时给出。没有就存 NULL，⛔ 不存空串（会撞唯一约束）；不外泄、不进日志
+  internal_id          VARCHAR(64)   CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+  -- 上游说这个邮箱验证过没有。⛔ 与 email_verified 无关：那是用户向本应用证明过的
+  upstream_email_verified TINYINT(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY uk_username (username),
   -- 🔴 安全相关，⛔ 不是整洁问题：模块的 UserByVerifiedAddress 返回单个
   --    userID，两个账号验证同一邮箱会让找回密码改到错误的账号。
   --    ⭐ MySQL 的 UNIQUE 允许多行 NULL，纯 OIDC 账号照常并存。
-  UNIQUE KEY uk_email (email)
+  UNIQUE KEY uk_email (email),
+  UNIQUE KEY uk_internal_id (internal_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ── user_sessions ─────────────────────────────────────────────────
@@ -388,6 +396,20 @@ CREATE TABLE IF NOT EXISTS identities (
   PRIMARY KEY (provider, subject),
   KEY idx_identity_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ── upstream_identities（直连上游的身份：上游 + 上游编号 → 账号）──────
+-- 身份内核按这张表找人；上面那张 identities 只给「经 akasha 登录」那条路用。
+-- ⭐ 为什么不共用一张：内核要求 (provider, subject) 按字节比较 —— 大小写、重音、全半角不同就是另一个人，
+--    而 identities 的排序规则不分大小写，TiDB 又不能改主键列的排序规则。
+-- ⭐ 一个账号在两张表里都有行时，两条路进的是同一个账号。
+CREATE TABLE IF NOT EXISTS upstream_identities (
+  provider   VARCHAR(32)  NOT NULL,   -- 上游的名字，如 'google'
+  subject    VARCHAR(255) NOT NULL,   -- 上游给这个人的编号
+  user_id    BINARY(16)   NOT NULL,
+  created_at DATETIME     NOT NULL,
+  PRIMARY KEY (provider, subject),
+  KEY idx_upstream_identity_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- ── login_failures（Guard 的两个 FailureStore 共用一张表）──────────
 -- ⭐ 模块要两个独立的 FailureStore 实例（IP 维度 / 账号维度），
