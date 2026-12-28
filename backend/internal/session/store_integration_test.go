@@ -296,3 +296,69 @@ func TestRetryOnConflict(t *testing.T) {
 		}
 	}
 }
+
+// 换一张续期令牌（不是续期）：新的能续，旧的只是不认识 —— ⛔ 不当成重放，否则另一个标签页拿它来一下，刚换好的也被踢掉。
+// 给了认证时刻的记下，没给的不动；别的会话不受影响。
+func TestRekeyIntegration(t *testing.T) {
+	s, ids := people(t, 2)
+	ctx := context.Background()
+	signedIn := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	old, created, err := s.Create(ctx, ids[0], Origin{AuthenticatedAt: signedIn}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _, _, err := s.Renew(ctx, old) // 换过一张：更早的那张留着底
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, bystander := mustCreate(t, s, ids[0])
+
+	confirmed := time.Now().UTC()
+	fresh, found, err := s.Rekey(ctx, ids[0], created.ID, confirmed)
+	if err != nil || !found {
+		t.Fatal(found, err)
+	}
+	for label, stale := range map[string]string{"刚换下的": before, "更早换下的": old} {
+		if _, _, outcome, err := s.Renew(ctx, stale); outcome != RenewUnknown || err != nil {
+			t.Errorf("%s那张又来了：%v %v，期望只是不认识", label, outcome, err)
+		}
+	}
+	if got, live, err := s.Find(ctx, ids[0], created.ID); err != nil || !live || !got.AuthenticatedAt.Equal(confirmed.Truncate(time.Second)) || !got.CreatedAt.Equal(created.CreatedAt) {
+		t.Errorf("%+v %v %v", got, live, err)
+	}
+	again, found, err := s.Rekey(ctx, ids[0], created.ID, time.Time{})
+	if err != nil || !found {
+		t.Fatal(found, err)
+	}
+	if got, _, _ := s.Find(ctx, ids[0], created.ID); !got.AuthenticatedAt.Equal(confirmed.Truncate(time.Second)) {
+		t.Errorf("没给认证时刻的动了它：%v", got.AuthenticatedAt)
+	}
+	if _, _, outcome, _ := s.Renew(ctx, fresh); outcome != RenewUnknown {
+		t.Error("又换了一次之后，前一张还能用")
+	}
+	if _, renewed, outcome, err := s.Renew(ctx, again); outcome != Renewed || renewed.ID != created.ID || err != nil {
+		t.Errorf("现在这张续不上：%v %v", outcome, err)
+	}
+	if got := liveIDs(t, s, ids[0]); len(got) != 2 || !slices.Contains(got, bystander.ID) {
+		t.Errorf("还有效的会话 %v", got)
+	}
+
+	// 不是自己的、已经结束的、编的：换不了，也读不到
+	if _, found, err := s.Rekey(ctx, ids[1], bystander.ID, confirmed); found || err != nil {
+		t.Errorf("换了别人的：%v %v", found, err)
+	}
+	if err := s.End(ctx, ids[0], bystander.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{bystander.ID, ids[1], ""} {
+		if _, found, err := s.Rekey(ctx, ids[0], id, confirmed); found || err != nil {
+			t.Errorf("%q：%v %v", id, found, err)
+		}
+		if _, live, err := s.Find(ctx, ids[0], id); live || err != nil {
+			t.Errorf("读 %q：%v %v", id, live, err)
+		}
+	}
+	if _, live, _ := s.Find(ctx, ids[1], created.ID); live {
+		t.Error("读到了别人的会话")
+	}
+}

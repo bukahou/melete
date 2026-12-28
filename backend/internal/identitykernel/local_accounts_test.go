@@ -47,7 +47,8 @@ func localConfig() LocalConfig {
 	db, _ := sql.Open("mysql", "u:p@tcp(127.0.0.1:1)/x") // 不会真的连
 	return LocalConfig{
 		Store: account.NewLocalStore(nil), DB: db, Revoker: noSessions{}, CodeKey: []byte(strings.Repeat("c", 16)),
-		RootSecret: strings.Repeat("r", 32), Breach: PwnedPasswords(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		RootSecret: strings.Repeat("r", 32), Breach: PwnedPasswords(), Registration: localaccount.RegistrationOpen,
+		MailHourlyLimit: 60, SiteURL: "https://web.example.test", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 }
 
@@ -61,7 +62,9 @@ func TestNewLocalAccountsRejectsBadConfig(t *testing.T) {
 	for label, spoil := range map[string]func(*LocalConfig){
 		"没有用户表": func(c *LocalConfig) { c.Store = nil }, "没有库": func(c *LocalConfig) { c.DB = nil },
 		"没有踢会话的": func(c *LocalConfig) { c.Revoker = nil }, "没有日志": func(c *LocalConfig) { c.Log = nil },
-		"没有泄露检查": func(c *LocalConfig) { c.Breach = nil },
+		"没有泄露检查": func(c *LocalConfig) { c.Breach = nil }, "没有网站的地址": func(c *LocalConfig) { c.SiteURL = "" },
+		"发信上限是 0": func(c *LocalConfig) { c.MailHourlyLimit = 0 }, "发信上限是负的": func(c *LocalConfig) { c.MailHourlyLimit = -1 },
+		"注册方式写错": func(c *LocalConfig) { c.Registration = "opne" },
 		"根密钥太短":  func(c *LocalConfig) { c.RootSecret = strings.Repeat("r", 31) }, "验证码密钥太短": func(c *LocalConfig) { c.CodeKey = []byte("short") },
 	} {
 		cfg := localConfig()
@@ -85,8 +88,11 @@ func TestLocalPolicy(t *testing.T) {
 	if p.Password.HashConcurrency != 2 || p.Password.Breach == nil || p.Password.RejectBreached || p.Password.MinLength != 8 {
 		t.Errorf("口令：%+v", p.Password)
 	}
-	if p.Registration != localaccount.RegistrationClosed || p.RequireVerifiedEmail {
-		t.Errorf("注册 %q、必须验邮箱 %v", p.Registration, p.RequireVerifiedEmail)
+	if p.Registration != localaccount.RegistrationOpen || p.RequireVerifiedEmail || p.ReauthWindow != 10*time.Minute {
+		t.Errorf("注册 %q、必须验邮箱 %v、近期认证 %v", p.Registration, p.RequireVerifiedEmail, p.ReauthWindow)
+	}
+	if p.Username.MinLength != 3 || p.Username.MaxLength != 32 || p.Username.AllowUnicode || p.Codes.TTL != 10*time.Minute {
+		t.Errorf("用户名 %+v、验证码 %v", p.Username, p.Codes.TTL)
 	}
 }
 

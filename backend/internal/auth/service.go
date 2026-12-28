@@ -46,6 +46,8 @@ type SessionStore interface {
 	Create(ctx context.Context, userID string, origin session.Origin, deviceInfo, clientIP string) (token string, created session.Session, err error)
 	Renew(ctx context.Context, token string) (next string, renewed session.Session, outcome session.RenewOutcome, err error)
 	IsUsable(ctx context.Context, userID, sessionID string) (bool, error)
+	Find(ctx context.Context, userID, sessionID string) (found session.Session, ok bool, err error)
+	Rekey(ctx context.Context, userID, sessionID string, authenticatedAt time.Time) (token string, ok bool, err error)
 	List(ctx context.Context, userID string) ([]session.Session, error)
 	EndByToken(ctx context.Context, token string) error
 	End(ctx context.Context, userID, sessionID string) error
@@ -134,12 +136,19 @@ func (s *Service) Login(ctx context.Context, in PasswordLogin) (*Pair, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.SignInAfter(ctx, step, checked, in.DeviceInfo, in.ClientIP)
+}
+
+// SignInAfter 身份内核的一条流程走完之后（密码登录、注册、找回、凭设定码设密码）登录这台设备。
+//
+// checked 是这条流程最后读过的那一份口令（见 account.WatchPassword）：从那之后口令换过的不算登录。
+func (s *Service) SignInAfter(ctx context.Context, step *localaccount.Step, checked *account.CheckedPassword, deviceInfo, clientIP string) (*Pair, error) {
 	if step.State != localaccount.StepDone || step.Done == nil {
 		slog.ErrorContext(ctx, "登录之后还有待办，而现在没有做待办的页面", "state", string(step.State), "actions", step.Actions)
 		return nil, localaccount.NewError(localaccount.CodeActionRequired, "登录之后还有待办")
 	}
 	pair, err := s.StartSession(ctx, string(step.Done.UserID), SignInFrom{
-		Origin: session.Origin{AuthenticatedAt: step.Done.At}, DeviceInfo: in.DeviceInfo, ClientIP: in.ClientIP, password: checked,
+		Origin: session.Origin{AuthenticatedAt: step.Done.At}, DeviceInfo: deviceInfo, ClientIP: clientIP, password: checked,
 	})
 	if errors.Is(err, ErrAccountUnavailable) {
 		return nil, localaccount.NewError(localaccount.CodeAccountDisabled, "账号不可用")
@@ -184,7 +193,7 @@ type SignInFrom struct {
 //   - 在那之后才改 → 会话已经写进去了，会被它踢掉；令牌按写会话之前读的纪元签，早于它推出来的，同样失效。
 func (s *Service) StartSession(ctx context.Context, accountID string, from SignInFrom) (*Pair, error) {
 	epochs := s.tokens.loadEpochs(ctx, accountID)
-	refresh, started, err := s.sessions.Create(ctx, accountID, from.Origin, from.DeviceInfo, from.ClientIP)
+	refresh, started, err := s.sessions.Create(ctx, accountID, from.Origin, clipDeviceInfo(from.DeviceInfo), from.ClientIP)
 	if err != nil {
 		return nil, err
 	}
@@ -194,6 +203,15 @@ func (s *Service) StartSession(ctx context.Context, accountID string, from SignI
 		return nil, err
 	}
 	return pair, nil
+}
+
+// clipDeviceInfo 客户端报的设备名太长时截断：它只给人辨认，⛔ 不能让登录因为它存不下而失败（列宽 255 个字符）。
+func clipDeviceInfo(text string) string {
+	const longest = 255
+	if runes := []rune(text); len(runes) > longest {
+		return string(runes[:longest])
+	}
+	return text
 }
 
 func (s *Service) finishSignIn(ctx context.Context, accountID string, checked *account.CheckedPassword, refresh, sessionID string, epochs signingEpochs) (*Pair, error) {

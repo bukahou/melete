@@ -14,7 +14,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
-// LocalStore 是交给身份内核本地账号入口的账号存储：读账号、按登录名找人、改登录名、口令。只看得见用户名 + 密码的账号。
+// LocalStore 是交给身份内核本地账号入口的账号存储：读账号、建账号、按登录名找人、改登录名与名字、口令。只看得见用户名 + 密码的账号。
 //
 // ⛔ 不能把它交给第三方登录入口，也不能反过来：读得到第三方账号，找回与设定码就能给它设上一个口令，等于账号被接管。
 // 规则（口令怎么核对、锁定、验证码、谁能改什么）都在内核里，这里只管存取。
@@ -26,9 +26,12 @@ type LocalStore struct{ db *sqlx.DB }
 func NewLocalStore(db *sqlx.DB) *LocalStore { return &LocalStore{db: db} }
 
 var (
-	_ localaccount.UserReader      = (*LocalStore)(nil)
-	_ localaccount.IdentifierStore = (*LocalStore)(nil)
-	_ localaccount.PasswordStore   = (*LocalStore)(nil)
+	_ localaccount.UserReader            = (*LocalStore)(nil)
+	_ localaccount.IdentifierStore       = (*LocalStore)(nil)
+	_ localaccount.UnverifiedEmailFinder = (*LocalStore)(nil)
+	_ localaccount.LocalUserCreator      = (*LocalStore)(nil)
+	_ localaccount.ProfileWriter         = (*LocalStore)(nil)
+	_ localaccount.PasswordStore         = (*LocalStore)(nil)
 )
 
 type localRow struct {
@@ -107,6 +110,30 @@ func (s *LocalStore) FindByIdentifier(ctx context.Context, id localaccount.Ident
 	return localaccount.IdentifierOwner{UserID: kernel.UserID(owner), Verified: true}, true, nil
 }
 
+// FindUsersByUnverifiedEmail 哪些本地账号填着这个地址、还没验证过。同一个没验证的地址可以有好几个账号填着。
+// 只有凭设定码设口令时用得到（邀请发到了还没验证的邮箱）；登录与找回不看它。
+func (s *LocalStore) FindUsersByUnverifiedEmail(ctx context.Context, email string) ([]kernel.UserID, error) {
+	var stored [][]byte
+	if err := s.db.SelectContext(ctx, &stored, `SELECT id FROM users WHERE kind = ? AND email = ? AND email_verified = 0`, KindLocal, email); err != nil {
+		return nil, fmt.Errorf("按没验证的邮箱找本地账号: %w", withoutValues(err))
+	}
+	owners := make([]kernel.UserID, 0, len(stored))
+	for _, raw := range stored {
+		id, err := userid.Decode(raw)
+		if err != nil {
+			return nil, fmt.Errorf("本地账号的编号: %w", err)
+		}
+		owners = append(owners, kernel.UserID(id))
+	}
+	return owners, nil
+}
+
+// UsernameTaken 用户名有没有人用：两种账号都算，软删的也算。注册之前自己先问一次 —— 内核看不见第三方账号，
+// 不先问的话，要到填完验证码才说名字被占，而码也已经用掉了。
+func (s *LocalStore) UsernameTaken(ctx context.Context, username string) (bool, error) {
+	return usernameTaken(ctx, s.db, username)
+}
+
 // ListIdentifiers 一个本地账号的用户名与邮箱；没有这个账号时是空的，不报错。
 func (s *LocalStore) ListIdentifiers(ctx context.Context, id kernel.UserID) ([]localaccount.IdentifierInfo, error) {
 	row, found, err := s.find(ctx, id)
@@ -149,6 +176,56 @@ func (s *LocalStore) SaveIdentifier(ctx context.Context, id kernel.UserID, info 
 		if _, found, err := s.find(ctx, id); err != nil || !found {
 			return fmt.Errorf("改登录名时账号不在了: %w", errors.Join(ErrNotFound, err))
 		}
+	}
+	return nil
+}
+
+// ============ 建账号、改名字 ============
+
+// CreateLocalUser 建一个本地账号，还没有口令（内核接着用 SavePassword 写）。没起名字的用用户名。撞唯一约束时说是哪一种。
+func (s *LocalStore) CreateLocalUser(ctx context.Context, u localaccount.NewLocalUser) (kernel.UserID, error) {
+	id, err := userid.New()
+	if err != nil {
+		return "", fmt.Errorf("生成账号编号: %w", err)
+	}
+	name := u.Name
+	if name == "" {
+		name = u.Username
+	}
+	now := time.Now().UTC()
+	_, err = s.exec(ctx, `
+		INSERT INTO users (id, username, kind, status, created_at, updated_at, email, email_verified, display_name)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		[]any{userid.UserID(id), u.Username, KindLocal, StatusActive, now, now, nullIfEmpty(u.Email), u.EmailVerified && u.Email != "", name})
+	if errors.Is(err, errUniqueConflict) {
+		return "", s.whichTaken(ctx, u.Username)
+	}
+	if err != nil {
+		return "", fmt.Errorf("建本地账号: %w", err)
+	}
+	return kernel.UserID(id), nil
+}
+
+// whichTaken 建账号撞上了哪一个唯一约束：编号是新的、没有稳定键，只剩用户名与验证过的邮箱。⛔ 不解析数据库的错误文字。
+func (s *LocalStore) whichTaken(ctx context.Context, username string) error {
+	taken, err := usernameTaken(ctx, s.db, username)
+	switch {
+	case err != nil:
+		return fmt.Errorf("建本地账号撞上唯一约束，查不了是哪一个: %w", err)
+	case taken:
+		return errUsernameTaken
+	default:
+		return errEmailTaken
+	}
+}
+
+// UpdateLocalProfile 改名字。头像本地账号没有，给了也不写。
+func (s *LocalStore) UpdateLocalProfile(ctx context.Context, id kernel.UserID, p localaccount.ProfileUpdate) error {
+	if p.Name == nil {
+		return nil
+	}
+	if _, err := s.update(ctx, "display_name = ?, updated_at = ?", []any{nullIfEmpty(*p.Name), time.Now().UTC()}, id); err != nil {
+		return fmt.Errorf("改名字: %w", err)
 	}
 	return nil
 }

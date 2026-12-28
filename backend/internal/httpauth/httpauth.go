@@ -122,6 +122,20 @@ func HidePaths(paths ...string) func(http.Handler) http.Handler {
 	}
 }
 
+// NoStore 这个前缀下的回答都不许缓存：里面有令牌、设备凭据，或看得出一个人的账号。
+//
+// ⭐ 按前缀、不逐条列：漏登记一条的后果在这里是「多禁了一个缓存」，反过来才是令牌留在别人的缓存里。
+func NoStore(prefix string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, prefix) {
+				w.Header().Set("Cache-Control", "no-store")
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 func bearerToken(r *http.Request) (string, bool) {
 	h := r.Header.Get("Authorization")
 	const prefix = "Bearer "

@@ -1,0 +1,15 @@
+{{.Heading}}
+
+{{range .Lead}}{{.Text}}{{end}}
+{{with .Button}}
+{{.Label}}
+
+    {{.URL}}
+{{end}}{{with .CodeHint}}
+{{.}}
+{{end}}{{if .CodeFirst}}
+    {{.CodeFirst}}{{.CodeRest}}
+
+{{.CodeValid}}
+{{end}}
+{{.Foot}}

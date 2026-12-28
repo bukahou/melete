@@ -13,6 +13,8 @@ func setRequired(t *testing.T) {
 		"MELETE_OIDC_ISSUER": "https://idp.example.test", "MELETE_OIDC_CLIENT_ID": "id", "MELETE_OIDC_CLIENT_SECRET": "placeholder",
 		"MELETE_OIDC_REDIRECT_URL": "https://api.example.test/api/v1/auth/oidc/callback", "MELETE_WEB_ORIGIN": "https://web.example.test",
 		"MELETE_SOCIAL_LOGIN": "", "MELETE_GOOGLE_CLIENT_ID": "", "MELETE_GOOGLE_CLIENT_SECRET": "", "MELETE_API_PUBLIC_BASE": "",
+		"MELETE_SMTP_HOST": "", "MELETE_SMTP_PORT": "", "MELETE_SMTP_USERNAME": "", "MELETE_SMTP_PASSWORD": "", "MELETE_SMTP_FROM": "",
+		"MELETE_MAIL_HOURLY_LIMIT": "", "MELETE_REGISTRATION": "", "MELETE_LIMIT_REGISTRATION": "", "MELETE_LIMIT_RECOVERY": "",
 	} {
 		t.Setenv(name, value)
 	}
@@ -86,6 +88,70 @@ func TestLoadLoginLimits(t *testing.T) {
 		t.Setenv("MELETE_LIMIT_PASSWORD_LOGIN", bad)
 		if _, err := Load(); err == nil {
 			t.Errorf("%q 也起来了", bad)
+		}
+	}
+}
+
+// 发信五项：都不配起得来；配齐起得来；只配一半、端口或地址不对的起不来，说得出是哪个键，⛔ 不带值。
+func TestLoadMail(t *testing.T) {
+	full := map[string]string{
+		"MELETE_SMTP_HOST": "smtp.example.test", "MELETE_SMTP_PORT": "587", "MELETE_SMTP_USERNAME": "u", "MELETE_SMTP_PASSWORD": "s3cret-value", "MELETE_SMTP_FROM": "noreply@example.test",
+	}
+	load := func(t *testing.T, change map[string]string) (*Config, error) {
+		setRequired(t)
+		for key, value := range full {
+			t.Setenv(key, value)
+		}
+		for key, value := range change {
+			t.Setenv(key, value)
+		}
+		return Load()
+	}
+	t.Run("都不配", func(t *testing.T) {
+		setRequired(t)
+		if cfg, err := Load(); err != nil || cfg.MailConfigured() || cfg.MailHourlyLimit != 60 {
+			t.Errorf("%+v %v", cfg, err)
+		}
+	})
+	t.Run("配齐", func(t *testing.T) {
+		if cfg, err := load(t, map[string]string{"MELETE_MAIL_HOURLY_LIMIT": "5", "MELETE_WEB_ORIGIN": "https://web.example.test/"}); err != nil || !cfg.MailConfigured() || cfg.MailHourlyLimit != 5 || cfg.WebOrigin != "https://web.example.test" {
+			t.Errorf("%+v %v", cfg, err)
+		}
+	})
+	rejected := func(name, key string, change map[string]string) {
+		t.Run(name, func(t *testing.T) {
+			_, err := load(t, change)
+			if err == nil || !strings.Contains(err.Error(), key) {
+				t.Fatalf("得到 %v，期望点名 %s", err, key)
+			}
+			if strings.Contains(err.Error(), "s3cret-value") {
+				t.Error("报错里带着口令")
+			}
+		})
+	}
+	for key := range full {
+		rejected("缺 "+key, key, map[string]string{key: ""})
+	}
+	rejected("端口太大", "MELETE_SMTP_PORT", map[string]string{"MELETE_SMTP_PORT": "70000"})
+	rejected("端口是负的", "MELETE_SMTP_PORT", map[string]string{"MELETE_SMTP_PORT": "-1"})
+	rejected("地址带名字", "MELETE_SMTP_FROM", map[string]string{"MELETE_SMTP_FROM": "Melete <noreply@example.test>"})
+	rejected("上限是 0", "MELETE_MAIL_HOURLY_LIMIT", map[string]string{"MELETE_MAIL_HOURLY_LIMIT": "0"})
+	rejected("上限是负的", "MELETE_MAIL_HOURLY_LIMIT", map[string]string{"MELETE_MAIL_HOURLY_LIMIT": "-1"})
+}
+
+// 谁能注册：缺省只有管理员能建号；写错的起不来。
+func TestLoadRegistration(t *testing.T) {
+	setRequired(t)
+	for value, want := range map[string]RegistrationMode{"": RegistrationAdminOnly, "open": RegistrationOpen, "admin_only": RegistrationAdminOnly, "closed": RegistrationClosed} {
+		t.Setenv("MELETE_REGISTRATION", value)
+		if cfg, err := Load(); err != nil || cfg.Registration != want {
+			t.Errorf("%q → %+v %v", value, cfg, err)
+		}
+	}
+	for _, bad := range []string{"Open", "on", "all", "opne"} {
+		t.Setenv("MELETE_REGISTRATION", bad)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "MELETE_REGISTRATION") {
+			t.Errorf("%q：%v", bad, err)
 		}
 	}
 }

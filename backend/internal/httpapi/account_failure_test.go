@@ -21,11 +21,11 @@ import (
 	"github.com/bukahou/melete/backend/internal/api"
 )
 
-func answer(t *testing.T, err error, signedIn bool) (*httptest.ResponseRecorder, map[string]any, string) {
+func answer(t *testing.T, err error, flow accountFlow) (*httptest.ResponseRecorder, map[string]any, string) {
 	t.Helper()
 	var logs bytes.Buffer
 	w := httptest.NewRecorder()
-	if werr := accountFailure(context.Background(), slog.New(slog.NewTextHandler(&logs, nil)), "op", err, signedIn).write(w); werr != nil {
+	if werr := accountFailure(context.Background(), slog.New(slog.NewTextHandler(&logs, nil)), "op", err, flow).write(w); werr != nil {
 		t.Fatal(werr)
 	}
 	var body map[string]any
@@ -35,7 +35,7 @@ func answer(t *testing.T, err error, signedIn bool) (*httptest.ResponseRecorder,
 	return w, body, logs.String()
 }
 
-// 内核的每一个错误码都有自己的状态码、说法与原因码；已登录的接口不回 401；内部的错误文字不出去、只进日志。
+// 内核的每一个错误码，在每一种流程里都有自己的状态码、说法与原因码；已登录的接口不回 401；内部的错误文字不出去、只进日志。
 func TestEveryKernelCodeHasAnAnswer(t *testing.T) {
 	for _, code := range localaccount.AllCodes() {
 		rule, ok := failureRules[code]
@@ -43,15 +43,19 @@ func TestEveryKernelCodeHasAnAnswer(t *testing.T) {
 			t.Errorf("%s 没有写怎么回答", code)
 			continue
 		}
-		for _, signedIn := range []bool{false, true} {
-			w, body, logs := answer(t, localaccount.NewError(code, "内部细节 secret-table"), signedIn)
-			if w.Code < 400 || body["reason"] != string(code) || body["message"] != rule.message || rule.message == "" {
-				t.Errorf("%s：%d %v", code, w.Code, body)
+		for _, flow := range allAccountFlows {
+			w, body, logs := answer(t, localaccount.NewError(code, "内部细节 secret-table"), flow)
+			want := rule.message
+			if specific, ok := flowMessages[flow][code]; ok {
+				want = specific
+			}
+			if w.Code < 400 || body["reason"] != string(code) || body["message"] != want || want == "" {
+				t.Errorf("%s（流程 %d）：%d %v", code, flow, w.Code, body)
 			}
 			if strings.Contains(w.Body.String(), "secret-table") {
 				t.Errorf("%s：内部的错误文字给了客户端", code)
 			}
-			if signedIn && w.Code == http.StatusUnauthorized {
+			if flow.signedIn() && w.Code == http.StatusUnauthorized {
 				t.Errorf("%s：已登录的接口回 401，客户端会当成登录失效、把人登出", code)
 			}
 			if rule.broken != strings.Contains(logs, "secret-table") {
@@ -62,26 +66,63 @@ func TestEveryKernelCodeHasAnAnswer(t *testing.T) {
 	if len(failureRules) != len(localaccount.AllCodes()) {
 		t.Errorf("写了 %d 种，内核有 %d 种", len(failureRules), len(localaccount.AllCodes()))
 	}
-	if w, _, _ := answer(t, localaccount.NewError(localaccount.CodeInvalidCredentials, ""), false); w.Code != http.StatusUnauthorized {
+	if w, _, _ := answer(t, localaccount.NewError(localaccount.CodeInvalidCredentials, ""), flowSignIn); w.Code != http.StatusUnauthorized {
 		t.Errorf("对照：没登录的接口，口令不对是 401，得到 %d", w.Code)
 	}
 }
 
 func TestThrottledSaysHowLong(t *testing.T) {
 	for wait, want := range map[time.Duration]int{7 * time.Minute: 420, 0: 5, 61500 * time.Millisecond: 62} {
-		w, body, _ := answer(t, &localaccount.Error{Code: localaccount.CodeThrottled, RetryAfter: wait}, false)
+		w, body, _ := answer(t, &localaccount.Error{Code: localaccount.CodeThrottled, RetryAfter: wait}, flowSignIn)
 		if w.Code != http.StatusTooManyRequests || body["retryAfter"] != float64(want) || w.Header().Get("Retry-After") != fmt.Sprint(want) {
 			t.Errorf("还要等 %v：%d %v，头 %q", wait, w.Code, body, w.Header().Get("Retry-After"))
 		}
 	}
-	if _, body, _ := answer(t, localaccount.NewError(localaccount.CodeInvalidCredentials, ""), false); body["retryAfter"] != nil {
+	if _, body, _ := answer(t, localaccount.NewError(localaccount.CodeInvalidCredentials, ""), flowSignIn); body["retryAfter"] != nil {
 		t.Errorf("没被限的不带：%v", body)
+	}
+}
+
+// 新密码不合规则的每一种都说得出是哪一条：给人看的一句，与给程序的列表；内核新加了一种这里会红。
+func TestEveryPasswordProblemIsNamed(t *testing.T) {
+	seen := map[string]bool{}
+	for _, problem := range localaccount.AllProblems() {
+		_, body, _ := answer(t, &localaccount.Error{Code: localaccount.CodePasswordRejected, Problems: []localaccount.PasswordProblem{
+			{Field: "password", Problem: problem, Params: map[string]int{"min": 8, "max": 128, "count": 3}},
+		}}, flowRecovery)
+		message, _ := body["message"].(string)
+		listed, _ := body["problems"].([]any)
+		if len(listed) != 1 || message == "" || seen[message] || strings.Contains(message, "不符合要求") {
+			t.Fatalf("%s：%v", problem, body)
+		}
+		seen[message] = true
+		one := listed[0].(map[string]any)
+		want := map[string]any{localaccount.ProblemTooShort: 8.0, localaccount.ProblemTooLong: 128.0}[problem]
+		if one["problem"] != problem || one["limit"] != want {
+			t.Errorf("%s：%v，期望位数 %v", problem, one, want)
+		}
+	}
+	_, body, _ := answer(t, &localaccount.Error{Code: localaccount.CodePasswordRejected, Problems: []localaccount.PasswordProblem{
+		{Problem: localaccount.ProblemTooShort, Params: map[string]int{"min": 8}}, {Problem: localaccount.ProblemSameAsIdentifier},
+	}}, flowRegistration)
+	if body["message"] != "新密码太短，至少 8 位，不能和用户名或邮箱相同" {
+		t.Errorf("两条都要说：%v", body["message"])
+	}
+	if _, body, _ := answer(t, localaccount.NewError(localaccount.CodeInvalidCode, ""), flowRecovery); body["problems"] != nil || body["reauthMethod"] != nil {
+		t.Errorf("别的原因不带：%v", body)
+	}
+}
+
+// 要先确认本人的，说得出怎么确认。
+func TestReauthRequiredSaysHow(t *testing.T) {
+	if w, body, _ := answer(t, localaccount.NewError(localaccount.CodeReauthRequired, ""), flowEmailChange); w.Code != http.StatusForbidden || body["reauthMethod"] != "password" {
+		t.Errorf("%d %v", w.Code, body)
 	}
 }
 
 // 不是内核报的错（库断了之类）按服务出错回，原文只进日志。
 func TestUnknownErrorIsMasked(t *testing.T) {
-	w, body, logs := answer(t, errors.New("dial tcp 10.0.0.1"), false)
+	w, body, logs := answer(t, errors.New("dial tcp 10.0.0.1"), flowSignIn)
 	if w.Code != http.StatusInternalServerError || strings.Contains(fmt.Sprint(body), "10.0.0.1") || !strings.Contains(logs, "10.0.0.1") {
 		t.Errorf("%d %v，日志 %q", w.Code, body, logs)
 	}

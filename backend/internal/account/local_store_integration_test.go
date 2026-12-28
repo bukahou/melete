@@ -50,6 +50,10 @@ func (p prefixedIdentifiers) FindByIdentifier(ctx context.Context, id localaccou
 	return p.LocalStore.FindByIdentifier(ctx, id)
 }
 
+func (p prefixedIdentifiers) FindUsersByUnverifiedEmail(ctx context.Context, email string) ([]kernel.UserID, error) {
+	return p.LocalStore.FindUsersByUnverifiedEmail(ctx, p.prefix+email)
+}
+
 func (p prefixedIdentifiers) SaveIdentifier(ctx context.Context, id kernel.UserID, info localaccount.IdentifierInfo) error {
 	info.Value = p.prefix + info.Value
 	return p.LocalStore.SaveIdentifier(ctx, id, info)

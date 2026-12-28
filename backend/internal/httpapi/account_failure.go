@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/bukahou/akasha/pkg/idp/localaccount"
@@ -54,9 +56,45 @@ var failureRules = map[localaccount.Code]failureRule{
 	localaccount.CodeMisconfigured:        {status: http.StatusInternalServerError, message: temporarilyUnavailable, broken: true},
 }
 
+// accountFlow 出错的是哪一种流程。
+type accountFlow int
+
+const (
+	flowSignIn         accountFlow = iota // 密码登录
+	flowRegistration                      // 注册的两步
+	flowRecovery                          // 找回的两步，凭验证码
+	flowRecoveryLink                      // 找回的第二步，凭信里的链接
+	flowSetup                             // 凭设定码设密码
+	flowAccount                           // 已登录，从这里往下都是：看自己的账号
+	flowRename                            // 改名字
+	flowReauth                            // 确认是本人
+	flowPasswordChange                    // 改密码的两步
+	flowEmailChange                       // 换邮箱的两步
+)
+
+// allAccountFlows 穷举，给测试用。
+var allAccountFlows = []accountFlow{
+	flowSignIn, flowRegistration, flowRecovery, flowRecoveryLink, flowSetup, flowAccount, flowRename, flowReauth, flowPasswordChange, flowEmailChange,
+}
+
+// signedIn 这种流程要登录才能走。
+func (f accountFlow) signedIn() bool { return f >= flowAccount }
+
+// flowMessages 同一个原因码，在某种流程里要说得更具体的。
+var flowMessages = map[accountFlow]map[localaccount.Code]string{
+	flowRegistration: {localaccount.CodeInvalidRequest: invalidNameMessage},
+	flowRecoveryLink: {localaccount.CodeInvalidCode: "链接已经失效，请重新申请"},
+	flowSetup:        {localaccount.CodeInvalidCode: "登录名或设定码不对，或设定码已过期"},
+	flowRename:       {localaccount.CodeInvalidRequest: invalidNameMessage},
+	flowReauth:       {localaccount.CodeInvalidCredentials: "密码不对"},
+	flowEmailChange:  {localaccount.CodeInvalidRequest: "和现在的邮箱一样"},
+}
+
+const invalidNameMessage = "名字太长，或里面有不能用的字符"
+
 // statusFor 已登录的接口不回 401，理由见文件开头。
-func (r failureRule) statusFor(signedIn bool) int {
-	if signedIn && r.status == http.StatusUnauthorized {
+func (r failureRule) statusFor(flow accountFlow) int {
+	if flow.signedIn() && r.status == http.StatusUnauthorized {
 		return http.StatusForbidden
 	}
 	return r.status
@@ -65,10 +103,10 @@ func (r failureRule) statusFor(signedIn bool) int {
 // shortestRetryAfter 内核没说还要等多久的那一种被限（口令核对排队超时），让客户端等这么久。
 const shortestRetryAfter = 5 * time.Second
 
-// accountFailure 一次没做成的回答。signedIn = 这个接口要登录才能用。
+// accountFailure 一次没做成的回答。
 //
 // ⛔ 内核的错误文字不对外：里面可能有数据库的报错。认不出的错误按服务出错回。
-func accountFailure(ctx context.Context, log *slog.Logger, op string, err error, signedIn bool) failureResponse {
+func accountFailure(ctx context.Context, log *slog.Logger, op string, err error, flow accountFlow) failureResponse {
 	var known *localaccount.Error
 	if !errors.As(err, &known) {
 		known = &localaccount.Error{Code: localaccount.CodeMisconfigured}
@@ -80,11 +118,58 @@ func accountFailure(ctx context.Context, log *slog.Logger, op string, err error,
 	if rule.broken && ctx.Err() == nil {
 		log.ErrorContext(ctx, "请求处理失败", "op", op, "reason", string(known.Code), "err", err)
 	}
-	out := failureResponse{status: rule.statusFor(signedIn), body: api.AuthFailure{Message: rule.message, Reason: string(known.Code)}}
-	if known.Code == localaccount.CodeThrottled {
+	out := failureResponse{status: rule.statusFor(flow), body: api.AuthFailure{Message: rule.message, Reason: string(known.Code)}}
+	if message, specific := flowMessages[flow][known.Code]; specific {
+		out.body.Message = message
+	}
+	switch known.Code {
+	case localaccount.CodeThrottled:
 		out.body.RetryAfter = new(sourcelimit.WholeSeconds(max(known.RetryAfter, shortestRetryAfter)))
+	case localaccount.CodeReauthRequired:
+		// 现在要先确认本人的只有换邮箱，而它只给用户名 + 密码的账号
+		out.body.ReauthMethod = new(api.ReauthMethodPassword)
+	case localaccount.CodePasswordRejected:
+		if len(known.Problems) > 0 {
+			out.body.Message, out.body.Problems = passwordProblems(known.Problems)
+		}
 	}
 	return out
+}
+
+// passwordProblems 新密码不合规则的每一条：给人看的一句，与给程序的列表。
+func passwordProblems(problems []localaccount.PasswordProblem) (message string, listed *[]api.PasswordProblem) {
+	texts, list := make([]string, len(problems)), make([]api.PasswordProblem, len(problems))
+	for i, p := range problems {
+		texts[i], list[i] = passwordProblemText(p), api.PasswordProblem{Problem: p.Problem}
+		switch p.Problem {
+		case localaccount.ProblemTooShort:
+			list[i].Limit = new(p.Params["min"])
+		case localaccount.ProblemTooLong:
+			list[i].Limit = new(p.Params["max"])
+		}
+	}
+	return "新密码" + strings.Join(texts, "，"), &list
+}
+
+func passwordProblemText(p localaccount.PasswordProblem) string {
+	switch p.Problem {
+	case localaccount.ProblemTooShort:
+		return fmt.Sprintf("太短，至少 %d 位", p.Params["min"])
+	case localaccount.ProblemTooLong:
+		return fmt.Sprintf("太长，最多 %d 位", p.Params["max"])
+	case localaccount.ProblemCommon:
+		return "太常见了，换一个"
+	case localaccount.ProblemSameAsIdentifier:
+		return "不能和用户名或邮箱相同"
+	case localaccount.ProblemInvalidCharacters:
+		return "里有不能用的字符"
+	case localaccount.ProblemSameAsCurrent:
+		return "不能和现在的一样"
+	case localaccount.ProblemBreached:
+		return "在别处泄露过，换一个"
+	default: // 内核新加的：测试会变红
+		return "不符合要求"
+	}
 }
 
 // failureResponse 状态码由原因码定的回答，满足生成层各接口的回答类型。
@@ -103,3 +188,36 @@ func (f failureResponse) write(w http.ResponseWriter) error {
 }
 
 func (f failureResponse) VisitPasswordLoginResponse(w http.ResponseWriter) error { return f.write(w) }
+func (f failureResponse) VisitSendRegistrationCodeResponse(w http.ResponseWriter) error {
+	return f.write(w)
+}
+func (f failureResponse) VisitRegisterResponse(w http.ResponseWriter) error { return f.write(w) }
+func (f failureResponse) VisitSendRecoveryCodeResponse(w http.ResponseWriter) error {
+	return f.write(w)
+}
+func (f failureResponse) VisitCompleteRecoveryResponse(w http.ResponseWriter) error {
+	return f.write(w)
+}
+func (f failureResponse) VisitSetupPasswordResponse(w http.ResponseWriter) error  { return f.write(w) }
+func (f failureResponse) VisitGetAccountResponse(w http.ResponseWriter) error     { return f.write(w) }
+func (f failureResponse) VisitRenameAccountResponse(w http.ResponseWriter) error  { return f.write(w) }
+func (f failureResponse) VisitReauthenticateResponse(w http.ResponseWriter) error { return f.write(w) }
+func (f failureResponse) VisitSendPasswordChangeCodeResponse(w http.ResponseWriter) error {
+	return f.write(w)
+}
+func (f failureResponse) VisitChangePasswordResponse(w http.ResponseWriter) error { return f.write(w) }
+func (f failureResponse) VisitSendEmailChangeCodeResponse(w http.ResponseWriter) error {
+	return f.write(w)
+}
+func (f failureResponse) VisitConfirmEmailChangeResponse(w http.ResponseWriter) error {
+	return f.write(w)
+}
+
+// signedOut 做到一半，手里这条会话已经在别处结束了：与访问令牌失效是同一个回答，客户端照常去续期、续不上就重新登录。
+type signedOut struct{}
+
+func (signedOut) VisitReauthenticateResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnauthorized)
+	return json.NewEncoder(w).Encode(api.Error{Message: "登录已经失效，请重新登录"})
+}
