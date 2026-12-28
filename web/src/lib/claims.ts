@@ -54,6 +54,7 @@ export type MyAccess = components["schemas"]["MyAccess"];
 export type MyProfile = components["schemas"]["MyProfile"];
 export type AdminUser = components["schemas"]["AdminUser"];
 export type AdminUserPage = components["schemas"]["AdminUserPage"];
+export type AccountOverview = components["schemas"]["AccountOverview"];
 export type StudySession = components["schemas"]["StudySession"];
 
 // ⚠️ 来源标签（题库标注 / 社区投票 …）已移入 messages 的 `source.*`。

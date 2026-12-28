@@ -23,6 +23,8 @@ const (
 	usernamePattern = `^[A-Za-z0-9_.-]+$`
 	// emailCodeDigits 内核的邮箱验证码固定是 6 位数字，策略里没有这一项
 	emailCodeDigits = 6
+	// recoveryLinkTTL 找回信里的链接固定 24 小时有效，策略里也没有这一项；与信里写的时长核对的测试见 cmd/melete-api 的找回
+	recoveryLinkTTL = 24 * time.Hour
 	// nameMaxLength 名字最多几个字
 	nameMaxLength = 32
 )
@@ -39,6 +41,8 @@ type Rules struct {
 	// CodeLength 邮箱验证码几位数字，CodeTTL 多久过期，ResendAfter 隔多久才能重新寄
 	CodeLength           int
 	CodeTTL, ResendAfter time.Duration
+	// LinkTTL 找回信里的链接多久过期，SetupCodeTTL 管理员给的设定码多久过期
+	LinkTTL, SetupCodeTTL time.Duration
 	// ReauthWindow 确认过本人之后多久之内不用再确认
 	ReauthWindow time.Duration
 }
@@ -50,7 +54,8 @@ func (s *Service) Rules() Rules {
 		RegistrationOpen: p.Registration == localaccount.RegistrationOpen, MailAvailable: s.mail,
 		UsernameMinLength: p.Username.MinLength, UsernameMaxLength: p.Username.MaxLength, UsernamePattern: usernamePattern,
 		PasswordMinLength: p.Password.MinLength, PasswordMaxLength: p.Password.MaxLength, NameMaxLength: nameMaxLength,
-		CodeLength: emailCodeDigits, CodeTTL: p.Codes.TTL, ResendAfter: p.Send.PerAddress.Cooldown, ReauthWindow: p.ReauthWindow,
+		CodeLength: emailCodeDigits, CodeTTL: p.Codes.TTL, ResendAfter: p.Send.PerAddress.Cooldown,
+		LinkTTL: recoveryLinkTTL, SetupCodeTTL: p.Codes.SetupTTL, ReauthWindow: p.ReauthWindow,
 	}
 }
 

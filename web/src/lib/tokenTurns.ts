@@ -1,0 +1,68 @@
+import type { TokenPair } from "./session-core";
+
+/**
+ * 同一个登录的令牌，一次只换一张；刚换下的那张在一小段时间里还认得出换成了哪一张。
+ *
+ * 一个浏览器的几个标签页共用一份 cookie，会同时拿着同一张续期令牌来：
+ *   · 两边都去续期 ⇒ 接口把第二次当成重放，踢掉这个人的全部设备；
+ *   · 一边在确认本人 / 换邮箱（接口当场换一张新的，旧的作废），另一边拿旧的来续期 ⇒ 被拒，把刚换好的登录弄掉。
+ * 所以在这里排队，后到的直接拿刚换好的那一张，不再去问接口。
+ *
+ * ⚠️ 只在本进程的内存里。网页有几个副本时，落在两个副本上的照旧靠接口的规则（见 proxy.ts 的「再看一眼」）。
+ * ⚠️ KEEP_MS 是「换下之后」的时长，⛔ 不因为有人来拿而延长：不然偷到旧令牌的人每次都能跟着换到最新的，接口的重放检测就没用了。
+ */
+const KEEP_MS = 2 * 60_000;
+const MAX_LINES = 5_000;
+
+interface Line {
+  /** 排队的最后一个 */
+  tail: Promise<unknown>;
+  waiting: number;
+  /** 这个登录最近一次换到的；null = 还没换过 */
+  latest: TokenPair | null;
+  changedAt: number;
+}
+
+// proxy 与各个 route 是分开打包的，模块级变量各有一份；挂在 globalThis 上才是同一份
+const SHARED = Symbol.for("melete.tokenTurns");
+const holder = globalThis as unknown as Record<symbol, Map<string, Line> | undefined>;
+const lines: Map<string, Line> = (holder[SHARED] ??= new Map());
+
+/**
+ * 轮到这个登录时执行 work。
+ *
+ * @param latest 这张续期令牌已经被换掉时，换成的那一对；null = 它就是最新的
+ * @param replaced 接口换了新的一对，在这里报到
+ */
+export function takeTurn<T>(refreshToken: string, work: (latest: TokenPair | null, replaced: (next: TokenPair) => void) => Promise<T>): Promise<T> {
+  const line = lineOf(refreshToken);
+  line.waiting++;
+  const result = line.tail.then(() => {
+    const latest = line.latest?.refreshToken === refreshToken ? null : line.latest;
+    return work(latest, (next) => {
+      line.latest = next;
+      line.changedAt = Date.now();
+      lines.set(next.refreshToken, line);
+    });
+  });
+  const done = () => { line.waiting--; };
+  line.tail = result.then(done, done);
+  return result;
+}
+
+function lineOf(refreshToken: string): Line {
+  forgetOld();
+  let line = lines.get(refreshToken);
+  if (!line) {
+    line = { tail: Promise.resolve(), waiting: 0, latest: null, changedAt: Date.now() };
+    lines.set(refreshToken, line);
+  }
+  return line;
+}
+
+function forgetOld(): void {
+  const before = Date.now() - KEEP_MS;
+  for (const [token, line] of lines) {
+    if (line.waiting === 0 && (line.changedAt < before || lines.size > MAX_LINES)) lines.delete(token);
+  }
+}

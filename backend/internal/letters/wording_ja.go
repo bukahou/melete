@@ -50,6 +50,21 @@ var japanese = language{
 			lead: "すべての端末からログアウトしました。新しいパスワードでログインしてください。",
 			foot: "お心当たりがなければ、すぐに「パスワードを忘れた」から再設定してください。",
 		},
+		noticeOf(messages.NoticeRecoveryCompleted): {
+			subject: "パスワードを再設定しました", heading: "新しいパスワードが有効になりました",
+			lead: "「パスワードを忘れた」から再設定され、これまでの端末はログアウトしました。",
+			foot: "お心当たりがなければ、すぐに「パスワードを忘れた」から再設定してください。",
+		},
+		noticeOf(messages.NoticePasswordSet): {
+			subject: "パスワードを設定しました", heading: "パスワードでログインできます",
+			lead: "これからはログイン名とこのパスワードでログインします。",
+			foot: "お心当たりがなければ、すぐに管理者にご連絡ください。",
+		},
+		noticeOf(messages.NoticeSetupIssued): {
+			subject: "管理者がパスワードの再設定を始めました", heading: "設定コードが別に届きます",
+			lead: "そのコードで新しいパスワードを設定してください。",
+			foot: "お心当たりがなければ、すぐに管理者にご連絡ください。",
+		},
 		noticeOf(messages.NoticeEmailChanged): {
 			subject: "メールアドレスが変更されました", heading: "メールアドレスを変更しました",
 			lead: "これからは新しいアドレスに届きます。このアドレスではログインできません。",

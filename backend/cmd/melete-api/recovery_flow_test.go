@@ -37,8 +37,8 @@ func TestRecoveryIntegration(t *testing.T) {
 	for i, tc := range []struct {
 		lang   string
 		byLink bool
-		notice string // 本站没画的种类用身份内核自带的文字
-	}{{"zh", false, "[Melete] 密码已重置"}, {"ja", true, "[Melete] パスワードが再設定されました"}} {
+		notice string
+	}{{"zh", false, "密码已重设"}, {"ja", true, "パスワードを再設定しました"}} {
 		a := e.localAccount("owner-"+tc.lang, 2)
 		v := visitor{source: e.source(i), lang: tc.lang}
 		_, earlierLink := e.askRecovery(v, a.email)
@@ -47,6 +47,10 @@ func TestRecoveryIntegration(t *testing.T) {
 		e.mustPost(http.StatusNoContent, v, "/auth/recovery/code", body{"email": strings.ToUpper(a.email[:4]) + a.email[4:]})
 		letter := e.nextLetter(a.email, map[string]string{"zh": "重设密码", "ja": "パスワードの再設定"}[tc.lang])
 		code, link := codeIn(t, letter), linkIn(t, letter)
+		// 信里的时长取自内核；页面说的（/auth/options 的 recoveryLinkExpiresIn）要与它一样
+		if want := map[string]string{"zh": "24 小时内有效", "ja": "24 時間有効"}[tc.lang]; !strings.Contains(letter.Text, want) {
+			t.Errorf("链接的有效时长变了，recoveryLinkTTL 要跟着改：\n%s", letter.Text)
+		}
 		proof := func(password string) body {
 			if tc.byLink {
 				return body{"link": link, "newPassword": password}
@@ -214,12 +218,12 @@ func TestSetupPasswordIntegration(t *testing.T) {
 		t.Fatalf("%s", done.raw)
 	}
 	first := e.verified(done.in())
-	e.nextLetter(e.address("made"), "[Melete] 账号已设置密码")
+	e.nextLetter(e.address("made"), "密码已设好")
 	e.refused(http.StatusBadRequest, "invalid_code", v, "/auth/setup-password", fields(e.tag+"-made", code, newPassword))
 
 	// 重置：交回的码、寄到邮箱的码各一次，寄的用收件人的语言；设好之后别的设备退出
 	reset := e.setupCode(id, localaccount.SetupReset, localaccount.SetupReturn, "ja")
-	e.nextLetter(e.address("made"), "[Melete] 管理者がパスワードの再設定を開始しました")
+	e.nextLetter(e.address("made"), "管理者がパスワードの再設定を始めました")
 	second := e.verified(e.mustPost(http.StatusOK, v, "/auth/setup-password", fields(e.address("made"), reset, newPassword)).in())
 	if e.works(first.access) {
 		t.Error("重置之后，之前的登录还能用")

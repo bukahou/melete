@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { oidc } from "@/lib/auth";
 import { postAuth } from "@/lib/authApi";
-import { commitSession, logAuth, safeReturnPath, type TokenPair } from "@/lib/session";
+import { commitSignIn, logAuth, safeReturnPath, type TokenPair } from "@/lib/session";
 
 /**
  * api 完成 Akasha 往返后把浏览器送回这里，带一张一次性票据（refresh token）。
@@ -30,7 +30,7 @@ export async function GET(req: Request) {
 
   const pair = (await res.json()) as TokenPair;
   const out = NextResponse.redirect(new URL(safeNext, oidc.origin), 303);
-  commitSession(out, pair);
+  commitSignIn(out, pair);
   logAuth("login.oidc", {});
   return out;
 }

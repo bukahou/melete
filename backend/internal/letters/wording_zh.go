@@ -50,6 +50,21 @@ var chinese = language{
 			lead: "所有设备都已退出，请用新密码登录。",
 			foot: "不是你改的？请马上用「忘了密码」重设密码。",
 		},
+		noticeOf(messages.NoticeRecoveryCompleted): {
+			subject: "密码已重设", heading: "新密码已经生效",
+			lead: "刚刚通过「忘了密码」重设了密码，之前登录的设备都已退出。",
+			foot: "不是你做的？请马上用「忘了密码」重设密码。",
+		},
+		noticeOf(messages.NoticePasswordSet): {
+			subject: "密码已设好", heading: "可以用密码登录了",
+			lead: "以后用登录名和这个密码登录。",
+			foot: "不是你设的？请马上联系管理员。",
+		},
+		noticeOf(messages.NoticeSetupIssued): {
+			subject: "管理员发起了密码重置", heading: "你会另外收到一个设定码",
+			lead: "凭它设新密码。",
+			foot: "没有请人重置过？请马上联系管理员。",
+		},
 		noticeOf(messages.NoticeEmailChanged): {
 			subject: "账号的邮箱已更改", heading: "账号的邮箱已经换了",
 			lead: "以后的信会发到新地址，这个地址不能再用来登录。",

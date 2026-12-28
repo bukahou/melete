@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { oidc } from "./auth";
 import { postAuth } from "./authApi";
+import { takeTurn } from "./tokenTurns";
 import {
   ACCESS_COOKIE,
   REFRESH_COOKIE,
@@ -47,6 +48,16 @@ export function commitSession(res: CookieWriter, pair: TokenPair): void {
   res.cookies.set(REFRESH_COOKIE, pair.refreshToken, { ...base, maxAge: 30 * 24 * 3600 });
 }
 
+/**
+ * 人刚刚亲自登录好、确认过本人、或换好邮箱：写下新的一对，连同设备凭据。
+ * 「刚 renew 过」的标记一并去掉：它说的是之前那个登录，留着的话，下一次 401 会直接把刚换好的登出。
+ */
+export function commitSignIn(res: CookieWriter, pair: TokenPair): void {
+  commitSession(res, pair);
+  commitDevice(res, pair.device);
+  res.cookies.delete(RENEW_MARK_COOKIE);
+}
+
 /** 登出：两个都清。⛔ 不清设备凭据（见 commitDevice）。 */
 export function clearSession(res: CookieWriter): void {
   res.cookies.delete(ACCESS_COOKIE);
@@ -78,9 +89,9 @@ export function deviceCookieName(): string {
   return cookieBase().secure ? "__Host-melete_device" : "melete_device";
 }
 
-export function commitDevice(res: CookieWriter, pair: TokenPair): void {
-  if (!pair.device) return;
-  res.cookies.set(deviceCookieName(), pair.device.credential, { ...cookieBase(), maxAge: pair.device.expiresIn });
+export function commitDevice(res: CookieWriter, device: TokenPair["device"]): void {
+  if (!device) return;
+  res.cookies.set(deviceCookieName(), device.credential, { ...cookieBase(), maxAge: device.expiresIn });
 }
 
 export async function readDeviceCredential(): Promise<string | null> {
@@ -100,16 +111,28 @@ export async function hasRenewMark(): Promise<boolean> {
   return Boolean((await cookies()).get(RENEW_MARK_COOKIE)?.value);
 }
 
+/** 续期的结果。没续上时 rejected 说得出是哪一种：true = 接口说这张不算数了；false = 没问成（断线、接口出错），⛔ 不能当成登录失效。 */
+export type Renewal = { pair: TokenPair } | { pair: null; rejected: boolean };
+
 /**
- * 拿 refresh 去 API 换一对新的。失败（过期 / 被吊销 / 被判重放 / 网络）一律 null。visitor 是访客这次请求的头。
+ * 拿 refresh 去 API 换一对新的。visitor 是访客这次请求的头。
  *
- * ⚠️ 调用方必须保证**同一时刻只有一个**调用在飞（proxy 只在文档导航上调）——
- *    API 把并发使用同一个 refresh 判为重放并吊销全部会话，没有开关。
+ * ⛔ 只在 takeTurn 里调：API 把并发使用同一个 refresh 判为重放并吊销全部会话，没有开关。
  */
-export async function refreshWithApi(refreshToken: string, visitor: Headers): Promise<TokenPair | null> {
+export async function refreshWithApi(refreshToken: string, visitor: Headers): Promise<Renewal> {
   const res = await postAuth("/auth/refresh", { refreshToken }, visitor).catch(() => null);
-  if (!res?.ok) return null;
-  return (await res.json()) as TokenPair;
+  if (!res?.ok) return { pair: null, rejected: res?.status === 401 };
+  return { pair: (await res.json()) as TokenPair };
+}
+
+/** 给这个登录续期；别的标签页刚续过的，直接拿它换好的那一对。 */
+export function renewSession(refreshToken: string, visitor: Headers): Promise<Renewal> {
+  return takeTurn(refreshToken, async (latest, replaced) => {
+    if (latest) return { pair: latest };
+    const renewal = await refreshWithApi(refreshToken, visitor);
+    if (renewal.pair) replaced(renewal.pair);
+    return renewal;
+  });
 }
 
 /**

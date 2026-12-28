@@ -108,6 +108,84 @@ func (e AnswerClaimSource) Valid() bool {
 	}
 }
 
+// Defines values for AuthFailureReason.
+const (
+	AccountDisabled      AuthFailureReason = "account_disabled"
+	ActionRequired       AuthFailureReason = "action_required"
+	AdmissionDenied      AuthFailureReason = "admission_denied"
+	ChallengeFailed      AuthFailureReason = "challenge_failed"
+	DeliveryFailed       AuthFailureReason = "delivery_failed"
+	DeliveryUnavailable  AuthFailureReason = "delivery_unavailable"
+	EmailTaken           AuthFailureReason = "email_taken"
+	FlowExpired          AuthFailureReason = "flow_expired"
+	InvalidCode          AuthFailureReason = "invalid_code"
+	InvalidCredentials   AuthFailureReason = "invalid_credentials"
+	InvalidEmail         AuthFailureReason = "invalid_email"
+	InvalidRequest       AuthFailureReason = "invalid_request"
+	InvalidUsername      AuthFailureReason = "invalid_username"
+	LookupUnavailable    AuthFailureReason = "lookup_unavailable"
+	MethodNotAllowed     AuthFailureReason = "method_not_allowed"
+	Misconfigured        AuthFailureReason = "misconfigured"
+	PasswordRejected     AuthFailureReason = "password_rejected"
+	ReauthRequired       AuthFailureReason = "reauth_required"
+	SecondFactorRequired AuthFailureReason = "second_factor_required"
+	Throttled            AuthFailureReason = "throttled"
+	UserNotFound         AuthFailureReason = "user_not_found"
+	UsernameTaken        AuthFailureReason = "username_taken"
+)
+
+// Valid indicates whether the value is a known member of the AuthFailureReason enum.
+func (e AuthFailureReason) Valid() bool {
+	switch e {
+	case AccountDisabled:
+		return true
+	case ActionRequired:
+		return true
+	case AdmissionDenied:
+		return true
+	case ChallengeFailed:
+		return true
+	case DeliveryFailed:
+		return true
+	case DeliveryUnavailable:
+		return true
+	case EmailTaken:
+		return true
+	case FlowExpired:
+		return true
+	case InvalidCode:
+		return true
+	case InvalidCredentials:
+		return true
+	case InvalidEmail:
+		return true
+	case InvalidRequest:
+		return true
+	case InvalidUsername:
+		return true
+	case LookupUnavailable:
+		return true
+	case MethodNotAllowed:
+		return true
+	case Misconfigured:
+		return true
+	case PasswordRejected:
+		return true
+	case ReauthRequired:
+		return true
+	case SecondFactorRequired:
+		return true
+	case Throttled:
+		return true
+	case UserNotFound:
+		return true
+	case UsernameTaken:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BankKind.
 const (
 	BankKindCert   BankKind = "cert"
@@ -351,6 +429,39 @@ func (e PassLineGapLine) Valid() bool {
 	case PassLine:
 		return true
 	case SafetyLine:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PasswordProblemKind.
+const (
+	Breached          PasswordProblemKind = "breached"
+	Common            PasswordProblemKind = "common"
+	InvalidCharacters PasswordProblemKind = "invalid_characters"
+	SameAsCurrent     PasswordProblemKind = "same_as_current"
+	SameAsIdentifier  PasswordProblemKind = "same_as_identifier"
+	TooLong           PasswordProblemKind = "too_long"
+	TooShort          PasswordProblemKind = "too_short"
+)
+
+// Valid indicates whether the value is a known member of the PasswordProblemKind enum.
+func (e PasswordProblemKind) Valid() bool {
+	switch e {
+	case Breached:
+		return true
+	case Common:
+		return true
+	case InvalidCharacters:
+		return true
+	case SameAsCurrent:
+		return true
+	case SameAsIdentifier:
+		return true
+	case TooLong:
+		return true
+	case TooShort:
 		return true
 	default:
 		return false
@@ -682,9 +793,15 @@ type AccountOptions struct {
 	// ReauthWindow 登录或确认过本人之后，多少秒之内换邮箱不用再确认
 	ReauthWindow int `json:"reauthWindow"`
 
+	// RecoveryLinkExpiresIn 找回信里的链接多少秒过期
+	RecoveryLinkExpiresIn int `json:"recoveryLinkExpiresIn"`
+
 	// RegistrationOpen 现在能不能自己注册
 	RegistrationOpen bool `json:"registrationOpen"`
-	Username         struct {
+
+	// SetupCodeExpiresIn 管理员给的设定码多少秒过期
+	SetupCodeExpiresIn int `json:"setupCodeExpiresIn"`
+	Username           struct {
 		MaxLength int `json:"maxLength"`
 		MinLength int `json:"minLength"`
 
@@ -910,7 +1027,7 @@ type AuthFailure struct {
 	// Problems 新密码不合规则的每一条；只有 password_rejected 才有
 	Problems *[]PasswordProblem `json:"problems,omitempty"`
 
-	// Reason 稳定的原因码，给程序判断用；没见过的直接显示 message
+	// Reason 稳定的原因码，给程序判断用，现有的见 AuthFailureReason；以后会加，没见过的直接显示 message
 	Reason string `json:"reason"`
 
 	// ReauthMethod 怎么再确认一次是本人：`password` = 调 /auth/reauth 交密码；`third_party` = 再走一次第三方登录。
@@ -920,6 +1037,10 @@ type AuthFailure struct {
 	// RetryAfter 还要等多少秒再试；只有 throttled 才有
 	RetryAfter *int `json:"retryAfter,omitempty"`
 }
+
+// AuthFailureReason `AuthFailure.reason` 现有的全部取值，给客户端穷举「各说什么」用。
+// `reason` 本身是普通的字符串，⛔ 不当成封闭的枚举解析：以后会加，旧的客户端不能因此读不出整个回答。
+type AuthFailureReason string
 
 // Bank defines model for Bank.
 type Bank struct {
@@ -1353,6 +1474,9 @@ type PasswordProblem struct {
 	// `invalid_characters` 有不能用的字符 · `same_as_current` 和现在的一样 · `breached` 在别处泄露过
 	Problem string `json:"problem"`
 }
+
+// PasswordProblemKind `PasswordProblem.problem` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加
+type PasswordProblemKind string
 
 // PasswordSet 密码已经设好
 type PasswordSet struct {

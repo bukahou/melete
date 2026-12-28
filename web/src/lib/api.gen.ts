@@ -1461,7 +1461,7 @@ export interface components {
         AuthFailure: {
             /** @description 给人看的说明 */
             message: string;
-            /** @description 稳定的原因码，给程序判断用；没见过的直接显示 message */
+            /** @description 稳定的原因码，给程序判断用，现有的见 AuthFailureReason；以后会加，没见过的直接显示 message */
             reason: string;
             /** @description 还要等多少秒再试；只有 throttled 才有 */
             retryAfter?: number;
@@ -1469,6 +1469,17 @@ export interface components {
             problems?: components["schemas"]["PasswordProblem"][];
             reauthMethod?: components["schemas"]["ReauthMethod"];
         };
+        /**
+         * @description `AuthFailure.reason` 现有的全部取值，给客户端穷举「各说什么」用。
+         *     `reason` 本身是普通的字符串，⛔ 不当成封闭的枚举解析：以后会加，旧的客户端不能因此读不出整个回答。
+         * @enum {string}
+         */
+        AuthFailureReason: "invalid_credentials" | "throttled" | "account_disabled" | "admission_denied" | "invalid_code" | "username_taken" | "email_taken" | "password_rejected" | "invalid_request" | "invalid_username" | "invalid_email" | "reauth_required" | "flow_expired" | "method_not_allowed" | "action_required" | "second_factor_required" | "challenge_failed" | "user_not_found" | "delivery_unavailable" | "delivery_failed" | "lookup_unavailable" | "misconfigured";
+        /**
+         * @description `PasswordProblem.problem` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加
+         * @enum {string}
+         */
+        PasswordProblemKind: "too_short" | "too_long" | "common" | "same_as_identifier" | "invalid_characters" | "same_as_current" | "breached";
         PasswordProblem: {
             /**
              * @description `too_short` 太短 · `too_long` 太长 · `common` 太常见 · `same_as_identifier` 和用户名或邮箱相同 ·
@@ -1507,6 +1518,10 @@ export interface components {
                 /** @description 隔多少秒才能重新寄 */
                 resendAfter: number;
             };
+            /** @description 找回信里的链接多少秒过期 */
+            recoveryLinkExpiresIn: number;
+            /** @description 管理员给的设定码多少秒过期 */
+            setupCodeExpiresIn: number;
             /** @description 名字最多几个字 */
             nameMaxLength: number;
             /** @description 登录或确认过本人之后，多少秒之内换邮箱不用再确认 */

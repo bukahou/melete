@@ -1,20 +1,23 @@
-import Link from "next/link";
 import Image from "next/image";
 import logo from "../../icon.png";
 import { KeyRound } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { ButtonLink } from "@/components/account/buttons";
+import { FreshOnReturn } from "@/components/account/FreshOnReturn";
+import { GoogleMark } from "@/components/account/GoogleMark";
+import { getAccountAvailability } from "@/lib/accountOptions";
+import { authPages } from "@/lib/authPages";
 import { loginErrorKey } from "@/lib/loginError";
+import { safeReturnPath } from "@/lib/session";
 
 /**
- * 登录页 —— 全站唯一在墙外的页面。
+ * 登录弹窗：先选用什么登录。
  *
  * ⭐ 按钮写明会去哪一家（Google）：点之前就该知道会被带去哪。⚠️ 加了别的上游，这里的字要跟着改。
  *   ⛔ 界面上不写「Akasha」：那是登录中转的内部名字，用户不认识。
- * ⭐ 2026-10-08 用户裁定：登录只用第三方（Akasha）。首次登录自动注册，之后账号信息不可改，
- *   只能登出再登录 / 换账号。
- *   ⚠️ 撤下的只是【这一页上】的密码表单：后端 /auth/password 等端点长期保留（#37），给调试账号用 ——
- *   iOS 调试账号直接调 API；网页上的调试入口是一个不在任何地方链接的页面 /auth/login/password（#35，见那一页）。
- *   ⛔ 这一页不放任何指向它的链接或提示：用户侧只有一种登录方式。
+ * ⭐ Google 是这一页唯一的实底按钮；用密码的在它下面，点了去下一页 —— 一屏只做一件事。
+ * ⭐ 有没有「用密码」以接口为准；没开、或从没问到过时，只有 Google，⛔ 不能因为问不到而让人登不进来。
+ * 登录着的人到不了这一页（proxy 直接送走）。
  */
 export default async function LoginPage({
   searchParams,
@@ -23,7 +26,9 @@ export default async function LoginPage({
 }) {
   const sp = await searchParams;
   const t = await getTranslations("login");
-  const returnTo = sp.return ?? "/";
+  const returnTo = safeReturnPath(sp.return);
+  const account = await getAccountAvailability();
+  const password = account.state === "on" ? { label: t(account.options.registrationOpen ? "withPasswordOrRegister" : "withPassword") } : null;
   const oidcMessage = sp.oidc_error ? t(loginErrorKey(sp.oidc_error)) : null;
 
   return (
@@ -48,19 +53,22 @@ export default async function LoginPage({
       {oidcMessage && (
         <p className="mt-5 text-xs" style={{ color: "var(--color-warn)" }}>{oidcMessage}</p>
       )}
-      <Link
+      {/* ⛔ 不用 <Link>：它一出现就会预取，而这个地址一访问就开始一次第三方登录、占一次频率额度，还会跳到别的源被浏览器拦下 */}
+      <a
         href={`/auth/akasha?return=${encodeURIComponent(returnTo)}`}
         className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg py-3 text-[0.92rem] font-semibold transition-opacity hover:opacity-90"
         style={{ background: "var(--color-cta)", color: "var(--color-cta-fg)" }}
       >
-        <KeyRound size={15} />
+        {password ? <GoogleMark /> : <KeyRound size={15} />}
         {t("thirdParty")}
-      </Link>
+      </a>
+      {password && <div className="mt-3"><ButtonLink href={authPages.password(returnTo)} kind="outline">{password.label}</ButtonLink></div>}
       <p className="mt-3 text-center text-[0.74rem] text-muted">{t("autoRegister")}</p>
 
       <p className="mt-6 border-t border-line pt-4 text-center text-[0.72rem] leading-relaxed text-muted">
         {t("copyright")}
       </p>
+      <FreshOnReturn />
     </section>
   );
 }

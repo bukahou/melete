@@ -100,7 +100,7 @@ func TestKernelTextArrives(t *testing.T) {
 	server := smtptest.New(t)
 	sender, _ := newSender(configFor(server))
 	if err := sender.SendMessage(bounded(t, 5*time.Second), messages.Message{
-		Notice: messages.NoticeRecoveryCompleted, To: recipient, Locale: "ja", Subject: "[Melete] " + strings.Repeat("長い標題", 20) + "\r\nBcc: x@example.test", Text: "内核の文字\n.\n行頭の点",
+		Notice: messages.NoticeSecondFactorEnabled, To: recipient, Locale: "ja", Subject: "[Melete] " + strings.Repeat("長い標題", 20) + "\r\nBcc: x@example.test", Text: "内核の文字\n.\n行頭の点",
 	}); err != nil {
 		t.Fatal(err)
 	}
