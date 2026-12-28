@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,9 +24,14 @@ import (
 	"github.com/bukahou/akasha/pkg/idp/conformance"
 	"github.com/bukahou/akasha/pkg/idp/conformance/fakeupstream"
 	"github.com/bukahou/akasha/pkg/idp/federation"
+	"github.com/bukahou/akasha/pkg/idp/localaccount"
+	"github.com/go-sql-driver/mysql"
 	"github.com/jmoiron/sqlx"
 
+	"github.com/bukahou/melete/backend/internal/clientsource"
 	"github.com/bukahou/melete/backend/internal/config"
+	"github.com/bukahou/melete/backend/internal/sourcelimit"
+	"github.com/bukahou/melete/backend/internal/userid"
 )
 
 // 第三方登录的完整往返：浏览器 → 真的路由（newApp 的那一份装配，连真的数据库）→ 假的上游。
@@ -46,6 +52,7 @@ type loginEnv struct {
 	logs           *lockedBuffer
 	log            *slog.Logger
 	handler        atomic.Pointer[http.Handler]
+	app            *app // 正在跑的那一份装配
 }
 
 type loginOptions struct {
@@ -54,6 +61,10 @@ type loginOptions struct {
 	googleOff bool
 	// googleDown Google 从一开始就连不上
 	googleDown bool
+	// passwordOff 密码登录没打开
+	passwordOff bool
+	// password 密码登录的频率额度；零值 = 线上的缺省
+	password sourcelimit.Quota
 }
 
 func newLoginEnv(t *testing.T, opts loginOptions) *loginEnv {
@@ -87,13 +98,22 @@ func newLoginEnv(t *testing.T, opts loginOptions) *loginEnv {
 // config 一份配齐的配置；用例按需要改。
 func (e *loginEnv) config(opts loginOptions) *config.Config {
 	cfg := &config.Config{
-		JWTSecret: strings.Repeat("x", 32), VerificationPepper: strings.Repeat("x", 16), Mailer: "log",
+		JWTSecret: strings.Repeat("x", 32), VerificationPepper: strings.Repeat("x", 16),
 		OIDCIssuer: e.akasha.URL, OIDCClientID: e.akasha.ClientID, OIDCClientSecret: e.akasha.ClientSecret,
 		OIDCRedirectURL: e.url + apiBase + "/auth/oidc/callback", WebOrigin: webOrigin, APIPublicBase: e.url + apiBase,
 		SocialLogin: opts.route, GoogleClientID: e.google.ClientID, GoogleClientSecret: e.google.ClientSecret,
+		PasswordLogin: "on",
+		// 用例里的请求都不带来源地址，限不到；专门测限频率的用例自己改
+		LimitPasswordLogin: sourcelimit.Quota{PerMinute: 30, Burst: 30}, LimitSocialStart: sourcelimit.Quota{PerMinute: 60, Burst: 60},
 	}
 	if cfg.SocialLogin == "" {
 		cfg.SocialLogin = config.SocialLoginGoogle
+	}
+	if opts.passwordOff {
+		cfg.PasswordLogin = ""
+	}
+	if opts.password != (sourcelimit.Quota{}) {
+		cfg.LimitPasswordLogin = opts.password
 	}
 	if opts.googleOff {
 		cfg.GoogleClientID, cfg.GoogleClientSecret = "", ""
@@ -106,13 +126,43 @@ func (e *loginEnv) deploy(opts loginOptions) {
 	e.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.t.Cleanup(cancel)
-	app, err := newApp(ctx, e.config(opts), e.db, e.fakeGoogle(opts), e.log)
+	app, err := newApp(ctx, e.config(opts), e.db, e.externals(opts), e.log)
 	if err != nil {
 		e.t.Fatalf("装配: %v", err)
 	}
-	app.login.run(ctx)
+	app.runBackground(ctx, e.log)
+	e.app = app
 	e.handler.Store(&app.handler)
 }
+
+// openDatabase 用同一个账号连另一个库。
+func (e *loginEnv) openDatabase(name string) *sqlx.DB {
+	e.t.Helper()
+	dsn, err := mysql.ParseDSN(os.Getenv("MELETE_TEST_DSN"))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	dsn.DBName = name
+	db, err := sqlx.Connect("mysql", dsn.FormatDSN())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func (e *loginEnv) externals(opts loginOptions) externals {
+	return externals{google: e.fakeGoogle(opts), breach: neverBreached{}}
+}
+
+// neverBreached 不出网的泄露检查：什么口令都没泄露过。
+type neverBreached struct{}
+
+func (neverBreached) Check(context.Context, string) (localaccount.BreachResult, error) {
+	return localaccount.BreachResult{Verdict: localaccount.BreachClean}, nil
+}
+
+func (neverBreached) Kind() string { return "none" }
 
 func (e *loginEnv) fakeGoogle(opts loginOptions) upstreamFactory {
 	return func(clientID, clientSecret string) federation.OIDCUpstream {
@@ -128,6 +178,15 @@ func (e *loginEnv) fakeGoogle(opts loginOptions) upstreamFactory {
 // deleteRows 只删本用例建的：用户名与上游编号都带着它的标记。
 func (e *loginEnv) deleteRows() {
 	mine := "SELECT id FROM users WHERE username LIKE ?"
+	var ids [][]byte
+	_ = e.db.Select(&ids, mine, e.tag+"%")
+	for _, raw := range ids {
+		if id, err := userid.Decode(raw); err == nil {
+			_, _ = e.db.Exec("DELETE FROM idp_local_epochs WHERE epoch_key = ?", id)
+		}
+	}
+	// 失败计数的键：登录名、它折叠大小写之后的写法（前面有别的字节），与本用例独有的来源
+	_, _ = e.db.Exec("DELETE FROM idp_local_counters WHERE counter_key LIKE ? OR counter_key LIKE ?", "%"+e.tag+"%", e.network()+"%")
 	for _, table := range []string{"user_sessions", "attempt", "card"} {
 		_, _ = e.db.Exec("DELETE FROM "+table+" WHERE user_id IN ("+mine+")", e.tag+"%")
 	}
@@ -280,8 +339,23 @@ func (e *loginEnv) verified(in signedIn) signedIn {
 	return in
 }
 
-// call 直接调接口（不是浏览器导航）。
+// network 本用例独有的一段 IPv6 地址（文档专用的 2001:db8::/32 里），到 /48。
+func (e *loginEnv) network() string {
+	n, _ := strconv.Atoi(e.tag[len(e.tag)-9:])
+	return fmt.Sprintf("2001:db8:%x", 0x1000+n/1000%0xe000)
+}
+
+// source 本用例独有的第 n 个来源地址，各在不同的 /64。
+func (e *loginEnv) source(n int) string { return fmt.Sprintf("%s:%x::7", e.network(), n+1) }
+
+// call 直接调接口（不是浏览器导航），不带来源地址。
 func (e *loginEnv) call(method, path, accessToken string, payload any) (int, []byte) {
+	e.t.Helper()
+	return e.callFrom("", method, path, accessToken, payload)
+}
+
+// callFrom 从某个来源地址调接口。
+func (e *loginEnv) callFrom(source, method, path, accessToken string, payload any) (int, []byte) {
 	e.t.Helper()
 	var reqBody io.Reader
 	if payload != nil {
@@ -298,6 +372,9 @@ func (e *loginEnv) call(method, path, accessToken string, payload any) (int, []b
 	req.Header.Set("Content-Type", "application/json")
 	if accessToken != "" {
 		req.Header.Set("Authorization", "Bearer "+accessToken)
+	}
+	if source != "" {
+		req.Header.Set(clientsource.Header, source)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

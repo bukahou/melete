@@ -9,11 +9,15 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"time"
+
+	"github.com/bukahou/akasha/pkg/idp/localaccount"
 
 	"github.com/bukahou/melete/backend/internal/access"
 	"github.com/bukahou/melete/backend/internal/api"
 	"github.com/bukahou/melete/backend/internal/auth"
 	"github.com/bukahou/melete/backend/internal/bank"
+	"github.com/bukahou/melete/backend/internal/clientsource"
 	"github.com/bukahou/melete/backend/internal/glossary"
 	"github.com/bukahou/melete/backend/internal/httpauth"
 	"github.com/bukahou/melete/backend/internal/httplocale"
@@ -30,8 +34,7 @@ type Server struct {
 	glossary  glossary.Service
 	// access 决定「谁能看哪个题库、谁能改谁的档位」（P9 #27）。所有题库相关端点第一步都经过它（见 access.go）。
 	access access.Service
-	// ⭐ auth 是登录的唯一入口。⛔ 注意这里【没有】account.Service ——
-	// 阶段 3 起 melete 不再有自己的「校验密码」这件事，那全在模块里。
+	// auth 是登录与会话的唯一入口
 	auth *auth.Service
 	log  *slog.Logger
 }
@@ -262,24 +265,26 @@ func (s *Server) RemoveBookmark(ctx context.Context, req api.RemoveBookmarkReque
 	return api.RemoveBookmark204Response{}, nil
 }
 
+// PasswordLogin 密码登录。没成功的各种回答见 account_failure.go。
 func (s *Server) PasswordLogin(ctx context.Context, req api.PasswordLoginRequestObject) (api.PasswordLoginResponseObject, error) {
-	pair, err := s.auth.Login(ctx, clientIP(ctx), req.Body.Username, req.Body.Password, deref(req.Body.DeviceInfo))
-	// ⚠️ 退避命中与密码错误【同一个返回】—— 模块刻意不区分（案卷 §18.4：
-	// retryAfter 只进日志）。⛔ 这里不得按错误细分文案，那会把差异加回来，
-	// 而那个差异本身就是预言机。
-	if errors.Is(err, auth.ErrBadCredentials) {
-		return api.PasswordLogin401JSONResponse{Message: err.Error()}, nil
-	}
+	pair, err := s.auth.Login(ctx, auth.PasswordLogin{
+		Identifier: req.Body.Username, Password: req.Body.Password,
+		Device:     localaccount.DeviceCredentials(deref(req.Body.DeviceCredential)),
+		DeviceInfo: deref(req.Body.DeviceInfo), ClientIP: clientsource.AddressFrom(ctx),
+	})
 	if err != nil {
-		return nil, s.fail("PasswordLogin", err)
+		return accountFailure(ctx, s.log, "PasswordLogin", err, false), nil
 	}
-	return api.PasswordLogin200JSONResponse(toTokenPair(pair)), nil
+	out := toTokenPair(pair)
+	if pair.Device != "" {
+		out.Device = &api.DeviceCredential{Credential: string(pair.Device), ExpiresIn: int(localaccount.DeviceCredentialsMaxAge / time.Second)}
+	}
+	return api.PasswordLogin200JSONResponse(out), nil
 }
 
 func (s *Server) RefreshToken(ctx context.Context, req api.RefreshTokenRequestObject) (api.RefreshTokenResponseObject, error) {
-	pair, err := s.auth.Refresh(ctx, req.Body.RefreshToken, "")
-	// ⚠️ 重放 / 已吊销 / 账号停用 / 改密后失效 —— 模块全部返回同一个码，
-	// 于是这里也只有一种回应。⛔ 区分它们等于把内部状态透给攻击者。
+	pair, err := s.auth.Refresh(ctx, req.Body.RefreshToken)
+	// 重放、已登出、账号停用、改过口令，只有一种回应。⛔ 区分它们等于把内部状态透给偷令牌的人。
 	if errors.Is(err, auth.ErrRevoked) {
 		return api.RefreshToken401JSONResponse{Message: "会话已失效，请重新登录"}, nil
 	}
@@ -290,9 +295,7 @@ func (s *Server) RefreshToken(ctx context.Context, req api.RefreshTokenRequestOb
 }
 
 func (s *Server) Logout(ctx context.Context, req api.LogoutRequestObject) (api.LogoutResponseObject, error) {
-	// ⭐ 登出是幂等的：已失效的 token 再登出一次也返回 204。
-	// ⚠️ 报错会让「这个 token 存在过」变成可探测的信息。
-	if err := s.auth.Logout(ctx, req.Body.RefreshToken); err != nil && !errors.Is(err, auth.ErrRevoked) {
+	if err := s.auth.Logout(ctx, req.Body.RefreshToken); err != nil {
 		return nil, s.fail("Logout", err)
 	}
 	return api.Logout204Response{}, nil
@@ -612,22 +615,9 @@ func (s *Server) GetMyRecent(ctx context.Context, req api.GetMyRecentRequestObje
 	return out, nil
 }
 
-// clientIP 从上下文取解析后的可信 IP。
-//
-// ⚠️ 空串 = 来源不可用 → 模块【降级】：关掉 IP 维度的退避，账号维度照常。
-// ⛔ 那不是失败，理由与代价写在模块 guard.go 的 ipUnavailable 一段。
-//
-// ⚠️ 解析本身不在这里：它需要 HTTP 头，而 strict-server 的 handler 只拿到
-// ctx。⇒ 由中间件解析一次后放进 ctx（见 httpauth）。
-func clientIP(ctx context.Context) string {
-	ip, _ := httpauth.ClientIP(ctx)
-	return ip
-}
-
 // ListSessions 我的登录设备。
 //
-// ⛔ 返回值里没有任何 token / 哈希字段 —— 模块的 SessionRecord 本身就不带，
-// 这是它的类型层面保证（案卷记过一个同类系统实测验证过这一条）。
+// ⛔ 返回值里没有任何 token / 哈希字段 —— session.Session 本身就不带。
 func (s *Server) ListSessions(ctx context.Context, req api.ListSessionsRequestObject) (api.ListSessionsResponseObject, error) {
 	accountID, err := s.requireAccount(ctx, "ListSessions")
 	if err != nil {
@@ -662,12 +652,8 @@ func (s *Server) RevokeOtherSessions(ctx context.Context, req api.RevokeOtherSes
 	if err != nil {
 		return nil, err
 	}
-	// ⛔⛔ 保留哪一条【只能】来自当前这张票，不接受客户端指定。
-	//
-	// ⚠️ sid 为空时返回 409 而不是「登出全部」：
-	// 阶段 3 之前签发的旧票没有 sid，若在这里退化成全部吊销，
-	// 用户点一次「登出其它设备」会把自己也踢掉 ——
-	// 一次误操作被放大成全员掉线，而一个同类系统实测栽过的缺陷正是这个形状。
+	// ⛔ 保留哪一条【只能】来自当前这张票，不接受客户端指定。
+	// ⚠️ 票里没有会话编号时返回 409，⛔ 不退化成「登出全部」：那会把自己也踢掉。
 	current, ok := httpauth.SessionID(ctx)
 	if !ok {
 		return api.RevokeOtherSessions409JSONResponse{
@@ -679,145 +665,4 @@ func (s *Server) RevokeOtherSessions(ctx context.Context, req api.RevokeOtherSes
 		return nil, s.fail("RevokeOtherSessions", err)
 	}
 	return api.RevokeOtherSessions200JSONResponse{Revoked: n}, nil
-}
-
-// ChangePassword 修改密码 / 首次设置密码。
-//
-// ⚠️ 与登录路径相反，这里的错误【必须区分】：调用方已经通过认证，
-// 「旧密码错」与「新密码太短」对他是两种完全不同的操作提示。
-// ⛔ 混成一个会让用户不知道该改什么。
-// （登录路径必须不可区分是为了防枚举 —— 两条纪律不冲突，因为
-//
-//	那里的调用方是【未认证】的。）
-func (s *Server) ChangePassword(ctx context.Context, req api.ChangePasswordRequestObject) (api.ChangePasswordResponseObject, error) {
-	accountID, err := s.requireAccount(ctx, "ChangePassword")
-	if err != nil {
-		return nil, err
-	}
-	// ⭐ 当前会话取自 token 的 sid：模块用它决定「改密后为哪台设备重签」。
-	// ⛔ 不接受客户端指定 —— 否则可以让别人的设备被重签。
-	current, _ := httpauth.SessionID(ctx)
-
-	res, err := s.auth.ChangePassword(ctx, string(accountID),
-		deref(req.Body.OldPassword), req.Body.NewPassword,
-		current, deref(req.Body.DeviceInfo), clientIP(ctx))
-	switch {
-	case errors.Is(err, auth.ErrOldPasswordWrong):
-		return api.ChangePassword401JSONResponse{Message: err.Error()}, nil
-	case errors.Is(err, auth.ErrWeakPassword):
-		return api.ChangePassword400JSONResponse{Message: err.Error()}, nil
-	case err != nil:
-		return nil, s.fail("ChangePassword", err)
-	}
-	out := api.ChangePassword200JSONResponse{
-		Breached: res.Breached, BreachCount: res.BreachCount,
-		Checked: res.Checked, RevokedCount: res.RevokedCount,
-	}
-	if res.Pair != nil {
-		p := toTokenPair(res.Pair)
-		out.Tokens = &p
-	}
-	return out, nil
-}
-
-// ── 注册 / 找回 / 改邮箱（阶段 5）──────────────────────────────────
-
-// SendRegisterCode 发注册验证码。
-//
-// ⛔ 邮箱已被占用时【仍然 204】—— 见契约里的理由。
-func (s *Server) SendRegisterCode(ctx context.Context, req api.SendRegisterCodeRequestObject) (api.SendRegisterCodeResponseObject, error) {
-	err := s.auth.SendRegisterCode(ctx, req.Body.Username, string(req.Body.Email), clientIP(ctx))
-	if errors.Is(err, auth.ErrTooManyCodes) {
-		return api.SendRegisterCode429JSONResponse{Message: err.Error()}, nil
-	}
-	if err != nil {
-		return nil, s.fail("SendRegisterCode", err)
-	}
-	return api.SendRegisterCode204Response{}, nil
-}
-
-func (s *Server) Register(ctx context.Context, req api.RegisterRequestObject) (api.RegisterResponseObject, error) {
-	pair, advice, err := s.auth.Register(ctx,
-		req.Body.Username, req.Body.Password, deref(req.Body.DisplayName),
-		string(req.Body.Email), req.Body.Code, deref(req.Body.DeviceInfo), clientIP(ctx))
-	switch {
-	case errors.Is(err, auth.ErrInvalidCode), errors.Is(err, auth.ErrWeakPassword),
-		errors.Is(err, auth.ErrUsernameTaken), errors.Is(err, auth.ErrEmailTaken),
-		errors.Is(err, auth.ErrTooManyCodes):
-		return api.Register400JSONResponse{Message: err.Error()}, nil
-	case err != nil:
-		return nil, s.fail("Register", err)
-	}
-	return api.Register200JSONResponse{
-		Tokens:   toTokenPair(pair),
-		Breached: advice.Breached, BreachCount: advice.BreachCount, Checked: advice.Checked,
-	}, nil
-}
-
-// SendRecoveryCode 发找回码。
-//
-// ⛔⛔ 无论地址存不存在、有没有已验证邮箱，一律 204。
-// ⚠️ 任何差别都会让它变成「这个邮箱有账号吗」的查询接口。
-func (s *Server) SendRecoveryCode(ctx context.Context, req api.SendRecoveryCodeRequestObject) (api.SendRecoveryCodeResponseObject, error) {
-	err := s.auth.RequestRecovery(ctx, string(req.Body.Email), clientIP(ctx))
-	if errors.Is(err, auth.ErrTooManyCodes) {
-		return api.SendRecoveryCode429JSONResponse{Message: err.Error()}, nil
-	}
-	if err != nil {
-		return nil, s.fail("SendRecoveryCode", err)
-	}
-	return api.SendRecoveryCode204Response{}, nil
-}
-
-func (s *Server) CompleteRecovery(ctx context.Context, req api.CompleteRecoveryRequestObject) (api.CompleteRecoveryResponseObject, error) {
-	res, err := s.auth.CompleteRecovery(ctx, string(req.Body.Email), req.Body.Code, req.Body.NewPassword)
-	switch {
-	case errors.Is(err, auth.ErrInvalidCode), errors.Is(err, auth.ErrWeakPassword):
-		return api.CompleteRecovery400JSONResponse{Message: err.Error()}, nil
-	case err != nil:
-		return nil, s.fail("CompleteRecovery", err)
-	}
-	return api.CompleteRecovery200JSONResponse{
-		Breached: res.Breached, BreachCount: res.BreachCount,
-		Checked: res.Checked, RevokedCount: res.RevokedCount,
-	}, nil
-}
-
-func (s *Server) SendEmailChangeCode(ctx context.Context, req api.SendEmailChangeCodeRequestObject) (api.SendEmailChangeCodeResponseObject, error) {
-	accountID, err := s.requireAccount(ctx, "SendEmailChangeCode")
-	if err != nil {
-		return nil, err
-	}
-	err = s.auth.RequestEmailChange(ctx, string(accountID), string(req.Body.NewEmail), clientIP(ctx))
-	if errors.Is(err, auth.ErrTooManyCodes) {
-		return api.SendEmailChangeCode429JSONResponse{Message: err.Error()}, nil
-	}
-	if err != nil {
-		return nil, s.fail("SendEmailChangeCode", err)
-	}
-	return api.SendEmailChangeCode204Response{}, nil
-}
-
-func (s *Server) ConfirmEmailChange(ctx context.Context, req api.ConfirmEmailChangeRequestObject) (api.ConfirmEmailChangeResponseObject, error) {
-	accountID, err := s.requireAccount(ctx, "ConfirmEmailChange")
-	if err != nil {
-		return nil, err
-	}
-	current, _ := httpauth.SessionID(ctx)
-	pair, err := s.auth.ConfirmEmailChange(ctx, string(accountID), req.Body.Code,
-		current, deref(req.Body.DeviceInfo), clientIP(ctx))
-	switch {
-	case errors.Is(err, auth.ErrInvalidCode), errors.Is(err, auth.ErrEmailTaken):
-		return api.ConfirmEmailChange400JSONResponse{Message: err.Error()}, nil
-	case err != nil:
-		return nil, s.fail("ConfirmEmailChange", err)
-	}
-	out := api.ConfirmEmailChange200JSONResponse{}
-	// ⚠️ pair 为 nil = 没重签：邮箱【已经改好了】，只是用户需重新登录。
-	// ⛔ 不是失败，⛔ 不能因此返回错误。
-	if pair != nil {
-		p := toTokenPair(pair)
-		out.Tokens = &p
-	}
-	return out, nil
 }

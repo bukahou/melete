@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	kernel "github.com/bukahou/akasha/pkg/idp/account"
 	"github.com/bukahou/akasha/pkg/idp/federation"
@@ -19,13 +20,14 @@ import (
 
 // stubSessions 代替会话服务：记下收到的参数，按预设回答。
 type stubSessions struct {
-	pair                *auth.Pair
-	err                 error
-	accountID, deviceID string
+	pair      *auth.Pair
+	err       error
+	accountID string
+	from      auth.SignInFrom
 }
 
-func (s *stubSessions) StartSession(_ context.Context, accountID, deviceInfo, _ string) (*auth.Pair, error) {
-	s.accountID, s.deviceID = accountID, deviceInfo
+func (s *stubSessions) StartSession(_ context.Context, accountID string, from auth.SignInFrom) (*auth.Pair, error) {
+	s.accountID, s.from = accountID, from
 	return s.pair, s.err
 }
 
@@ -141,7 +143,8 @@ func TestUsernameOf(t *testing.T) {
 
 // 核对都过了、建会话那一步的几种结果：账号恰好被停用、本站出错、用户关掉了页面。
 func TestAfterSignIn(t *testing.T) {
-	signedIn := federation.UpstreamSignIn{User: &kernel.User{ID: "acct-1", Enabled: true}, Upstream: upstreamName, Next: "melete://auth/callback"}
+	signedInAt := time.Unix(1_700_000_000, 0)
+	signedIn := federation.UpstreamSignIn{User: &kernel.User{ID: "acct-1", Enabled: true}, Upstream: upstreamName, At: signedInAt, Next: "melete://auth/callback"}
 	ok := &auth.Pair{AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 900}
 	for label, tc := range map[string]struct {
 		sessions  stubSessions
@@ -166,8 +169,8 @@ func TestAfterSignIn(t *testing.T) {
 		if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != tc.want {
 			t.Errorf("%s：%d %s，期望 %s", label, w.Code, got, tc.want)
 		}
-		if tc.sessions.accountID != "acct-1" || tc.sessions.deviceID != "oidc/ios" {
-			t.Errorf("%s：给账号 %q、设备 %q 建会话", label, tc.sessions.accountID, tc.sessions.deviceID)
+		if from := tc.sessions.from; tc.sessions.accountID != "acct-1" || from.DeviceInfo != "oidc/ios" || from.Upstream != "google" || !from.AuthenticatedAt.Equal(signedInAt) {
+			t.Errorf("%s：给账号 %q 建会话，来历 %+v", label, tc.sessions.accountID, from)
 		}
 		if (tc.wantLevel == "") != (logs.Len() == 0) || !strings.Contains(logs.String(), tc.wantLevel) {
 			t.Errorf("%s：日志 %q，期望级别 %q", label, logs.String(), tc.wantLevel)

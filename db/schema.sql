@@ -300,16 +300,12 @@ CREATE TABLE IF NOT EXISTS bookmark (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ═══════════════════════════════════════════════════════════════════
--- localauth 认证域（2026-09-06 起）
+-- 账号与登录
 --
--- ⚠️ 这一段与上方的 account / account_session 【并存】是过渡态：
---    localauth 接入的阶段 6 才 DROP 旧表（见接入计划 §9.1 —— melete 已上线，
---    先删后建会让中间过程登录不可用，且丢掉「旧的怎么做的」这个参照物）。
---
--- ⚠️ 本段显式钉死 COLLATE，而上方的旧表【没有】—— 这个不一致是有意留下的：
---    给存量表改排序规则是一次影响数据的 DDL，不属于建表这一步。
+-- 本段显式钉死 COLLATE，上方的旧表没有：给存量表改排序规则是一次影响数据的 DDL，不属于建表这一步。
 -- ═══════════════════════════════════════════════════════════════════
--- ── users（§22.2 定稿，15 列，⛔ 无 role）──────────────────────────
+
+-- ── users（⛔ 无 role）────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS users (
   id                   BINARY(16)    NOT NULL,   -- UUIDv7（时间有序，避免 v4 的页分裂）
   username             VARCHAR(64)   NOT NULL,   -- 唯一登录标识（OIDC 可能没邮箱，但一定有它）
@@ -335,10 +331,11 @@ CREATE TABLE IF NOT EXISTS users (
   internal_id          VARCHAR(64)   CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
   -- 上游说这个邮箱验证过没有。⛔ 与 email_verified 无关：那是用户向本应用证明过的
   upstream_email_verified TINYINT(1) NOT NULL DEFAULT 0,
+  -- 下次登录要先改口令。只对本地账号有意义，由身份内核读写
+  must_change          TINYINT(1)    NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY uk_username (username),
-  -- 🔴 安全相关，⛔ 不是整洁问题：模块的 UserByVerifiedAddress 返回单个
-  --    userID，两个账号验证同一邮箱会让找回密码改到错误的账号。
+  -- 🔴 安全相关：按邮箱只能找到一个人，两个账号验证同一邮箱会让找回密码改到错误的账号。
   --    ⭐ MySQL 的 UNIQUE 允许多行 NULL，纯 OIDC 账号照常并存。
   UNIQUE KEY uk_email (email),
   UNIQUE KEY uk_internal_id (internal_id)
@@ -362,6 +359,10 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   -- ⭐ 用 revoked_at 而不是 is_valid：时间点比布尔多一份审计信息，
   --    「什么时候被吊销的」在排查会话异常时是关键线索。
   revoked_at     DATETIME      NULL,
+  -- 这条会话是哪一刻、经哪里认证的：敏感操作要「不久前认证过」时看它，续期不改它。
+  -- NULL = 不知道（加列之前就有的会话），等于要先再认证一次
+  authenticated_at DATETIME    NULL,
+  upstream       VARCHAR(32)   NULL,   -- 经哪个上游登录，如 'google'；NULL = 用户名 + 密码，或不知道
   PRIMARY KEY (id),
   UNIQUE KEY uk_refresh (refresh_hash),
   KEY idx_prev_refresh (prev_refresh_hash),
@@ -411,34 +412,92 @@ CREATE TABLE IF NOT EXISTS upstream_identities (
   KEY idx_upstream_identity_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
--- ── login_failures（Guard 的两个 FailureStore 共用一张表）──────────
--- ⭐ 模块要两个独立的 FailureStore 实例（IP 维度 / 账号维度），
---    但它不关心它们是不是同一张表 —— 隔离由 scope 列保证。
-CREATE TABLE IF NOT EXISTS login_failures (
-  scope    VARCHAR(8)   NOT NULL,   -- 'ip' | 'account'
-  fail_key VARCHAR(255) NOT NULL,   -- 解析后的 IP 文本 或 username
-  fails    INT          NOT NULL,
-  first_at DATETIME     NOT NULL,
-  last_at  DATETIME     NOT NULL,
-  PRIMARY KEY (scope, fail_key),
-  KEY idx_last (last_at)            -- 过期清理
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+-- ── 身份内核（akasha pkg/idp/localaccount）的表 ────────────────────
+-- 登录失败与发码的计数、验证码、流程状态、吊销纪元。
+--
+-- ⛔ 下面的语句由内核给出，一个字都不能改：测试逐条比对，启动时核对版本，不够就起不来。
+--    内核升级要改表时，把它新给的那一步追加在后面，并另写一份迁移。
+-- 其中口令表与会话表本应用不用（口令在 users，会话在 user_sessions），但它们属于同一步，照建。
+CREATE TABLE IF NOT EXISTS idp_schema_versions (
+  component VARCHAR(32) NOT NULL,
+  version   INT         NOT NULL,
+  PRIMARY KEY (component, version)
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
 
--- ── verification_tokens（注册 / 找回 / 改邮箱共用）─────────────────
--- ⛔ 只存 verifier 的摘要，不存验证码明文。
-CREATE TABLE IF NOT EXISTS verification_tokens (
-  id            BINARY(16)   NOT NULL,
-  purpose       VARCHAR(32)  NOT NULL,   -- register | recovery | email_change
-  subject       VARCHAR(255) NOT NULL,   -- 归属：已有用户用 userID，注册时用 email
-  -- ⭐ 附带数据：change_email 时是新地址，recover 时是码发往的地址。
-  --    ⚠️ 与 subject 不同 —— subject 是归属，payload 是本次操作的目标。
-  payload       VARCHAR(255) NULL,
-  verifier_hash BINARY(32)   NOT NULL,
-  attempts      INT          NOT NULL DEFAULT 0,
-  created_at    DATETIME     NOT NULL,
-  expires_at    DATETIME     NOT NULL,
-  consumed_at   DATETIME     NULL,       -- ⭐ 一次性消费
-  PRIMARY KEY (id),
-  KEY idx_pending (purpose, subject, consumed_at),
-  KEY idx_expires (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE idp_local_passwords (
+  user_id       VARBINARY(128) NOT NULL PRIMARY KEY,
+  password_hash VARBINARY(255) NOT NULL,
+  must_change   TINYINT        NOT NULL DEFAULT 0,
+  changed_at    BIGINT         NULL,
+  CHECK (LENGTH(user_id) >= 1),
+  CHECK (must_change IN (0, 1))
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+CREATE TABLE idp_local_flows (
+  flow_key   VARBINARY(128) NOT NULL PRIMARY KEY,
+  value      BLOB           NOT NULL,
+  nonce      VARBINARY(64)  NOT NULL,
+  expires_at BIGINT         NOT NULL,
+  KEY idp_local_flows_expires (expires_at),
+  CHECK (LENGTH(flow_key) >= 1)
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+CREATE TABLE idp_local_counters (
+  dimension     VARBINARY(32)  NOT NULL,
+  counter_key   VARBINARY(255) NOT NULL,
+  fail_count    BIGINT         NOT NULL,
+  first_fail_at BIGINT         NOT NULL,
+  decay_from    BIGINT         NOT NULL,
+  PRIMARY KEY (dimension, counter_key),
+  KEY idp_local_counters_decay (decay_from),
+  CHECK (LENGTH(dimension) >= 1)
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+CREATE TABLE idp_local_codes (
+  purpose     VARBINARY(64)   NOT NULL,
+  subject     VARBINARY(255)  NOT NULL,
+  id          VARBINARY(64)   NOT NULL,
+  code_hash   VARBINARY(64)   NOT NULL,
+  payload     VARBINARY(1024) NOT NULL DEFAULT '',
+  attempts    BIGINT          NOT NULL DEFAULT 0,
+  expires_at  BIGINT          NOT NULL,
+  consumed_at BIGINT          NULL,
+  PRIMARY KEY (purpose, subject),
+  UNIQUE KEY idp_local_codes_id (id),
+  KEY idp_local_codes_subject (subject),
+  KEY idp_local_codes_expires (expires_at),
+  CHECK (LENGTH(purpose) >= 1)
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+CREATE TABLE idp_local_sessions (
+  id                 VARBINARY(64)  NOT NULL PRIMARY KEY,
+  user_id            VARBINARY(128) NOT NULL,
+  refresh_hash       VARBINARY(64)  NOT NULL,
+  prev_hash          VARBINARY(64)  NULL,
+  family_hash        VARBINARY(64)  NULL,
+  created_at         BIGINT         NOT NULL,
+  last_active_at     BIGINT         NOT NULL,
+  expires_at         BIGINT         NOT NULL,
+  rotated_at         BIGINT         NULL,
+  device_description VARBINARY(1024) NOT NULL DEFAULT '',
+  device_source      VARBINARY(255) NOT NULL DEFAULT '',
+  methods            VARBINARY(255) NOT NULL DEFAULT '',
+  assurance_level    INT            NOT NULL DEFAULT 0,
+  authenticated_at   BIGINT         NULL,
+  revoked            TINYINT        NOT NULL DEFAULT 0,
+  UNIQUE KEY idp_local_sessions_hash (refresh_hash),
+  UNIQUE KEY idp_local_sessions_family (family_hash),
+  KEY idp_local_sessions_user (user_id),
+  KEY idp_local_sessions_prev (prev_hash),
+  KEY idp_local_sessions_expires (expires_at),
+  CHECK (LENGTH(user_id) >= 1),
+  CHECK (revoked IN (0, 1))
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+CREATE TABLE idp_local_epochs (
+  epoch_key VARBINARY(128) NOT NULL PRIMARY KEY,
+  epoch     BIGINT         NOT NULL,
+  KEY idp_local_epochs_epoch (epoch)
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+INSERT INTO idp_schema_versions (component, version) VALUES ('localaccount', 1);

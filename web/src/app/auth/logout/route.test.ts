@@ -9,6 +9,8 @@ vi.mock("@/lib/session", () => session);
 
 import { GET } from "./route";
 
+const visit = () => GET(new Request("https://web.example.test/auth/logout"));
+
 describe("登出", () => {
   const api = vi.fn<typeof fetch>();
 
@@ -27,7 +29,7 @@ describe("登出", () => {
 
   it("吊销会话、清掉 cookie，直接回自己的首页", async () => {
     session.readRefreshToken.mockResolvedValue("refresh-1");
-    const res = await GET();
+    const res = await visit();
     expect(res.headers.get("location")).toBe("https://web.example.test/");
     expect(session.clearSession).toHaveBeenCalledWith(res);
     expect(api).toHaveBeenCalledOnce();
@@ -38,12 +40,12 @@ describe("登出", () => {
 
   it("本来就没登录、或吊销失败，也照样回首页", async () => {
     session.readRefreshToken.mockResolvedValue(null);
-    expect((await GET()).headers.get("location")).toBe("https://web.example.test/");
+    expect((await visit()).headers.get("location")).toBe("https://web.example.test/");
     expect(api).not.toHaveBeenCalled();
 
     session.readRefreshToken.mockResolvedValue("refresh-1");
     api.mockRejectedValueOnce(new Error("down"));
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect((await GET()).headers.get("location")).toBe("https://web.example.test/");
+    expect((await visit()).headers.get("location")).toBe("https://web.example.test/");
   });
 });

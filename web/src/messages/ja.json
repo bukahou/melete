@@ -213,7 +213,8 @@
     "password": "パスワード",
     "submit": "ログイン",
     "badCredentials": "ユーザー名またはパスワードが違います",
-    "rateLimited": "試行回数が多すぎます。しばらくしてから再度お試しください",
+    "rateLimited": "試行回数が多すぎます。数分たってからもう一度お試しください",
+    "rateLimitedFor": "試行回数が多すぎます。{minutes} 分後にもう一度お試しください",
     "debugOnly": "デバッグアカウント専用",
     "backToThirdParty": "外部アカウントでのログインに戻る"
   },

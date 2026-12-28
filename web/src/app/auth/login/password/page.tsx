@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import logo from "../../../icon.png";
 import { passwordLogin } from "@/lib/auth";
+import { passwordLoginMessage } from "@/lib/passwordLoginError";
 import { safeReturnPath } from "@/lib/session";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -22,15 +23,10 @@ export async function generateMetadata(): Promise<Metadata> {
  * ⭐ 「藏」只为不打扰真实用户，⛔ 不是安全措施 —— 理由见 auth.ts 的 passwordLogin。
  * 开关关着时这一页与表单路由（/auth/password）都是 404，与「看不到 = 404」同一条规则。
  */
-const ERROR: Record<string, string> = {
-  credentials: "badCredentials",
-  rate: "rateLimited",
-};
-
 export default async function PasswordLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; return?: string }>;
+  searchParams: Promise<{ error?: string; wait?: string; return?: string }>;
 }) {
   // ⭐ 先 connection() 再读开关：开关是运行时的环境变量（auth.ts），
   //   ⛔ 不得被构建期预渲染定死成「永远 404」或「永远开着」（Next 16 的写法，取代旧的 dynamic = "force-dynamic"）
@@ -39,8 +35,8 @@ export default async function PasswordLoginPage({
   const sp = await searchParams;
   const t = await getTranslations("login");
   const returnTo = safeReturnPath(sp.return);
-  // 错误码只用来【查表】，⛔ 不回显 URL 里的文字；不认识的码按「用户名或密码错误」
-  const error = sp.error ? t(ERROR[sp.error] ?? ERROR.credentials) : null;
+  const failure = sp.error ? passwordLoginMessage(sp.error, sp.wait) : null;
+  const error = failure && t(failure.key, { minutes: failure.minutes ?? 0 });
   const field =
     "w-full rounded-md border border-line bg-raise px-3.5 py-2.5 text-sm outline-none transition-colors placeholder:text-muted focus:border-muted";
 

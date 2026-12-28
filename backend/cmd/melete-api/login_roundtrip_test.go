@@ -444,7 +444,7 @@ func TestNewAppRejectsBrokenLoginConfigIntegration(t *testing.T) {
 	assemble := func(change func(*config.Config)) error {
 		cfg := e.config(loginOptions{})
 		change(cfg)
-		_, err := newApp(context.Background(), cfg, e.db, e.fakeGoogle(loginOptions{}), e.log)
+		_, err := newApp(context.Background(), cfg, e.db, e.externals(loginOptions{}), e.log)
 		return err
 	}
 	for label, breakIt := range map[string]func(*config.Config){

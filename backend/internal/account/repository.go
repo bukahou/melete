@@ -29,7 +29,6 @@ type FederatedProfile struct {
 
 // Repository 是账号数据的读写契约。
 type Repository interface {
-	FindByUsername(ctx context.Context, username string) (*Account, error)
 	FindByID(ctx context.Context, id string) (*Account, error)
 	// EstablishFederated 幂等确立联邦账号：按 (provider, subject) 找，找不到则建（建号时写入上游资料）。
 	EstablishFederated(ctx context.Context, provider string, p FederatedProfile) (*Account, error)
@@ -47,6 +46,7 @@ type userRow struct {
 	ID           []byte         `db:"id"`
 	Username     string         `db:"username"`
 	PasswordHash sql.NullString `db:"password_hash"`
+	ChangedAt    sql.NullTime   `db:"password_changed_at"`
 	DisplayName  sql.NullString `db:"display_name"`
 	Status       int            `db:"status"`
 }
@@ -56,7 +56,7 @@ func (r userRow) toAccount() (*Account, error) {
 	if err != nil {
 		return nil, fmt.Errorf("账号 id: %w", err)
 	}
-	a := &Account{ID: id, Username: r.Username, Status: r.Status}
+	a := &Account{ID: id, Username: r.Username, Status: r.Status, PasswordChangedAt: r.ChangedAt.Time}
 	if r.PasswordHash.Valid {
 		a.PasswordHash = &r.PasswordHash.String
 	}
@@ -66,20 +66,7 @@ func (r userRow) toAccount() (*Account, error) {
 	return a, nil
 }
 
-const userCols = `id, username, password_hash, display_name, status`
-
-func (r *mysqlRepository) FindByUsername(ctx context.Context, username string) (*Account, error) {
-	var row userRow
-	err := r.db.GetContext(ctx, &row,
-		`SELECT `+userCols+` FROM users WHERE username = ? AND deleted_at IS NULL`, username)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("查询账号 %q: %w", username, err)
-	}
-	return row.toAccount()
-}
+const userCols = `id, username, password_hash, password_changed_at, display_name, status`
 
 func (r *mysqlRepository) FindByID(ctx context.Context, id string) (*Account, error) {
 	bin, err := userid.Encode(id)
@@ -211,7 +198,7 @@ func (r *mysqlRepository) TouchLogin(ctx context.Context, id string) error {
 func (r *mysqlRepository) findByIdentity(ctx context.Context, provider, subject string) (*Account, error) {
 	var row userRow
 	err := r.db.GetContext(ctx, &row, `
-		SELECT u.id, u.username, u.password_hash, u.display_name, u.status
+		SELECT u.id, u.username, u.password_hash, u.password_changed_at, u.display_name, u.status
 		  FROM identities i JOIN users u ON u.id = i.user_id
 		 WHERE i.provider = ? AND i.subject = ? AND u.deleted_at IS NULL`, provider, subject)
 	if errors.Is(err, sql.ErrNoRows) {

@@ -8,9 +8,10 @@ package config
 import (
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/caarlos0/env/v11"
+
+	"github.com/bukahou/melete/backend/internal/sourcelimit"
 )
 
 type Config struct {
@@ -18,6 +19,7 @@ type Config struct {
 	DatabaseDSN string `env:"MELETE_DB_DSN,required,notEmpty"`
 	// access token 的签发/验签密钥（HS256）。仅本服务持有 ——
 	// token 由本服务独家签发，web 与 iOS 都只是持有者，不参与签名。
+	// 往返 cookie 与设备凭据的密钥也从它派生，所以至少 32 字节，不足就起不来。
 	JWTSecret string `env:"MELETE_JWT_SECRET,required,notEmpty"`
 
 	// 非凭证类：允许默认值
@@ -40,27 +42,22 @@ type Config struct {
 	// APIPublicBase 本接口的公网地址，含路径前缀（网页也读它）。给 Google 登记的回调地址由它推出
 	APIPublicBase string `env:"MELETE_API_PUBLIC_BASE"`
 
-	// Mailer 发信通道。⛔ 无默认值：未配置即启动失败（用户裁决 ③）。
-	//
-	// ⚠️ 「忘了配」与「故意用 log」必须区分得开 —— 静默降级会让生产
-	// 在无人察觉下把验证码明文打进日志。
-	Mailer string `env:"MELETE_MAILER"`
-
 	// VerificationPepper 验证码摘要的 pepper。⛔ 凭证类，无默认值 + required。
 	//
 	// ⚠️ 它不在数据库里 —— 库被读走也无法离线爆破 6 位码。
 	// ⛔ 换掉它会让所有在途验证码立刻失效（可接受：TTL 以分钟计）。
-	// ⚠️ 模块要求【至少 16 字节】，不足会在启动时报 misconfigured 并退出。
+	// ⚠️ 至少 16 字节，不足就起不来。
 	VerificationPepper string `env:"MELETE_VERIFICATION_PEPPER,required,notEmpty"`
 
 	Addr string `env:"MELETE_ADDR" envDefault:":8080"`
-	// 登录端点限流：每 IP 每窗口的最大尝试次数
-	LoginRateMax    int           `env:"MELETE_LOGIN_RATE_MAX" envDefault:"10"`
-	LoginRateWindow time.Duration `env:"MELETE_LOGIN_RATE_WINDOW" envDefault:"1m"`
-	MaxOpenConns    int           `env:"MELETE_DB_MAX_CONNS" envDefault:"20"`
-	LogLevel        string        `env:"MELETE_LOG_LEVEL" envDefault:"info"`
+	// 一个来源登录得多快，「每分钟几次/最多连着几次」；写错或不是正数就起不来
+	LimitPasswordLogin sourcelimit.Quota `env:"MELETE_LIMIT_PASSWORD_LOGIN" envDefault:"30/30"`
+	LimitSocialStart   sourcelimit.Quota `env:"MELETE_LIMIT_SOCIAL_START" envDefault:"60/60"`
 
-	// PasswordLogin 本地密码账号（密码登录 / 注册 / 改密码 / 找回）开不开（P9 #39，2026-10-21 用户裁定）。
+	MaxOpenConns int    `env:"MELETE_DB_MAX_CONNS" envDefault:"20"`
+	LogLevel     string `env:"MELETE_LOG_LEVEL" envDefault:"info"`
+
+	// PasswordLogin 用户名 + 密码账号开不开。
 	//
 	// ⭐ 网页上的开关（MELETE_WEB_PASSWORD_LOGIN）只管那一页；API 有自己的公网入口（iOS 直连），
 	//   「这个环境能不能用密码登录」只能由 API 自己决定。两个都开，网页上才登得进去。

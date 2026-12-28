@@ -30,9 +30,9 @@ import {
  *
  * ## ⭐⭐ 刷新【只发生在文档导航上】—— 「预取放大导致全设备登出」的修法
  *
- * 模块（gokit/localauth）检测到 refresh 重放时【吊销该用户全部会话】，且刻意没有开关
+ * API 检测到 refresh 重放时【吊销该用户全部会话】，且刻意没有开关
  * （代价不对称：误伤=重登一次；漏放=攻击者偷到的 refresh 链完好续到 TTL 结束）。
- * 而并发使用同一个 refresh，在模块看来【与失窃无法区分】。
+ * 而并发使用同一个 refresh，在它看来【与失窃无法区分】。
  * Next 默认对视口内 <Link> 预取，一次渲染约 10 个 RSC 请求并发到达 ——
  * ⚠️ 实测过：10 个并发预取 → 9 条 replay_detected → 用户在所有设备上被登出。
  *
@@ -43,7 +43,7 @@ import {
  *   RSC/预取  Accept: text/x-component ← 会并发，⛔ 不许刷新，重定向回同 URL 退化成文档导航
  *
  * ⚠️ 剩余风险（本文件解不了）：多标签页 / 多副本下两次文档导航仍可能并发刷新。
- *   提前 60s 刷把概率压得很低但不为零；根治是 gokit 给 refresh 加重用宽限 —— 登录模块的事。
+ *   提前 60s 刷把概率压得很低但不为零；根治要 API 给续期加重用宽限。
  */
 export async function proxy(req: NextRequest) {
   const access = req.cookies.get(ACCESS_COOKIE)?.value ?? null;
@@ -69,7 +69,7 @@ export async function proxy(req: NextRequest) {
   }
 
   if (decision === "refresh" && refresh) {
-    const pair = await refreshWithApi(refresh);
+    const pair = await refreshWithApi(refresh, req.headers);
     if (pair) {
       logAuth("refresh.ok", { path, reason: access ? "expiring" : "missing" });
       // 重定向回同一地址：让下游的服务端组件能读到新 cookie。
