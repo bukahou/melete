@@ -161,6 +161,9 @@ func (h *OIDCHandler) onAuthenticated(w http.ResponseWriter, r *http.Request, re
 	// 走的链路与普通 API 请求不同。⛔ 与其填一个可能不可信的值，
 	// 不如明确交空 —— 模块收到空串会降级，而不是记录一个错的 IP。
 	pair, err := h.auth.EstablishFederated(r.Context(), profile, loginreturn.DeviceOf(res.Next), "")
+	if errors.Is(err, auth.ErrAccountUnavailable) {
+		return loginreturn.FailureURL(h.cfg.WebOrigin, loginreturn.ReasonBanned, res.Next), nil
+	}
 	if err != nil {
 		return "", fmt.Errorf("确立账号并发会话: %w", err)
 	}
