@@ -23,15 +23,12 @@ function required(name: string): string {
 }
 
 /**
- * OIDC 由 melete-api 代理（2026-09-03）：web 不再持有 client_secret、不再自己走 PKCE。
+ * 第三方登录由 melete-api 代理：web 不持有 client_secret、不自己走 PKCE，也不知道上游是谁。
  * 登录 = 302 到 api 的 /auth/oidc/start；回来时 api 把一张一次性票据（refresh token）
  * 交给 web 服务端，web 拿它去 /auth/refresh 换正式的一对并写 cookie。
- * 这样 Akasha 只见过一个 client（api），web 与 iOS 天然同一账号。
+ * 这样在上游只登记一个 client（api），web 与 iOS 天然同一账号。
  */
 export const oidc = {
-  // issuer / clientId 仍由 web 读：登出时要把浏览器送去 Akasha 的 end_session（非敏感）
-  get issuer() { return required("MELETE_OIDC_ISSUER"); },
-  get clientId() { return required("MELETE_OIDC_CLIENT_ID"); },
   get origin() { return required("MELETE_WEB_ORIGIN"); },
   /** api 的**公网**地址 —— 浏览器要被 302 到这里，不能用集群内的 ClusterIP */
   get apiPublicBase() { return required("MELETE_API_PUBLIC_BASE"); },

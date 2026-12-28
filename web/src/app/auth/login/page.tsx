@@ -3,6 +3,7 @@ import Image from "next/image";
 import logo from "../../icon.png";
 import { KeyRound } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { loginErrorKey } from "@/lib/loginError";
 
 /**
  * 登录页 —— 全站唯一在墙外的页面。
@@ -23,17 +24,7 @@ export default async function LoginPage({
   const sp = await searchParams;
   const t = await getTranslations("login");
   const returnTo = sp.return ?? "/";
-  // 原因码由 api 给，文案在这里按白名单映射 —— ⛔ 不回显任何来自 URL 的文字。
-  // 白名单换成了消息键，性质不变：URL 里的字符串永远只用来【查表】。
-  const OIDC_ERROR: Record<string, string> = {
-    cancelled: "oidcCancelled",
-    state: "oidcState",
-    upstream: "oidcUpstream",
-    application: "oidcApplication",
-  };
-  const oidcMessage = sp.oidc_error
-    ? t(OIDC_ERROR[sp.oidc_error] ?? OIDC_ERROR.application)
-    : null;
+  const oidcMessage = sp.oidc_error ? t(loginErrorKey(sp.oidc_error)) : null;
 
   return (
     // 弹窗：背后的应用外壳由 layout 垫（GuestShell）。⛔ 没有关闭按钮 —— 登录仍是必须的（用户裁定）
