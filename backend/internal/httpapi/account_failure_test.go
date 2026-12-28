@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +69,38 @@ func TestEveryKernelCodeHasAnAnswer(t *testing.T) {
 	}
 	if w, _, _ := answer(t, localaccount.NewError(localaccount.CodeInvalidCredentials, ""), flowSignIn); w.Code != http.StatusUnauthorized {
 		t.Errorf("对照：没登录的接口，口令不对是 401，得到 %d", w.Code)
+	}
+}
+
+// 契约里列着的原因码、口令问题与内核会给的是同一份：客户端照着它穷举「各说什么」，漏一个，那一种就只能说「出了点问题」。
+func TestContractListsEveryReason(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "api", "openapi", "melete.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := func(schema string) []string {
+		_, rest, found := strings.Cut(string(raw), "\n    "+schema+":\n")
+		if !found {
+			t.Fatalf("契约里没有 %s", schema)
+		}
+		block := regexp.MustCompile(`(?m)^    \w+:$`).Split(rest, 2)[0]
+		_, values, _ := strings.Cut(block, "      enum:")
+		out := regexp.MustCompile(`[a-z_]+`).FindAllString(values, -1)
+		slices.Sort(out)
+		return out
+	}
+	var codes []string
+	for _, code := range localaccount.AllCodes() {
+		codes = append(codes, string(code))
+	}
+	problems := localaccount.AllProblems()
+	slices.Sort(codes)
+	slices.Sort(problems)
+	if got := listed("AuthFailureReason"); !slices.Equal(got, codes) || len(got) == 0 {
+		t.Errorf("原因码：契约 %v\n内核 %v", got, codes)
+	}
+	if got := listed("PasswordProblemKind"); !slices.Equal(got, problems) || len(got) == 0 {
+		t.Errorf("口令问题：契约 %v\n内核 %v", got, problems)
 	}
 }
 

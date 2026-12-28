@@ -1635,13 +1635,47 @@ components:
       required: [message, reason]
       properties:
         message:    { type: string, description: 给人看的说明 }
-        reason:     { type: string, description: 稳定的原因码，给程序判断用；没见过的直接显示 message }
+        reason:     { type: string, description: 稳定的原因码，给程序判断用，现有的见 AuthFailureReason；以后会加，没见过的直接显示 message }
         retryAfter: { type: integer, description: 还要等多少秒再试；只有 throttled 才有 }
         problems:
           type: array
           description: 新密码不合规则的每一条；只有 password_rejected 才有
           items: { $ref: "#/components/schemas/PasswordProblem" }
         reauthMethod: { $ref: "#/components/schemas/ReauthMethod" }
+
+    AuthFailureReason:
+      type: string
+      description: |
+        `AuthFailure.reason` 现有的全部取值，给客户端穷举「各说什么」用。
+        `reason` 本身是普通的字符串，⛔ 不当成封闭的枚举解析：以后会加，旧的客户端不能因此读不出整个回答。
+      enum:
+        - invalid_credentials
+        - throttled
+        - account_disabled
+        - admission_denied
+        - invalid_code
+        - username_taken
+        - email_taken
+        - password_rejected
+        - invalid_request
+        - invalid_username
+        - invalid_email
+        - reauth_required
+        - flow_expired
+        - method_not_allowed
+        - action_required
+        - second_factor_required
+        - challenge_failed
+        - user_not_found
+        - delivery_unavailable
+        - delivery_failed
+        - lookup_unavailable
+        - misconfigured
+
+    PasswordProblemKind:
+      type: string
+      description: "`PasswordProblem.problem` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加"
+      enum: [too_short, too_long, common, same_as_identifier, invalid_characters, same_as_current, breached]
 
     PasswordProblem:
       type: object
@@ -1663,7 +1697,7 @@ components:
 
     AccountOptions:
       type: object
-      required: [registrationOpen, mailAvailable, username, password, code, nameMaxLength, reauthWindow]
+      required: [registrationOpen, mailAvailable, username, password, code, recoveryLinkExpiresIn, setupCodeExpiresIn, nameMaxLength, reauthWindow]
       properties:
         registrationOpen: { type: boolean, description: 现在能不能自己注册 }
         mailAvailable:    { type: boolean, description: 发不发得出信。发不出时注册、找回、改密码、换邮箱都做不了 }
@@ -1687,6 +1721,8 @@ components:
             length:      { type: integer, description: 邮箱验证码几位数字 }
             expiresIn:   { type: integer, description: 多少秒过期 }
             resendAfter: { type: integer, description: 隔多少秒才能重新寄 }
+        recoveryLinkExpiresIn: { type: integer, description: 找回信里的链接多少秒过期 }
+        setupCodeExpiresIn:    { type: integer, description: 管理员给的设定码多少秒过期 }
         nameMaxLength: { type: integer, description: 名字最多几个字 }
         reauthWindow:  { type: integer, description: 登录或确认过本人之后，多少秒之内换邮箱不用再确认 }
 

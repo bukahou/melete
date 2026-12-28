@@ -15,10 +15,9 @@ import (
 
 const site = "https://web.example.test"
 
-// kernelText 退回内核自带文字的种类：有的这一批的流程就会寄（设好第一个密码、找回完成、管理员发起了重置），其余现在寄不出来。
+// kernelText 退回内核自带文字的种类：现在的流程都不会寄。
 var kernelText = []Kind{
 	codeFor(messages.PurposeConfirmIdentity), codeFor(messages.PurposeConfirmEmailChange), codeFor(messages.PurposeSignIn),
-	noticeOf(messages.NoticePasswordSet), noticeOf(messages.NoticeRecoveryCompleted), noticeOf(messages.NoticeSetupIssued),
 	noticeOf(messages.NoticeAccountDeleted), noticeOf(messages.NoticeSecondFactorEnabled), noticeOf(messages.NoticeSecondFactorDisabled),
 	noticeOf(messages.NoticeSecondFactorReset), noticeOf(messages.NoticeRecoveryCodesRegenerated),
 	noticeOf(messages.NoticePasskeyAdded), noticeOf(messages.NoticePasskeyRemoved),
@@ -130,8 +129,8 @@ func TestEveryKindRendersInEveryLanguage(t *testing.T) {
 				}
 			}
 		}
-		if ours != 8 || len(languages[locale].letters) != 8 {
-			t.Errorf("%s 写了 %d 种，渲染出 %d 种，期望 8 种", locale, len(languages[locale].letters), ours)
+		if ours != 11 || len(languages[locale].letters) != 11 {
+			t.Errorf("%s 写了 %d 种，渲染出 %d 种，期望 11 种", locale, len(languages[locale].letters), ours)
 		}
 	}
 }

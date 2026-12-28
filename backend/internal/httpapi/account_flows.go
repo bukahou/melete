@@ -23,6 +23,7 @@ func (s *Server) GetAccountOptions(context.Context, api.GetAccountOptionsRequest
 	out := api.GetAccountOptions200JSONResponse{
 		RegistrationOpen: rules.RegistrationOpen, MailAvailable: rules.MailAvailable,
 		NameMaxLength: rules.NameMaxLength, ReauthWindow: wholeSeconds(rules.ReauthWindow),
+		RecoveryLinkExpiresIn: wholeSeconds(rules.LinkTTL), SetupCodeExpiresIn: wholeSeconds(rules.SetupCodeTTL),
 	}
 	out.Username.MinLength, out.Username.MaxLength, out.Username.Pattern = rules.UsernameMinLength, rules.UsernameMaxLength, rules.UsernamePattern
 	out.Password.MinLength, out.Password.MaxLength = rules.PasswordMinLength, rules.PasswordMaxLength

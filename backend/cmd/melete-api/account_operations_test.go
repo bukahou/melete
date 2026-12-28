@@ -46,13 +46,15 @@ func TestAccountOptionsIntegration(t *testing.T) {
 		Password                    struct{ MinLength, MaxLength int }
 		Code                        struct{ Length, ExpiresIn, ResendAfter int }
 		NameMaxLength, ReauthWindow int
+		RecoveryLinkExpiresIn       int
+		SetupCodeExpiresIn          int
 	}
 	if err := json.Unmarshal(raw, &got); err != nil || status != http.StatusOK {
 		t.Fatalf("%d %s", status, raw)
 	}
 	if !got.RegistrationOpen || !got.MailAvailable || got.Username.MinLength != 3 || got.Username.MaxLength != 32 || got.Username.Pattern == "" ||
 		got.Password.MinLength != 8 || got.Password.MaxLength != 128 || got.Code.Length != 6 || got.Code.ExpiresIn != 600 || got.Code.ResendAfter != 60 ||
-		got.NameMaxLength != 32 || got.ReauthWindow != 600 {
+		got.RecoveryLinkExpiresIn != 86400 || got.SetupCodeExpiresIn != 86400 || got.NameMaxLength != 32 || got.ReauthWindow != 600 {
 		t.Errorf("%s", raw)
 	}
 }
@@ -190,7 +192,7 @@ func TestAccountFlowLogsHoldNoSecretsIntegration(t *testing.T) {
 	keep("注册", registered)
 	secrets["找回的验证码"], secrets["找回的链接"] = e.askRecovery(v, email)
 	recovered := e.mustPost(http.StatusOK, v, "/auth/recovery/complete", body{"link": secrets["找回的链接"], "newPassword": newPassword})
-	e.nextLetter(email, "[Melete] 密码已重置")
+	e.nextLetter(email, "密码已重设")
 	keep("找回", recovered)
 	me := visitor{source: e.source(0), lang: "zh", access: recovered.Session.AccessToken, device: recovered.Session.Device.Credential}
 	e.refused(http.StatusForbidden, "invalid_credentials", me, "/auth/reauth", body{"password": "wrong-password-typed"})

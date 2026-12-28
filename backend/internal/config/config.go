@@ -79,9 +79,9 @@ type Config struct {
 
 	// PasswordLogin 用户名 + 密码账号开不开。
 	//
-	// ⭐ 网页上的开关（MELETE_WEB_PASSWORD_LOGIN）只管那一页；API 有自己的公网入口（iOS 直连），
-	//   「这个环境能不能用密码登录」只能由 API 自己决定。两个都开，网页上才登得进去。
-	// ⛔ 缺省关闭（fail-closed）：只认 "on"，其它任何值都当关 —— 与网页那个开关同一口径。
+	// ⭐ 只有这一个开关：API 有自己的公网入口（iOS 直连），「这个环境能不能用密码登录」只能由它决定；
+	//   网页问 GET /auth/options，404 就只显示第三方登录。
+	// ⛔ 缺省关闭（fail-closed）：只认 "on"，其它任何值都当关。
 	//   哪些环境打开记在部署配置里。关着时这一族端点一律 404（见 httpapi.PasswordRoutes）。
 	PasswordLogin string `env:"MELETE_API_PASSWORD_LOGIN"`
 }
