@@ -25,7 +25,6 @@ func TestEveryAuthRouteIsClassified(t *testing.T) {
 	notPassword := map[string]bool{
 		"/auth/refresh":                true, // 第三方登录后同样要刷新
 		"/auth/logout":                 true,
-		"/auth/sso":                    true, // 用第三方的 id_token 换本站 token
 		"/auth/sessions":               true, // 登录设备
 		"/auth/sessions/revoke-others": true,
 		"/auth/email/code":             true, // 改邮箱：账号资料，不是密码

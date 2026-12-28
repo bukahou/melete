@@ -46,6 +46,9 @@ var (
 	ErrUntrustedSource = errors.New("请求来源不可信")
 	ErrRevoked         = errors.New("会话已失效")
 	ErrInvalidToken    = errors.New("token 无效")
+	// ErrAccountUnavailable 身份核对过了，但账号不存在或已停用，不给会话。
+	// 与 ErrBadCredentials 分开：走到这里的人已经在上游证明过自己是谁，说明白不会泄漏什么。
+	ErrAccountUnavailable = errors.New("账号不可用")
 )
 
 // Pair 是一次签发的结果。
@@ -141,18 +144,55 @@ func (s *Service) touchLogin(ctx context.Context, id string) {
 	}
 }
 
+// StartSession 给身份已经核对过的账号建会话（直连上游的第三方登录用）：建会话、现读一次账号能不能用、记登录时间、签令牌。
+//
+// ⭐ 先写会话、再读账号：恰好在这之间被停用的人，拿不到一张还能用到过期的 access token。
+// 账号不存在、停用、软删都是 ErrAccountUnavailable，刚写的会话随即吊销。
+func (s *Service) StartSession(ctx context.Context, accountID, deviceInfo, clientIP string) (*Pair, error) {
+	refresh, sessionID, err := s.openSession(ctx, accountID, deviceInfo, clientIP)
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.accounts.FindByID(ctx, accountID)
+	if err != nil && !errors.Is(err, account.ErrNotFound) {
+		return nil, fmt.Errorf("建会话后读账号: %w", err)
+	}
+	if !a.CanLogin() {
+		if err := s.sessions.RevokeOne(ctx, accountID, sessionID); err != nil {
+			slog.WarnContext(ctx, "账号不可用，但刚建的会话没吊销掉（续期时仍会被拒）", "err", err)
+		}
+		return nil, ErrAccountUnavailable
+	}
+	s.touchLogin(ctx, a.ID)
+	return s.pairOf(a, refresh, sessionID)
+}
+
 func (s *Service) issue(ctx context.Context, a *account.Account, deviceInfo, clientIP string) (*Pair, error) {
+	refresh, sessionID, err := s.openSession(ctx, a.ID, deviceInfo, clientIP)
+	if err != nil {
+		return nil, err
+	}
+	return s.pairOf(a, refresh, sessionID)
+}
+
+// openSession 写一条会话，返回 refresh token 与会话编号。
+func (s *Service) openSession(ctx context.Context, accountID, deviceInfo, clientIP string) (refresh, sessionID string, err error) {
 	refresh, rec, err := s.sessions.Issue(ctx, localauth.SessionRecord{
-		UserID:     a.ID,
+		UserID:     accountID,
 		DeviceInfo: deviceInfo,
 		// ⚠️ 必须是【解析后的可信 IP】，⛔ 不得是 XFF 整条链 ——
 		// 会话列表要展示它，展示一条攻击者能随便写的字符串是有害的。
 		ClientIP: clientIP,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("建立会话: %w", err)
+		return "", "", fmt.Errorf("建立会话: %w", err)
 	}
-	access, err := s.signAccess(a.ID, rec.ID, time.Now())
+	return refresh, rec.ID, nil
+}
+
+// pairOf 给一条刚建好的会话签 access token，凑成交给客户端的一对。
+func (s *Service) pairOf(a *account.Account, refresh, sessionID string) (*Pair, error) {
+	access, err := s.signAccess(a.ID, sessionID, time.Now())
 	if err != nil {
 		return nil, err
 	}

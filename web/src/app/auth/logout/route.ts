@@ -4,7 +4,7 @@ import { clearSession, logAuth, readRefreshToken } from "@/lib/session";
 
 const API = process.env.MELETE_API_BASE ?? "http://localhost:8899/api/v1";
 
-/** 登出：先让 API 吊销该会话（refresh 落库，可撤回），再去 Akasha 结束中枢会话。 */
+/** 登出：让 API 吊销该会话（refresh 落库，可撤回），清掉 cookie，回首页（没登录 ⇒ 登录墙送去登录页）。 */
 export async function GET() {
   const rt = await readRefreshToken();
   if (rt) {
@@ -16,13 +16,7 @@ export async function GET() {
     }).catch((e) => console.error("[auth] 吊销会话失败", e));
   }
 
-  const end = new URL(`${oidc.issuer}/end_session`);
-  end.search = new URLSearchParams({
-    client_id: oidc.clientId,
-    post_logout_redirect_uri: `${oidc.origin}/`,
-  }).toString();
-
-  const res = NextResponse.redirect(end);
+  const res = NextResponse.redirect(new URL("/", oidc.origin));
   clearSession(res);
   logAuth("logout", { hadRefresh: Boolean(rt) });
   return res;

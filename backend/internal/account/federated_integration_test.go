@@ -100,6 +100,11 @@ func TestEstablishFederatedIntegration(t *testing.T) {
 		if email != nil {
 			t.Fatalf("🔴 上游邮箱被写进了 email 列：%v", *email)
 		}
+		// 种类要写上：身份内核只看得见第三方账号，漏写的人换到另一条登录路就登不进来
+		var kind int
+		if err := db.Get(&kind, `SELECT kind FROM users WHERE id=?`, userid.UserID(a.ID)); err != nil || kind != KindThirdParty {
+			t.Fatalf("账号种类 = %d（%v），期望第三方", kind, err)
+		}
 		// TouchLogin 写 last_login_at
 		if err := repo.TouchLogin(ctx, a.ID); err != nil {
 			t.Fatal(err)

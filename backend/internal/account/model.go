@@ -26,6 +26,16 @@ const (
 	StatusBanned   = 3
 )
 
+// 账号种类（users.kind）：建号时写下，之后不变。
+//
+// 身份内核的第三方登录只看得见 KindThirdParty 的账号。⛔ 零值是「未知」、不属于任何一种 ——
+// 建号的地方漏写时，结果是登不进来，而不是被当成某一种。
+const (
+	KindUnknown    = 0
+	KindLocal      = 1 // 用户名 + 密码
+	KindThirdParty = 2 // 经第三方登录建的
+)
+
 // CanLogin ⭐ 白名单，⛔ 不是黑名单。
 // 写成 `!= StatusBanned` 会让新增的状态默认可登录 ——
 // 一个同类系统实测栽过的缺陷正是这个形状。
