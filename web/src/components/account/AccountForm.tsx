@@ -5,10 +5,14 @@ import { Button } from "./buttons";
 import { Notice } from "./Notice";
 import type { AccountFormState } from "./useAccountForm";
 
-/** 账号的表单外框：没做成的说在最上面，下面一格一格。校验由接口做，⛔ 不用浏览器自带的气泡（说的话不归我们管，也不分中日）。 */
+/**
+ * 账号的表单外框：没做成的说在最上面，下面一格一格。校验由接口做，⛔ 不用浏览器自带的气泡（说的话不归我们管，也不分中日）。
+ *
+ * ⭐ method 一定要是 POST：脚本还没跑起来就按了提交，浏览器会自己交；缺省的 GET 会把密码、验证码写进网址与访问日志。
+ */
 export function AccountForm({ of, children, ...form }: { of: AccountFormState } & Omit<React.ComponentProps<"form">, "ref" | "noValidate" | "className">) {
   return (
-    <form {...form} ref={of.form} noValidate className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
+    <form method="POST" {...form} ref={of.form} noValidate className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
       {of.alert && <Notice tone="problem" title={of.alert.title}>{of.alert.detail}</Notice>}
       {children}
     </form>

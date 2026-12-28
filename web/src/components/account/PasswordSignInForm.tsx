@@ -33,7 +33,7 @@ export function PasswordSignInForm({ returnTo, failure, registrationOpen }: {
   });
   const links = "text-accent-ink hover:underline";
   return (
-    <AccountForm of={form} method="POST" action="/auth/password" onSubmit={signIn}>
+    <AccountForm of={form} action="/auth/password" onSubmit={signIn}>
       <input type="hidden" name="return" value={returnTo} />
       {message && !form.alert && <SignInNotice message={message} />}
       <TextField name="username" label={t("usernameOrEmail")} autoComplete="username" autoCapitalize="none" spellCheck={false} errors={errorsOf("username")} />
