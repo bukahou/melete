@@ -4,8 +4,9 @@ import { ChevronRight, KeyRound, LogOut, Monitor, Settings, ShieldCheck } from "
 import { getLocale, getTranslations } from "next-intl/server";
 import { AccountSection } from "@/components/account/AccountSection";
 import { getAccountAvailability, type AccountOptions } from "@/lib/accountOptions";
-import { ApiError, getAccountOverview, getMyProfile, getSessions, listBanks, type AccountOverview, type Bank, type SessionInfo, type Tier } from "@/lib/api";
+import { ApiError, getAccountOverview, getMyProfile, getSessions, listBanks, type AccountOverview, type Bank, type SessionInfo } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
+import { TierPill } from "@/components/admin/TierPill";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Page, Section } from "@/components/Page";
 
@@ -27,14 +28,6 @@ const NOTICE: Record<string, { key: string; tone: "ok" | "warn" }> = {
   "sess-ok": { key: "noticeSessOk", tone: "ok" },
   fail: { key: "noticeFail", tone: "warn" },
 };
-
-function TierPill({ tier, label }: { tier: Tier; label: string }) {
-  const style =
-    tier === "admin" ? "bg-ink text-raise" :
-    tier === "advanced" ? "bg-accent-soft text-accent-ink" :
-    "bg-line-2 text-muted";
-  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[0.72rem] font-semibold ${style}`}>{label}</span>;
-}
 
 /** 「登录方式」那一段：off = 这个环境没开用户名 + 密码的账号，整段不出现，资料照旧注明来自第三方。 */
 type SignInMethod = { state: "on"; account: AccountOverview; options: AccountOptions } | { state: "off" | "failed" };

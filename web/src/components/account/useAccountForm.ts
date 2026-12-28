@@ -19,9 +19,10 @@ export type FormValues = Record<FieldName, string>;
  * @param initial 打开时就有的一句（没有脚本时提交过、没成）
  * @param focusOnAlert 说在表单最上面的，光标放到哪一格
  * @param figures 说法里要用到的数（接口给的规则），如设定码几小时过期
+ * @param returnTo 登录失效、送去重新登录之后回到哪
  */
-export function useAccountForm({ initial = null, focusOnAlert, figures }: {
-  initial?: Explanation | null; focusOnAlert?: FieldName; figures?: Record<string, number>;
+export function useAccountForm({ initial = null, focusOnAlert, figures, returnTo = "/me" }: {
+  initial?: Explanation | null; focusOnAlert?: FieldName; figures?: Record<string, number>; returnTo?: string;
 } = {}) {
   const t = useTranslations("account");
   const locale = useLocale();
@@ -62,7 +63,7 @@ export function useAccountForm({ initial = null, focusOnAlert, figures }: {
       const retried = lost.current === flow;
       if (error instanceof AccountRequestError && error.signedOut) {
         // 改密码会退出所有设备：没等到回答、再交一次却说登录失效，多半是已经改好了
-        leaveForSignIn(retried && flow === "changePassword" ? "passwordMaybeChanged" : "signedOut", "/me");
+        leaveForSignIn(retried && flow === "changePassword" ? "passwordMaybeChanged" : "signedOut", returnTo);
         leaving = true;
       } else {
         const facts = error instanceof AccountRequestError ? error.facts : {};

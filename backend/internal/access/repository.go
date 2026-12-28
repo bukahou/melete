@@ -9,6 +9,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/bukahou/melete/backend/internal/account"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -63,6 +64,10 @@ func (s *service) AttemptVisibility(ctx context.Context, attemptID int64) (strin
 		WHERE a.id = ?`, attemptID)
 }
 
+func (s *service) RequireAdmin(ctx context.Context, actor userid.UserID) error {
+	return s.requireAdmin(ctx, s.db, actor)
+}
+
 func (s *service) requireAdmin(ctx context.Context, q sqlx.QueryerContext, actor userid.UserID) error {
 	perms, err := s.permissionsOf(ctx, q, actor)
 	if err != nil {
@@ -77,6 +82,56 @@ func (s *service) requireAdmin(ctx context.Context, q sqlx.QueryerContext, actor
 // userColumns：一个用户在界面上的样子。显示名没有就用用户名；邮箱 / 头像来自上游，没有为空串。
 const userColumns = `id, COALESCE(display_name, username) AS display_name,
 	COALESCE(upstream_email, '') AS email, COALESCE(avatar_url, '') AS avatar_url, created_at, last_login_at`
+
+// managedColumns：admin 看一个用户时另外要的。邮箱按账号种类取各自的那一列；上游两张身份表都看（直连的在前，同 account.UpstreamOf）。
+const managedColumns = `id, COALESCE(NULLIF(display_name, ''), username) AS display_name,
+	COALESCE(IF(kind = 1, email, upstream_email), '') AS email, COALESCE(avatar_url, '') AS avatar_url, created_at, last_login_at,
+	username, kind, status, email_verified, COALESCE(password_hash, '') <> '' AS password_set,
+	COALESCE((SELECT MIN(provider) FROM upstream_identities WHERE user_id = users.id),
+	         (SELECT MIN(provider) FROM identities WHERE user_id = users.id), '') AS provider`
+
+type managedRow struct {
+	userRow
+	Username      string `db:"username"`
+	Kind          int    `db:"kind"`
+	Status        int    `db:"status"`
+	EmailVerified bool   `db:"email_verified"`
+	PasswordSet   bool   `db:"password_set"`
+	Provider      string `db:"provider"`
+}
+
+func (r managedRow) toUser() (User, error) {
+	u, err := r.userRow.toUser()
+	u.SignIn = SignIn{Kind: r.Kind, Active: r.Status == account.StatusActive}
+	switch r.Kind {
+	case account.KindLocal:
+		u.SignIn.Username, u.SignIn.EmailVerified, u.SignIn.PasswordSet = r.Username, r.EmailVerified && r.Email != "", r.PasswordSet
+	case account.KindThirdParty:
+		u.SignIn.Provider = r.Provider
+	}
+	return u, err
+}
+
+func (s *service) FindUser(ctx context.Context, id userid.UserID) (User, error) {
+	var r managedRow
+	err := s.db.GetContext(ctx, &r, `SELECT `+managedColumns+` FROM users WHERE id = ? AND deleted_at IS NULL`, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("读取用户: %w", err)
+	}
+	u, err := r.toUser()
+	if err != nil {
+		return User{}, err
+	}
+	perms, err := s.permissionsOf(ctx, s.db, id)
+	if err != nil {
+		return User{}, err
+	}
+	u.Tier = TierOf(perms)
+	return u, nil
+}
 
 type userRow struct {
 	ID          []byte     `db:"id"`
@@ -131,10 +186,10 @@ func (s *service) ListUsers(ctx context.Context, actor userid.UserID, page, page
 	if err := s.db.GetContext(ctx, &total, `SELECT COUNT(*) FROM users WHERE deleted_at IS NULL`); err != nil {
 		return nil, 0, fmt.Errorf("统计用户: %w", err)
 	}
-	var rows []userRow
+	var rows []managedRow
 	// ⚠️ 按 created_at 排而不是 id：id 是 UUIDv7 虽然时间有序，但「注册时间」才是界面上的语义。
 	if err := s.db.SelectContext(ctx, &rows, `
-		SELECT `+userColumns+` FROM users WHERE deleted_at IS NULL
+		SELECT `+managedColumns+` FROM users WHERE deleted_at IS NULL
 		ORDER BY created_at DESC, id DESC
 		LIMIT ? OFFSET ?`, pageSize, (page-1)*pageSize); err != nil {
 		return nil, 0, fmt.Errorf("列出用户: %w", err)

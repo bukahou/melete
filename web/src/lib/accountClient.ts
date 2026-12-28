@@ -11,7 +11,8 @@ export type AccountRoute =
   | "/auth/setup/complete"
   | "/auth/account/name" | "/auth/account/reauth"
   | "/auth/account/password/code" | "/auth/account/password"
-  | "/auth/account/email/code" | "/auth/account/email";
+  | "/auth/account/email/code" | "/auth/account/email"
+  | "/auth/admin/accounts" | "/auth/admin/setup-code" | "/auth/admin/unlock" | "/auth/admin/unlock-address";
 
 /** 比服务端等接口的时间（authApi.ts）再长一点：⛔ 不能页面先放弃，那边却做完了 */
 const TIMEOUT_MS = 40_000;

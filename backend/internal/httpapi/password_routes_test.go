@@ -109,3 +109,32 @@ func TestPublicPasswordRoutesMatchContract(t *testing.T) {
 		t.Errorf("对照：不用登录的 %d 个，一共 %d 个", len(public), len(password))
 	}
 }
+
+// 契约里 /admin/ 下的每一个端点也要归类：归用户名 + 密码账号的开关管（关着时 404），或者两种账号都用得着、一直开着。
+func TestEveryAdminRouteIsClassified(t *testing.T) {
+	always := map[string]bool{"GET /admin/users": true, "PUT /admin/users/{userId}/tier": true}
+	switched := map[string]bool{}
+	for _, p := range AccountAdminRoutes() {
+		switched[p] = true
+	}
+	r, seen := chi.NewRouter(), 0
+	api.HandlerFromMux(api.NewStrictHandler(routesOnly{}, nil), r)
+	if err := chi.Walk(r, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if !strings.HasPrefix(route, "/admin/") {
+			return nil
+		}
+		seen++
+		one := method + " " + route
+		if hidden := switched[one] || switched[route]; hidden == always[one] {
+			t.Errorf("%s 要么归开关管、要么一直开着，只能是一种", one)
+		}
+		delete(switched, one)
+		delete(switched, route)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(switched) != 0 || seen != 9 {
+		t.Errorf("清单里不是契约端点的：%v；对照：/admin/ 下一共 %d 个", switched, seen)
+	}
+}

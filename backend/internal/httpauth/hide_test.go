@@ -3,6 +3,7 @@ package httpauth
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -51,14 +52,44 @@ func TestHidePathsIsExactPathNotPrefix(t *testing.T) {
 
 // 登录、注册、找回这一族的回答都不许缓存，哪怕出错；别的地址不受影响。
 func TestNoStore(t *testing.T) {
-	h := NoStore("/api/v1/auth/")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	h := NoStore("/api/v1/auth/", "/api/v1/admin/")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
 	for path, want := range map[string]string{
 		"/api/v1/auth/password": "no-store", "/api/v1/auth/register": "no-store", "/api/v1/auth/oidc/callback": "no-store", "/api/v1/banks": "",
+		"/api/v1/admin/users": "no-store",
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, path, nil))
 		if got := w.Header().Get("Cache-Control"); got != want {
 			t.Errorf("%s：%q，期望 %q", path, got, want)
+		}
+	}
+}
+
+// 路径里有编号的、只藏某个方法的：列出的 404，没列出的（同一个地址的别的方法、别的动作）放行。
+func TestHideRoutes(t *testing.T) {
+	var reached bool
+	h := HideRoutes("/api/v1", "POST /admin/users", "/admin/users/{userId}", "/admin/users/{userId}/unlock", "/admin/mail")(
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	for one, hidden := range map[string]bool{
+		"POST /api/v1/admin/users":             true,
+		"POST /api/v1/admin/users/":            true,
+		"GET /api/v1/admin/users":              false,
+		"GET /api/v1/admin/users/1f":           true,
+		"GET /api/v1/admin/users/1f/":          true,
+		"GET /api/v1/admin/users/%31f":         true,
+		"POST /api/v1/admin/users/1f/unlock":   true,
+		"PUT /api/v1/admin/users/1f/tier":      false,
+		"DELETE /api/v1/admin/mail":            true,
+		"GET /api/v1/admin/mailbox":            false,
+		"POST /api/v1/admin/users/1f/unlock/x": false,
+		"GET /admin/mail":                      false,
+	} {
+		method, path, _ := strings.Cut(one, " ")
+		reached = false
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+		if reached == hidden || hidden && rec.Code != http.StatusNotFound {
+			t.Errorf("%s：放行 %v，状态 %d；该藏 = %v", one, reached, rec.Code, hidden)
 		}
 	}
 }

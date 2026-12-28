@@ -271,7 +271,7 @@ func (s *Store) RevokeOtherSessions(ctx context.Context, userID kernel.UserID, k
 	return s.end(ctx, "user_id = ? AND id <> ?", userid.UserID(userID), userid.UserID(keepSessionID))
 }
 
-// revokeBatch 登出所有人时每条语句最多改多少行：一次改太多会撑大事务。
+// revokeBatch 登出所有人、清理时每条语句最多动多少行：一次动太多会撑大事务。
 const revokeBatch = 1000
 
 // RevokeSessionsCreatedBefore 踢掉所有人的、建立得早于 before 的会话。分批做，每批各自提交；
@@ -304,4 +304,33 @@ func (s *Store) end(ctx context.Context, condition string, args ...any) (int, er
 		return 0, fmt.Errorf("结束会话: %w", err)
 	}
 	return int(n), nil
+}
+
+// ============ 清理 ============
+
+// purgeAfter 会话过期之后再留多久：刚结束的行是排查「怎么掉线了」时最有用的线索。
+//
+// 只看 expires_at 就够：它最晚是最后一次续期之后 Lifetime，登出、被踢的行也跟着在那时算过期 ——
+// 所以一条会话结束之后最多留 Lifetime + purgeAfter。
+const purgeAfter = 30 * 24 * time.Hour
+
+// PurgeExpired 删掉过期很久的会话，返回删了几条。分批做，每批各自提交；中途出错的下一轮接着删。
+func (s *Store) PurgeExpired(ctx context.Context) (int, error) {
+	before, total := s.now().UTC().Add(-purgeAfter), 0
+	for {
+		n, err := retryOnConflict(func() (int64, error) {
+			res, err := s.db.ExecContext(ctx, `DELETE FROM user_sessions WHERE expires_at < ? LIMIT ?`, before, revokeBatch)
+			if err != nil {
+				return 0, err
+			}
+			return res.RowsAffected()
+		})
+		total += int(n)
+		if err != nil {
+			return total, fmt.Errorf("清理过期的会话: %w", err)
+		}
+		if n < revokeBatch {
+			return total, nil
+		}
+	}
 }

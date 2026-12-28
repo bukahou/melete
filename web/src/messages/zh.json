@@ -209,7 +209,8 @@
     "modalTitle": "登录 / 注册",
     "autoRegister": "第一次登录时，会自动为你创建 Melete 账号。",
     "withPasswordOrRegister": "用密码登录或注册",
-    "withPassword": "用密码登录"
+    "withPassword": "用密码登录",
+    "oidcBrowser": "这次登录不是从这个浏览器开始的，或者隔得太久了。请在这里重新登录一次"
   },
   "account": {
     "username": "用户名",
@@ -351,7 +352,10 @@
     "reauth": {
       "title": "先确认是你本人",
       "body": "登录已经超过 {minutes} 分钟。再输一次密码，就能接着换邮箱。",
-      "confirm": "确认"
+      "confirm": "确认",
+      "manageBody": "登录已经超过 {minutes} 分钟。再输一次密码，就能接着做。",
+      "googleBody": "登录已经超过 {minutes} 分钟。再用 Google 登录一次，就会回到这里接着做。",
+      "google": "使用 Google 账号确认"
     },
     "failures": {
       "empty": "这一项还没填",
@@ -383,7 +387,9 @@
       "setupCodeDetail": "设定码 {hours} 小时内有效，只能用一次。过期了就请管理员重新发。",
       "maybeRegistered": "可能已经注册好了，用刚才的密码登录试试",
       "maybeSet": "可能已经设好了，用新密码登录试试",
-      "maybeEmailChanged": "可能已经换好了，看看上面的邮箱变了没有"
+      "maybeEmailChanged": "可能已经换好了，看看上面的邮箱变了没有",
+      "creationClosed": "这个环境不许新建账号",
+      "maybeCreated": "可能已经建好了，回用户列表看看"
     },
     "problems": {
       "too_short": "太短了，至少 {limit} 位",
@@ -480,7 +486,109 @@
     "noticeFail": "操作失败，请重试",
     "lastLogin": "{when}登录",
     "neverLogin": "还没有登录记录",
-    "mine": "我的"
+    "mine": "我的",
+    "confirmFailed": "没有确认本人，刚才的事没有做。你的登录还在。",
+    "how": {
+      "password": "密码",
+      "notSet": "还没设密码",
+      "notSetFull": "还没设密码",
+      "thirdParty": "第三方",
+      "unknown": "—"
+    },
+    "create": {
+      "open": "新建账号",
+      "title": "新建账号",
+      "name": "名字（可以不填）",
+      "nameTip": "不填就显示用户名。",
+      "email": "邮箱（可以不填）",
+      "verified": "我确认过这是本人的邮箱",
+      "verifiedTip": "勾了，本人才能用它登录和找回密码。",
+      "submit": "建账号",
+      "done": "账号建好了",
+      "handOver": "把下面三样发给本人，由本人自己设密码。",
+      "doneWithoutCode": "账号建好了，设定码没发出来",
+      "noCode": "{name} 已经在用户列表里了，不用再建。重新发一个设定码，再转交给本人。",
+      "issueAgain": "重新发设定码",
+      "backToList": "回用户列表"
+    },
+    "setupCode": {
+      "loginName": "登录名",
+      "code": "设定码",
+      "page": "设定页",
+      "once": "设定码只显示这一次，{hours} 小时内有效。",
+      "copy": "复制这三样",
+      "copied": "复制好了",
+      "copyFailed": "没复制上，请自己选中再抄下来"
+    },
+    "user": {
+      "devices": "登着 {n} 台设备",
+      "unverified": "邮箱还没确认是本人的，不能用来登录和找回密码",
+      "locked": "连错太多次，锁到 <at></at>",
+      "lockedNote": "本人在登录过的浏览器上照样能登录。",
+      "unlock": "现在解开",
+      "unlocked": "已经解开了，现在就能登录",
+      "password": "密码",
+      "resetNote": "给本人一个设定码，由本人自己设新密码。",
+      "oldStillWorks": "旧密码在设好新的之前还能用。",
+      "suspected": "怀疑密码被别人知道了",
+      "suspectedTip": "旧密码马上作废{n, plural, =0 {。} other {，登着的 # 台设备都会退出。}}",
+      "reset": "重置密码",
+      "resetNow": "作废旧密码{n, plural, =0 {} other {，退出 # 台设备}}",
+      "notSetNote": "还没设密码，现在登不进来。重新发一个设定码，之前发的就作废了。",
+      "issue": "重新发设定码",
+      "handOver": "把下面三样发给本人，由本人自己设新密码。",
+      "signedOut": "旧密码作废了，{n, plural, =0 {没有登着的设备} other {# 台设备都已退出}}",
+      "signedOutPartly": "旧密码作废了，但可能还有设备没退出",
+      "signedOutPartlyNote": "过一会儿再重置一次。",
+      "otherProvider": "第三方账号",
+      "blocked": {
+        "self": "这是你自己。密码在「我的」里改。",
+        "admin": "admin 的密码不能在这里重置：拿到设定码的人就能登录这个账号。",
+        "third_party": "用 {provider} 登录，没有密码。",
+        "disabled": "这个账号已停用，设了密码也登不进来。"
+      }
+    },
+    "locks": {
+      "title": "锁着的",
+      "until": "锁到 <at></at>",
+      "account": "{username} 连错太多次",
+      "address": "从这里登录连错太多次",
+      "unlock": "解开",
+      "unlocked": "已经解开了",
+      "unknown": "另有 {n} 个登录名也锁着，没有这样的账号。不显示是哪些：可能是误填的密码。"
+    },
+    "mail": {
+      "title": "发信",
+      "days": "近 {n} 天",
+      "sent": "寄出 {n} 封，",
+      "failed": "没寄出去 {n} 封",
+      "lastSent": "最近一封：{when}",
+      "neverSent": "还没有寄出过",
+      "notConfigured": "这个环境没有配置发信：注册、找回、改密码、换邮箱都用不了。",
+      "unavailable": "暂时取不到",
+      "letters": {
+        "register": "注册验证码",
+        "recovery": "找回密码",
+        "passwordCode": "改密码的验证码",
+        "emailCode": "换邮箱的验证码",
+        "setupCode": "设定码",
+        "existingAccount": "提醒：邮箱已有账号",
+        "passwordChanged": "通知：密码已更改",
+        "recovered": "通知：密码已重设",
+        "passwordSet": "通知：密码已设好",
+        "resetStarted": "通知：管理员发起重置",
+        "emailChanged": "通知：邮箱已更改",
+        "other": "其他的信"
+      },
+      "causes": {
+        "unreachable": "连不上发信服务器",
+        "insecure": "发信服务器的加密不对",
+        "auth": "发信账号没通过认证",
+        "refused": "发信服务器拒收",
+        "timeout": "等发信服务器超时",
+        "other": "原因不明，看日志"
+      }
+    }
   },
   "me": {
     "title": "我的",

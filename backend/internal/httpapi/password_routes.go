@@ -36,3 +36,14 @@ func PublicPasswordRoutes() []string {
 		PasswordLoginPath, accountOptionsPath, registrationCodePath, registerPath, recoveryCodePath, recoveryCompletePath, setupPasswordPath,
 	}
 }
+
+// AccountAdminRoutes 管理员管用户名 + 密码账号的端点，也归同一个开关。写法见 httpauth.HideRoutes。
+//
+// 列表（GET /admin/users）与档位（PUT …/tier）不在内：第三方账号也用得着，开关关着时照常。
+// ⚠️ 契约里 /admin/ 下新加的端点不归类，password_routes_test.go 会变红。
+func AccountAdminRoutes() []string {
+	return []string{
+		"POST /admin/users", "/admin/users/{userId}", "/admin/users/{userId}/setup-code", "/admin/users/{userId}/unlock",
+		"/admin/lockouts", "/admin/lockouts/addresses/unlock", "/admin/mail",
+	}
+}

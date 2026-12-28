@@ -72,6 +72,8 @@ type LocalAccounts struct {
 	Epochs localaccount.EpochStore
 	// Revocations 每个请求核对令牌用，记着几秒内查过的
 	Revocations *localaccount.RevocationChecker
+	// LoginCounters 登录失败的计数，管理员看谁锁着、解开时用
+	LoginCounters localaccount.CounterStore
 }
 
 // NewLocalAccounts 校验配置并装配，不访问网络、不读写数据库（表建没建由 CheckLocalSchema 核对）。
@@ -134,7 +136,7 @@ func NewLocalAccounts(cfg LocalConfig) (*LocalAccounts, error) {
 		return nil, fmt.Errorf("装配本地账号: %w", err)
 	}
 	return &LocalAccounts{
-		Accounts: accounts, Epochs: epochs,
+		Accounts: accounts, Epochs: epochs, LoginCounters: store,
 		Revocations: localaccount.NewRevocationChecker(epochs.recent(),
 			localaccount.WithRevocationEvents(events), localaccount.WithRevocationLogger(cfg.Log)),
 	}, nil

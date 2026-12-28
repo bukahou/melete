@@ -6,6 +6,10 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
 
+import { POST as createAccount } from "@/app/auth/admin/accounts/route";
+import { POST as issueCode } from "@/app/auth/admin/setup-code/route";
+import { POST as unlockUser } from "@/app/auth/admin/unlock/route";
+import { POST as unlockAddress } from "@/app/auth/admin/unlock-address/route";
 import { POST as changeEmail } from "@/app/auth/account/email/route";
 import { POST as mailEmailCode } from "@/app/auth/account/email/code/route";
 import { POST as rename } from "@/app/auth/account/name/route";
@@ -50,6 +54,43 @@ describe("账号的操作：浏览器 → 网页 → 接口", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     jar.clear();
+  });
+
+  describe("管理员的", () => {
+    it("建号：勾了才说确认过；设定码交给页面，不许缓存、不进日志", async () => {
+      signIn();
+      replies = { "/admin/users": () => [201, { user: { id: "u1" }, setupCode: { code: "SECRET-CODE" } }] };
+      const res = await ask(createAccount, { username: "aoi", email: "aoi@example.test", emailVerified: "yes", tier: "admin" });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toEqual({ user: { id: "u1" }, setupCode: { code: "SECRET-CODE" } });
+      expect(sent[0].body).toEqual({ username: "aoi", email: "aoi@example.test", emailVerified: true });
+      expect(sent[0].headers.get("authorization")).toMatch(/^Bearer /);
+      expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain("SECRET-CODE");
+      await ask(createAccount, { username: "aoi", emailVerified: "" });
+      expect(sent[1].body).toEqual({ username: "aoi", emailVerified: false });
+    });
+
+    it("要先确认本人的，把怎么确认带给页面", async () => {
+      signIn();
+      replies = { "/admin/users": () => [403, { message: "x", reason: "reauth_required", reauthMethod: "third_party" }] };
+      const res = await ask(createAccount, { username: "aoi" });
+      expect([res.status, await res.json()]).toEqual([403, { reason: "reauth_required", reauthMethod: "third_party" }]);
+    });
+
+    it("发设定码、解锁各到各的地址；编号当成一段，拐不到别处", async () => {
+      signIn();
+      replies = {
+        "/admin/users/u1/setup-code": () => [200, { setupCode: {} }], "/admin/users/u1/unlock": () => [200, { unlocked: true }],
+        "/admin/lockouts/addresses/unlock": () => [200, { unlocked: true }],
+      };
+      for (const suspected of ["yes", ""]) expect((await ask(issueCode, { userId: "u1", suspected })).status).toBe(200);
+      expect((await ask(unlockUser, { userId: "u1" })).status).toBe(200);
+      expect((await ask(unlockAddress, { address: "203.0.113.7" })).status).toBe(200);
+      expect(sent.map((s) => s.body)).toEqual([{ suspectedCompromise: true }, { suspectedCompromise: false }, {}, { address: "203.0.113.7" }]);
+      await ask(unlockUser, { userId: "u1/../../x?y=1" });
+      expect(sent.at(-1)?.path).toBe("/admin/users/u1%2F..%2F..%2Fx%3Fy%3D1/unlock");
+    });
   });
 
   describe("不用登录的", () => {

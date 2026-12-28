@@ -1,10 +1,11 @@
 import Link from "next/link";
 
-type Kind = "solid" | "outline";
+type Kind = "solid" | "outline" | "danger";
 type Size = "block" | "small";
 
 /**
- * 登录这一族页面与「我的」里账号那一段的按钮。solid = 这一屏最该点的那一个（⛔ 最多一个），其余 outline。
+ * 登录这一族页面、「我的」里账号那一段与管理页的按钮。solid = 这一屏最该点的那一个（⛔ 最多一个），其余 outline；
+ * danger = 会让别人马上用不了的（作废密码、退出设备）。
  * 触摸目标：整行的 46px，小的 38px。
  */
 function look(kind: Kind, size: Size): string {
@@ -12,6 +13,7 @@ function look(kind: Kind, size: Size): string {
   const sizes = { block: "min-h-[46px] w-full rounded-[9px] px-4 py-2 text-[0.91rem]", small: "min-h-[38px] rounded-[9px] px-4 py-1.5 text-[0.85rem]" };
   const kinds = {
     solid: "bg-accent text-accent-fg enabled:hover:opacity-90 [a&]:hover:opacity-90",
+    danger: "border border-warn bg-tile text-warn enabled:hover:bg-[color-mix(in_oklab,var(--color-warn)_8%,transparent)]",
     outline: "border border-line bg-tile text-ink enabled:hover:bg-accent-soft [a&]:hover:bg-accent-soft",
   };
   return `${base} ${sizes[size]} ${kinds[kind]}`;

@@ -118,19 +118,7 @@ func (s *Server) ListAdminUsers(ctx context.Context, req api.ListAdminUsersReque
 	}
 	out := api.ListAdminUsers200JSONResponse{Items: make([]api.AdminUser, 0, len(users)), Total: total, Page: page, PageSize: size}
 	for _, u := range users {
-		item := api.AdminUser{
-			Id: string(u.ID), DisplayName: u.DisplayName, Tier: api.Tier(u.Tier),
-			CreatedAt: u.CreatedAt, LastLoginAt: u.LastLoginAt,
-		}
-		if u.Email != "" {
-			email := u.Email
-			item.Email = &email
-		}
-		if u.AvatarURL != "" {
-			avatar := u.AvatarURL
-			item.AvatarUrl = &avatar
-		}
-		out.Items = append(out.Items, item)
+		out.Items = append(out.Items, toAdminUser(u))
 	}
 	return out, nil
 }

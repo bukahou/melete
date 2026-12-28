@@ -70,7 +70,7 @@ func (l language) validFor(d time.Duration) string {
 // fill 把文字里的占位换成这封信的值，断成一截一截的。
 func fill(text, valid string, m messages.Message) []run {
 	values := map[string]run{
-		"{valid}": {"", valid}, "{identifier}": {"strong", m.Identifier}, "{code}": {"mono", strings.Join(groupsOfFive(m.Code), " ")},
+		"{valid}": {"", valid}, "{identifier}": {"strong", m.Identifier}, "{code}": {"mono", SpacedCode(m.Code)},
 	}
 	var runs []run
 	for text != "" {

@@ -12,7 +12,9 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/bukahou/akasha/pkg/idp/conformance/fakeupstream"
 	"github.com/bukahou/melete/backend/internal/account"
+	"github.com/bukahou/melete/backend/internal/config"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -266,4 +268,15 @@ func TestPasswordLoginResponseShapeIntegration(t *testing.T) {
 	}
 	in := e.pair(body)
 	e.mustRenew("密码登录的会话", in.refresh)
+}
+
+// browserLogin 这个人经某个上游登录一次，返回账号编号。
+func (e *loginEnv) browserLogin(upstream *fakeupstream.Server, label string) string {
+	e.t.Helper()
+	route := config.SocialLoginGoogle
+	if upstream == e.akasha {
+		route = config.SocialLoginAkasha
+	}
+	e.deploy(loginOptions{route: route})
+	return e.redeem(e.browser().signIn(upstream, e.person(label), "/")).accountID
 }

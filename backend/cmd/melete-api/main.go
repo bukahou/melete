@@ -22,6 +22,7 @@ import (
 
 	"github.com/bukahou/melete/backend/internal/access"
 	"github.com/bukahou/melete/backend/internal/account"
+	"github.com/bukahou/melete/backend/internal/accountadmin"
 	"github.com/bukahou/melete/backend/internal/api"
 	"github.com/bukahou/melete/backend/internal/auth"
 	"github.com/bukahou/melete/backend/internal/bank"
@@ -35,6 +36,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/httplocale"
 	"github.com/bukahou/melete/backend/internal/identitykernel"
 	"github.com/bukahou/melete/backend/internal/mailer"
+	"github.com/bukahou/melete/backend/internal/maillog"
 	"github.com/bukahou/melete/backend/internal/platform/database"
 	"github.com/bukahou/melete/backend/internal/question"
 	"github.com/bukahou/melete/backend/internal/session"
@@ -112,16 +114,13 @@ type app struct {
 	handler http.Handler
 	login   *thirdPartyLogin
 	local   *identitykernel.LocalAccounts
+	cleanup []cleanupTask
 }
 
-// runBackground 取上游的发现文档；每小时清一轮内核表里过期的数据。都到 ctx 取消为止。
+// runBackground 取上游的发现文档；每小时清一轮过期的数据。都到 ctx 取消为止。
 func (a *app) runBackground(ctx context.Context, log *slog.Logger) {
 	a.login.run(ctx)
-	go func() {
-		if err := a.local.RunMaintenance(ctx); err != nil {
-			log.Error("内核表的清理停了，过期的数据会越积越多", "err", err)
-		}
-	}()
+	go cleanRegularly(ctx, a.cleanup, log)
 }
 
 // settle 停止接请求之后等在途的信发完：不等的话就丢了，内核不重发。
@@ -147,11 +146,11 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 	if err := identitykernel.CheckLocalSchema(schemaCtx, db.DB); err != nil {
 		return nil, err
 	}
-	sessions, localStore, accountRepo := session.NewStore(db), account.NewLocalStore(db), account.NewMySQLRepository(db)
+	sessions, localStore, accountRepo, mails := session.NewStore(db), account.NewLocalStore(db), account.NewMySQLRepository(db), maillog.NewStore(db)
 	local, err := identitykernel.NewLocalAccounts(identitykernel.LocalConfig{
 		Store: localStore, DB: db.DB, Revoker: sessions,
 		CodeKey: []byte(cfg.VerificationPepper), RootSecret: cfg.JWTSecret, Breach: ext.breach,
-		Registration: registrationModes[cfg.Registration], Mail: newMailSender(cfg, ext.mailRoots, log),
+		Registration: registrationModes[cfg.Registration], Mail: newMailSender(cfg, ext.mailRoots, mails, log),
 		MailHourlyLimit: cfg.MailHourlyLimit, SiteURL: cfg.WebOrigin, Log: log,
 	})
 	if err != nil {
@@ -173,7 +172,17 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 		return nil, err
 	}
 
-	server := httpapi.NewServer(bankSvc, questionSvc, studySvc, glossary.NewService(db), access.NewService(db), authSvc, credentialsSvc, log)
+	accessSvc := access.NewService(db)
+	adminSvc, err := accountadmin.NewService(accountadmin.Config{
+		Kernel: local.Admin, Users: accessSvc, Self: credentialsSvc, Sessions: sessions,
+		Counters: accountadmin.NewCounterStore(db), LoginCounters: local.LoginCounters, Rules: local.ThrottleRules(),
+		Mail: mails, MailConfigured: cfg.MailConfigured(), SiteURL: cfg.WebOrigin, Log: log,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	server := httpapi.NewServer(bankSvc, questionSvc, studySvc, glossary.NewService(db), accessSvc, authSvc, credentialsSvc, adminSvc, log)
 
 	r := chi.NewRouter()
 	// ⚠️ 刻意【不用】middleware.RealIP：它信任谁都能写的 X-Forwarded-For。来源地址只认 clientsource 那一个头。
@@ -205,7 +214,8 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 		publicPaths = append(publicPaths, apiBase+p)
 	}
 
-	// 用户名 + 密码账号：开关没打开时，这一族端点一律 404（清单见 httpapi.PasswordRoutes）。启动时打一行，开没开看日志就知道。
+	// 用户名 + 密码账号：开关没打开时，这一族端点一律 404（清单见 httpapi.PasswordRoutes 与 AccountAdminRoutes）。
+	// 启动时打一行，开没开看日志就知道。
 	var passwordPaths []string
 	for _, p := range httpapi.PasswordRoutes() {
 		passwordPaths = append(passwordPaths, apiBase+p)
@@ -220,11 +230,11 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 	r.Route(apiBase, func(v1 chi.Router) {
 		// 次序：先限量（请求体、按来源限频率）→ 再认证 → 再做事
 		v1.Use(httpauth.LimitBody(maxBodyBytes))
-		v1.Use(httpauth.NoStore(apiBase + "/auth/"))
+		v1.Use(httpauth.NoStore(apiBase+"/auth/", apiBase+"/admin/"))
 		v1.Use(clientsource.Middleware)
 		// 没打开的功能 ⇒ 404。⚠️ 必须排在限频率与认证之前（理由见 HidePaths）
 		if !cfg.PasswordLoginEnabled() {
-			v1.Use(httpauth.HidePaths(passwordPaths...))
+			v1.Use(httpauth.HidePaths(passwordPaths...), httpauth.HideRoutes(apiBase, httpapi.AccountAdminRoutes()...))
 		}
 		v1.Use(httpapi.LimitLogins(httpapi.LoginQuotas{
 			Password: cfg.LimitPasswordLogin, Registration: cfg.LimitRegistration, Recovery: cfg.LimitRecovery, SocialStart: cfg.LimitSocialStart,
@@ -238,7 +248,11 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 		login.register(v1)
 		api.HandlerFromMux(httpapi.NewHandler(server), v1)
 	})
-	return &app{handler: r, login: login, local: local}, nil
+	return &app{handler: r, login: login, local: local, cleanup: []cleanupTask{
+		{"身份内核的计数、验证码与流程", func(ctx context.Context) error { _, err := local.PurgeExpired(ctx); return err }},
+		{"过期很久的会话", func(ctx context.Context) error { _, err := sessions.PurgeExpired(ctx); return err }},
+		{"寄信的记录", func(ctx context.Context) error { _, err := mails.PurgeExpired(ctx); return err }},
+	}}, nil
 }
 
 // registrationModes 配置里的写法 → 身份内核的。
@@ -248,13 +262,13 @@ var registrationModes = map[config.RegistrationMode]localaccount.RegistrationMod
 }
 
 // newMailSender 发信；没配时是 nil，注册、找回、改密码、换邮箱回「现在发不出邮件」。
-func newMailSender(cfg *config.Config, roots *x509.CertPool, log *slog.Logger) localaccount.MessageSender {
+func newMailSender(cfg *config.Config, roots *x509.CertPool, deliveries mailer.DeliveryLog, log *slog.Logger) localaccount.MessageSender {
 	if !cfg.MailConfigured() {
 		return nil // ⛔ 不能返回一个空的 *LetterSender：装进接口就不是 nil 了，内核会以为配了
 	}
 	return mailer.NewLetterSender(mailer.SMTPConfig{
 		Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, From: cfg.SMTPFrom, Roots: roots,
-	}, cfg.WebOrigin, log)
+	}, cfg.WebOrigin, deliveries, log)
 }
 
 // serve 监听端口，直到收到退出信号、在途请求收尾为止。

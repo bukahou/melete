@@ -150,7 +150,7 @@ export function passwordSet(answer: ApiAnswer): NextResponse {
 export function memberAnswer(done: MemberAnswer, answerWith: (body: Record<string, unknown>) => Record<string, unknown> = () => ({})): NextResponse {
   if (done.signedOut) return signedOutAnswer();
   const { answer, renewed } = done;
-  const out = answer.status === 200 || answer.status === 204 ? succeeded(answerWith(answer.body ?? {})) : refused(answer);
+  const out = answer.status >= 200 && answer.status < 300 ? succeeded(answerWith(answer.body ?? {})) : refused(answer);
   if (renewed) commitSignIn(out, renewed);
   return out;
 }

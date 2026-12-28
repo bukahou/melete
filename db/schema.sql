@@ -377,6 +377,9 @@ CREATE TABLE IF NOT EXISTS user_sessions (
 -- ⚠️ melete 初始权限集为空，表照建（用户裁决 ④）：
 --    DDL 是三家共享模板，建了将来加权限零改表；不建则验收覆盖不到 §22.4。
 -- ⭐ 2026-10-08 起有 granted_by：三档用户的升降级由 admin 在 web 上做，要记是谁做的（P9 #27）。
+-- ⚠️ 直接写库给一个用户名 + 密码的账号 user:manage 时，把他待用的设定码一并删掉：先写权限，再
+--    DELETE FROM idp_local_codes WHERE purpose = 'setup_password' AND subject = '<账号编号，带连字符的写法>';
+--    拿着设定码的人能设那个账号的密码。应用里给不了别人这个权限。
 CREATE TABLE IF NOT EXISTS user_permissions (
   user_id     BINARY(16)  NOT NULL,
   permission  VARCHAR(64) NOT NULL,   -- <资源>:<动作>，或单个 *
@@ -414,6 +417,19 @@ CREATE TABLE IF NOT EXISTS upstream_identities (
   PRIMARY KEY (provider, subject),
   KEY idx_upstream_identity_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- ── mail_deliveries（寄信的记录）──────────────────────────────────
+-- 每往发信服务器交一封记一行，给管理员看发信好不好。信在回答之后才寄，页面上看不出没寄出去。
+-- ⛔ 不记收件地址与信的内容。保留多久、最多多少行见 internal/maillog，每小时清一次。
+CREATE TABLE IF NOT EXISTS mail_deliveries (
+  id       BINARY(16)  NOT NULL,   -- UUIDv7
+  sent_at  DATETIME    NOT NULL,
+  letter   VARCHAR(64) NOT NULL,   -- 哪种信，如 code:register、notice:email_changed
+  locale   VARCHAR(16) NOT NULL,   -- 用哪种语言写的
+  failure  VARCHAR(32) NULL,       -- 没寄出去的原因大类；NULL = 发信服务器收下了
+  PRIMARY KEY (id),
+  KEY idx_mail_sent_at (sent_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ── 身份内核（akasha pkg/idp/localaccount）的表 ────────────────────
 -- 登录失败与发码的计数、验证码、流程状态、吊销纪元。

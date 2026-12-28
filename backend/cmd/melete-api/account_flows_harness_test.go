@@ -52,7 +52,7 @@ func (r reply) in() signedIn {
 	return signedIn{r.Session.AccountID, r.Session.AccessToken, r.Session.RefreshToken}
 }
 
-// send 调一个接口；/auth/ 下的回答都不许缓存，每次都核对。
+// send 调一个接口；/auth/ 与 /admin/ 下的回答都不许缓存，每次都核对。
 func (e *loginEnv) send(v visitor, method, path string, payload body) reply {
 	e.t.Helper()
 	if payload == nil {
@@ -87,7 +87,7 @@ func (e *loginEnv) send(v visitor, method, path string, payload body) reply {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	if strings.HasPrefix(path, "/auth/") && resp.StatusCode != http.StatusNotFound && resp.Header.Get("Cache-Control") != "no-store" {
+	if (strings.HasPrefix(path, "/auth/") || strings.HasPrefix(path, "/admin/")) && resp.StatusCode != http.StatusNotFound && resp.Header.Get("Cache-Control") != "no-store" {
 		e.t.Errorf("%s 的回答能被缓存", path)
 	}
 	out := reply{status: resp.StatusCode, raw: string(answer)}
