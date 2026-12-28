@@ -329,9 +329,14 @@ func TestPasswordSetWhileOthersRenewIntegration(t *testing.T) {
 		var wg sync.WaitGroup
 		var mu sync.Mutex
 		issued := []string{mine.AccessToken}
+		keep := func(access string) {
+			mu.Lock()
+			defer mu.Unlock()
+			issued = append(issued, access)
+		}
 		for i := range 3 {
 			device := e.mustLogIn(e.source(i+1), a.username, current, "").in()
-			issued = append(issued, device.access)
+			keep(device.access)
 			wg.Go(func() {
 				for {
 					select {
@@ -346,9 +351,7 @@ func TestPasswordSetWhileOthersRenewIntegration(t *testing.T) {
 					var next struct{ AccessToken, RefreshToken string }
 					_ = json.Unmarshal(raw, &next)
 					device.refresh = next.RefreshToken
-					mu.Lock()
-					issued = append(issued, next.AccessToken)
-					mu.Unlock()
+					keep(next.AccessToken)
 				}
 			})
 		}
@@ -356,9 +359,7 @@ func TestPasswordSetWhileOthersRenewIntegration(t *testing.T) {
 		wg.Go(func() {
 			time.Sleep(time.Duration(round*8) * time.Millisecond)
 			if late := e.passwordLogin(e.source(5), a.username, old, ""); late.status == http.StatusOK {
-				mu.Lock()
-				issued = append(issued, late.AccessToken)
-				mu.Unlock()
+				keep(late.AccessToken)
 			}
 		})
 		current = newPassword + strings.Repeat("x", round+1)
