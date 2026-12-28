@@ -197,15 +197,18 @@ func (r *mysqlRepository) TouchLogin(ctx context.Context, id string) error {
 	return nil
 }
 
-// UpstreamOf 直连上游的与经 akasha 的，身份各记在一张表里；一个账号只会在其中一张。
+// UpstreamOf 直连上游的与经 akasha 的，身份各记在一张表里；两张都有的（先经 akasha、后来改成直连的）算直连的那家。
+// ⚠️ 要写明次序：没有 ORDER BY 时，库交回哪一行是不定的。
 func (r *mysqlRepository) UpstreamOf(ctx context.Context, id string) (provider string, err error) {
 	bin, err := userid.Encode(id)
 	if err != nil {
 		return "", err
 	}
 	err = r.db.GetContext(ctx, &provider, `
-		SELECT provider FROM upstream_identities WHERE user_id = ?
-		UNION ALL SELECT provider FROM identities WHERE user_id = ? LIMIT 1`, bin, bin)
+		SELECT provider FROM (
+		  SELECT provider, 0 AS via_akasha FROM upstream_identities WHERE user_id = ?
+		  UNION ALL SELECT provider, 1 FROM identities WHERE user_id = ?
+		) known ORDER BY via_akasha, provider LIMIT 1`, bin, bin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

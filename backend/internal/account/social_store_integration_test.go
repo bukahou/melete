@@ -208,3 +208,30 @@ func TestSocialStoreConflictErrorsHideValuesIntegration(t *testing.T) {
 		}
 	}
 }
+
+// 先经 akasha、后来改成直连的账号，两张身份表都有行：说的是现在用的那一家。
+func TestUpstreamOfPrefersTheDirectOneIntegration(t *testing.T) {
+	db := testDB(t)
+	tag, ctx := socialTag(t, db), context.Background()
+	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM identities WHERE subject LIKE ?`, tag+"%") })
+	link := func(table, provider, id, subject string) {
+		t.Helper()
+		if _, err := db.Exec(`INSERT INTO `+table+` (provider, subject, user_id, created_at) VALUES (?, ?, ?, UTC_TIMESTAMP())`, provider, subject, userid.UserID(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for label, c := range map[string]struct{ viaAkasha, direct, want string }{
+		"both": {"akasha", "google", "google"}, "akasha": {"akasha", "", "akasha"}, "direct": {"", "google", "google"}, "none": {"", "", ""},
+	} {
+		id := insertUser(t, db, tag+"-"+label, KindThirdParty, StatusActive, false)
+		if c.viaAkasha != "" {
+			link("identities", c.viaAkasha, id, tag+"-a-"+label)
+		}
+		if c.direct != "" {
+			link("upstream_identities", c.direct, id, tag+"-d-"+label)
+		}
+		if got, err := NewMySQLRepository(db).UpstreamOf(ctx, id); err != nil || got != c.want {
+			t.Errorf("%s：上游是 %q（%v），期望 %q", label, got, err, c.want)
+		}
+	}
+}
