@@ -39,6 +39,12 @@ const (
 // siteURL ⛔ 只取自配置，不取自请求的 Host：那是申请的人随便写的，本人点开就把随机串交给了他。
 func RecoveryLink(siteURL, token string) string { return siteURL + recoveryPath + "#token=" + token }
 
+// SetupURL 凭设定码设密码的那一页，⛔ 不带设定码与登录名：网址会进日志与浏览记录。
+func SetupURL(siteURL string) string { return siteURL + setupPath }
+
+// SpacedCode 设定码五个字一组，信里与管理页上同一种写法。
+func SpacedCode(code string) string { return strings.Join(groupsOfFive(code), " ") }
+
 // Composer 按本站的文字与版式写信。
 type Composer struct{ siteURL string }
 

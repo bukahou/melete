@@ -152,12 +152,16 @@ func TestDirectLoginReturnTargetsIntegration(t *testing.T) {
 		"https://evil.example.test/":  {webOrigin + "/auth/callback", ""},
 		"//evil.example.test":         {webOrigin + "/auth/callback", ""},
 		"melete://auth/callback.evil": {webOrigin + "/auth/callback", ""},
+		"/auth/callback?attempt=a1":   {webOrigin + "/auth/callback", ""},
 	} {
 		landing := e.browser().signIn(e.google, who, next)
 		base, _, _ := strings.Cut(landing.String(), "?")
 		base, _, _ = strings.Cut(base, "#")
 		if base != want.base || landing.Query().Get("next") != want.next {
 			t.Errorf("next=%q：落在 %s，带回 next=%q；期望 %q，%q", next, base, landing.Query().Get("next"), want.base, want.next)
+		}
+		if strings.Contains(next, "attempt") && (landing.Query().Get("attempt") != "a1" || landing.Query().Get("ticket") == "") {
+			t.Errorf("网页挂在回调地址上的没有原样带回：%s", landing.Redacted())
 		}
 	}
 }
@@ -166,8 +170,9 @@ func TestDirectLoginReturnTargetsIntegration(t *testing.T) {
 func TestDirectLoginCancelledIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{})
 	for next, want := range map[string]string{
-		"/banks/x":   webOrigin + "/auth/login?oidc_error=cancelled",
-		nativeReturn: nativeReturn + "?oidc_error=cancelled",
+		"/banks/x":                  webOrigin + "/auth/login?oidc_error=cancelled",
+		"/auth/callback?attempt=a1": webOrigin + "/auth/callback?attempt=a1&oidc_error=cancelled",
+		nativeReturn:                nativeReturn + "?oidc_error=cancelled",
 	} {
 		b := e.browser()
 		landsOn(t, b.cancel(b.leave(next)), want)

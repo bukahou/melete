@@ -13,6 +13,7 @@ import (
 	"github.com/bukahou/akasha/pkg/idp/localaccount"
 
 	"github.com/bukahou/melete/backend/internal/access"
+	"github.com/bukahou/melete/backend/internal/accountadmin"
 	"github.com/bukahou/melete/backend/internal/api"
 	"github.com/bukahou/melete/backend/internal/auth"
 	"github.com/bukahou/melete/backend/internal/bank"
@@ -38,16 +39,19 @@ type Server struct {
 	auth *auth.Service
 	// credentials 用户名 + 密码账号自己能做的事
 	credentials *credentials.Service
-	log         *slog.Logger
+	// accountAdmin 管理员管用户名 + 密码的账号
+	accountAdmin *accountadmin.Service
+	log          *slog.Logger
 }
 
 func NewServer(
 	banks bank.Service, questions question.Service, studies study.Service, glossarySvc glossary.Service,
-	accessSvc access.Service, authSvc *auth.Service, credentialsSvc *credentials.Service, log *slog.Logger,
+	accessSvc access.Service, authSvc *auth.Service, credentialsSvc *credentials.Service,
+	adminSvc *accountadmin.Service, log *slog.Logger,
 ) *Server {
 	return &Server{
 		banks: banks, questions: questions, studies: studies, glossary: glossarySvc, access: accessSvc,
-		auth: authSvc, credentials: credentialsSvc, log: log,
+		auth: authSvc, credentials: credentialsSvc, accountAdmin: adminSvc, log: log,
 	}
 }
 

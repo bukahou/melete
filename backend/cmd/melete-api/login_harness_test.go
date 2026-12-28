@@ -54,7 +54,8 @@ type loginEnv struct {
 	logs           *lockedBuffer
 	log            *slog.Logger
 	handler        atomic.Pointer[http.Handler]
-	app            *app // 正在跑的那一份装配
+	app            *app      // 正在跑的那一份装配
+	started        time.Time // 用例开始的时刻，到秒
 }
 
 type loginOptions struct {
@@ -91,6 +92,7 @@ func newLoginEnv(t *testing.T, opts loginOptions) *loginEnv {
 	e := &loginEnv{
 		t: t, db: db, google: fakeupstream.New(t), akasha: fakeupstream.New(t), mail: smtptest.New(t),
 		tag: fmt.Sprintf("rt%d", time.Now().UnixNano()), logs: &lockedBuffer{},
+		started: time.Now().UTC().Truncate(time.Second),
 	}
 	e.log = slog.New(slog.NewJSONHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	previous := slog.Default()
@@ -219,7 +221,8 @@ func (e *loginEnv) deleteRows() {
 	_, _ = e.db.Exec("DELETE FROM idp_local_codes WHERE subject LIKE ?", "%"+e.tag+"%") // 注册的验证码记在邮箱名下
 	// 失败计数的键：登录名、它折叠大小写之后的写法（前面有别的字节），与本用例独有的来源
 	_, _ = e.db.Exec("DELETE FROM idp_local_counters WHERE counter_key LIKE ? OR counter_key LIKE ?", "%"+e.tag+"%", "%"+e.network()+"%")
-	for _, table := range []string{"user_sessions", "attempt", "card"} {
+	_, _ = e.db.Exec("DELETE FROM mail_deliveries WHERE sent_at >= ?", e.started) // 没有别的记号：本用例跑的这段时间里记下的
+	for _, table := range []string{"user_sessions", "attempt", "card", "user_permissions"} {
 		_, _ = e.db.Exec("DELETE FROM "+table+" WHERE user_id IN ("+mine+")", e.tag+"%")
 	}
 	for _, table := range []string{"identities", "upstream_identities"} {

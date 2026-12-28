@@ -362,3 +362,43 @@ func TestRekeyIntegration(t *testing.T) {
 		t.Error("读到了别人的会话")
 	}
 }
+
+// 过期很久的会话删掉；还有效的、刚结束的留着。登出的行跟着它原来的有效期走。
+func TestPurgeExpiredIntegration(t *testing.T) {
+	s, ids := people(t, 1)
+	now := time.Now().UTC()
+	kept := map[string]bool{}
+	for label, c := range map[string]struct {
+		expires time.Time
+		revoked any
+		keep    bool
+	}{
+		"还有效":         {now.Add(time.Hour), nil, true},
+		"昨天过期":        {now.Add(-24 * time.Hour), nil, true},
+		"过期 29 天":     {now.Add(-29 * 24 * time.Hour), nil, true},
+		"过期 31 天":     {now.Add(-31 * 24 * time.Hour), nil, false},
+		"刚登出":         {now.Add(29 * 24 * time.Hour), now, true},
+		"登出很久，也过期很久了": {now.Add(-31 * 24 * time.Hour), now.Add(-50 * 24 * time.Hour), false},
+	} {
+		_, made, err := s.Create(context.Background(), ids[0], Origin{}, label, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.Exec("UPDATE user_sessions SET expires_at = ?, revoked_at = ? WHERE id = ?", c.expires, c.revoked, userid.UserID(made.ID)); err != nil {
+			t.Fatal(err)
+		}
+		kept[label] = c.keep
+	}
+	if n, err := s.PurgeExpired(context.Background()); err != nil || n < 2 {
+		t.Errorf("删了 %d 条，%v", n, err)
+	}
+	var left []string
+	if err := s.db.Select(&left, "SELECT device_info FROM user_sessions WHERE user_id = ?", userid.UserID(ids[0])); err != nil {
+		t.Fatal(err)
+	}
+	for label, keep := range kept {
+		if slices.Contains(left, label) != keep {
+			t.Errorf("%s：该留下 = %v，实际相反", label, keep)
+		}
+	}
+}

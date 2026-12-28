@@ -11,6 +11,7 @@ package httpauth
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/bukahou/melete/backend/internal/auth"
@@ -122,13 +123,37 @@ func HidePaths(paths ...string) func(http.Handler) http.Handler {
 	}
 }
 
-// NoStore 这个前缀下的回答都不许缓存：里面有令牌、设备凭据，或看得出一个人的账号。
-//
-// ⭐ 按前缀、不逐条列：漏登记一条的后果在这里是「多禁了一个缓存」，反过来才是令牌留在别人的缓存里。
-func NoStore(prefix string) func(http.Handler) http.Handler {
+// HideRoutes 同 HidePaths，给两种写不成一个完整路径的：路径里有编号的（/admin/users/{userId}/unlock），
+// 与同一个地址上只藏某个方法的（POST /admin/users）。写法同 http.ServeMux，base 是 API 的根路径。
+func HideRoutes(base string, patterns ...string) func(http.Handler) http.Handler {
+	hidden := http.NewServeMux()
+	for _, p := range patterns {
+		method, path, both := strings.Cut(p, " ")
+		if !both {
+			method, path = "", p
+		}
+		hidden.Handle(strings.TrimSpace(method+" "+base+path), http.NotFoundHandler())
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, prefix) {
+			trimmed := r.Clone(r.Context())
+			trimmed.URL.Path = strings.TrimSuffix(r.URL.Path, "/")
+			if _, pattern := hidden.Handler(trimmed); pattern != "" {
+				writeJSONError(w, http.StatusNotFound, "未找到")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// NoStore 这几个前缀下的回答都不许缓存：里面有令牌、设备凭据、设定码，或看得出一个人的账号。
+//
+// ⭐ 按前缀、不逐条列：漏登记一条的后果在这里是「多禁了一个缓存」，反过来才是令牌留在别人的缓存里。
+func NoStore(prefixes ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(r.URL.Path, p) }) {
 				w.Header().Set("Cache-Control", "no-store")
 			}
 			next.ServeHTTP(w, r)

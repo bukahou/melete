@@ -14,6 +14,34 @@ import (
 // 「这条会话不久前认证过」：做要紧的事（换邮箱）之前要。登录被人偷走时，光有令牌做不了这些。
 // 认证时刻记在服务端的会话行里（登录、确认本人时写），⛔ 不听客户端说。
 
+// ReauthRequired 要先确认是本人，与怎么确认。
+type ReauthRequired struct {
+	// ThirdParty 第三方账号没有密码：再走一次第三方登录
+	ThirdParty bool
+}
+
+func (*ReauthRequired) Error() string { return "要先确认是本人" }
+
+func (*ReauthRequired) Unwrap() error {
+	return localaccount.NewError(localaccount.CodeReauthRequired, "这条会话不是不久前认证的")
+}
+
+// RequireRecent 这条会话不久前认证过没有；没有的返回 *ReauthRequired。两种账号都行。
+func (s *Service) RequireRecent(ctx context.Context, who Caller) error {
+	at, err := s.authenticatedAt(ctx, who)
+	if err != nil {
+		return err
+	}
+	if s.recentFor(at) > 0 {
+		return nil
+	}
+	user, err := s.local.GetLocalUser(ctx, kernel.UserID(who.UserID))
+	if err != nil {
+		return unavailable("读账号", err)
+	}
+	return &ReauthRequired{ThirdParty: user == nil}
+}
+
 // ErrSignedOut 手里这条会话已经在别处结束了：要重新登录。
 var ErrSignedOut = errors.New("这条会话已经结束")
 

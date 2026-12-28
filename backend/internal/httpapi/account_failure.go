@@ -14,6 +14,7 @@ import (
 	"github.com/bukahou/akasha/pkg/idp/localaccount"
 
 	"github.com/bukahou/melete/backend/internal/api"
+	"github.com/bukahou/melete/backend/internal/credentials"
 	"github.com/bukahou/melete/backend/internal/sourcelimit"
 )
 
@@ -60,21 +61,25 @@ var failureRules = map[localaccount.Code]failureRule{
 type accountFlow int
 
 const (
-	flowSignIn         accountFlow = iota // 密码登录
-	flowRegistration                      // 注册的两步
-	flowRecovery                          // 找回的两步，凭验证码
-	flowRecoveryLink                      // 找回的第二步，凭信里的链接
-	flowSetup                             // 凭设定码设密码
-	flowAccount                           // 已登录，从这里往下都是：看自己的账号
-	flowRename                            // 改名字
-	flowReauth                            // 确认是本人
-	flowPasswordChange                    // 改密码的两步
-	flowEmailChange                       // 换邮箱的两步
+	flowSignIn          accountFlow = iota // 密码登录
+	flowRegistration                       // 注册的两步
+	flowRecovery                           // 找回的两步，凭验证码
+	flowRecoveryLink                       // 找回的第二步，凭信里的链接
+	flowSetup                              // 凭设定码设密码
+	flowAccount                            // 已登录，从这里往下都是：看自己的账号
+	flowRename                             // 改名字
+	flowReauth                             // 确认是本人
+	flowPasswordChange                     // 改密码的两步
+	flowEmailChange                        // 换邮箱的两步
+	flowUserAdmin                          // 管理员：看用户、锁定、发信，解锁
+	flowAccountCreation                    // 管理员建号
+	flowSetupCode                          // 管理员发设定码
 )
 
 // allAccountFlows 穷举，给测试用。
 var allAccountFlows = []accountFlow{
 	flowSignIn, flowRegistration, flowRecovery, flowRecoveryLink, flowSetup, flowAccount, flowRename, flowReauth, flowPasswordChange, flowEmailChange,
+	flowUserAdmin, flowAccountCreation, flowSetupCode,
 }
 
 // signedIn 这种流程要登录才能走。
@@ -88,6 +93,10 @@ var flowMessages = map[accountFlow]map[localaccount.Code]string{
 	flowRename:       {localaccount.CodeInvalidRequest: invalidNameMessage},
 	flowReauth:       {localaccount.CodeInvalidCredentials: "密码不对"},
 	flowEmailChange:  {localaccount.CodeInvalidRequest: "和现在的邮箱一样"},
+	flowAccountCreation: {
+		localaccount.CodeInvalidRequest: invalidNameMessage, localaccount.CodeMethodNotAllowed: "这个环境不许新建账号",
+	},
+	flowSetupCode: {localaccount.CodeMethodNotAllowed: "不能给这个账号发设定码"},
 }
 
 const invalidNameMessage = "名字太长，或里面有不能用的字符"
@@ -126,8 +135,11 @@ func accountFailure(ctx context.Context, log *slog.Logger, op string, err error,
 	case localaccount.CodeThrottled:
 		out.body.RetryAfter = new(sourcelimit.WholeSeconds(max(known.RetryAfter, shortestRetryAfter)))
 	case localaccount.CodeReauthRequired:
-		// 现在要先确认本人的只有换邮箱，而它只给用户名 + 密码的账号
+		// 没说是哪一种的来自换邮箱，它只给用户名 + 密码的账号
 		out.body.ReauthMethod = new(api.ReauthMethodPassword)
+		if need, ok := errors.AsType[*credentials.ReauthRequired](err); ok && need.ThirdParty {
+			out.body.ReauthMethod = new(api.ReauthMethodThirdParty)
+		}
 	case localaccount.CodePasswordRejected:
 		if len(known.Problems) > 0 {
 			out.body.Message, out.body.Problems = passwordProblems(known.Problems)
@@ -212,6 +224,14 @@ func (f failureResponse) VisitSendEmailChangeCodeResponse(w http.ResponseWriter)
 func (f failureResponse) VisitConfirmEmailChangeResponse(w http.ResponseWriter) error {
 	return f.write(w)
 }
+
+func (f failureResponse) VisitCreateAdminUserResponse(w http.ResponseWriter) error { return f.write(w) }
+func (f failureResponse) VisitGetAdminUserResponse(w http.ResponseWriter) error    { return f.write(w) }
+func (f failureResponse) VisitIssueSetupCodeResponse(w http.ResponseWriter) error  { return f.write(w) }
+func (f failureResponse) VisitUnlockUserResponse(w http.ResponseWriter) error      { return f.write(w) }
+func (f failureResponse) VisitListLockoutsResponse(w http.ResponseWriter) error    { return f.write(w) }
+func (f failureResponse) VisitUnlockAddressResponse(w http.ResponseWriter) error   { return f.write(w) }
+func (f failureResponse) VisitGetMailReportResponse(w http.ResponseWriter) error   { return f.write(w) }
 
 // signedOut 做到一半，手里这条会话已经在别处结束了：与访问令牌失效是同一个回答，客户端照常去续期、续不上就重新登录。
 type signedOut struct{}

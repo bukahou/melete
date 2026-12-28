@@ -51,6 +51,14 @@ func IsNative(next string) bool {
 	return next == nativeCallback || strings.HasPrefix(next, nativeCallback+"?")
 }
 
+// IsWebCallback 这个回跳目标是不是网页收票据的那一页自己。
+//
+// 允许带查询串：网页在出发时把一个随机值挂在上面、在浏览器里也记一份，回来时核对是不是同一个浏览器 ——
+// 与原生 App 一样，next 本身就是终点。
+func IsWebCallback(next string) bool {
+	return next == webCallbackPath || strings.HasPrefix(next, webCallbackPath+"?")
+}
+
 // SafeNext 登录之后能不能回到 next：本站路径（判据用身份内核的那一份，不重写），或原生 App 的回调。
 func SafeNext(next string) bool {
 	return IsNative(next) || rp.DefaultSafeNext(next)
@@ -76,7 +84,8 @@ type Tokens struct {
 //   - 原生 App：整对令牌放在 fragment（#）里 —— fragment 不发给任何服务器，不进日志与 Referer；
 //     系统认证会话看到这个 scheme 就结束，并把整个地址交回 App。
 //   - 网页：只把 refresh token 当一次性票据放进查询串（web 的令牌存 httpOnly cookie，浏览器脚本不参与），
-//     web 服务端立刻拿它去 /auth/refresh 换一对新的 —— 换过之后地址里那张就作废了。
+//     web 服务端立刻拿它去 /auth/refresh 换一对新的 —— 换过之后地址里那张就作废了。next 是收票据的那一页自己时，
+//     它自带的查询串原样留着；是别的路径时放在 next 里带过去。
 func SuccessURL(webOrigin string, tokens Tokens, next string) string {
 	if IsNative(next) {
 		fragment := url.Values{}
@@ -85,6 +94,9 @@ func SuccessURL(webOrigin string, tokens Tokens, next string) string {
 		fragment.Set("expires_in", strconv.Itoa(tokens.ExpiresIn))
 		return next + "#" + fragment.Encode()
 	}
+	if IsWebCallback(next) {
+		return toWebCallback(webOrigin, next, "ticket", tokens.Refresh)
+	}
 	query := url.Values{"ticket": {tokens.Refresh}}
 	if next != "" {
 		query.Set("next", next)
@@ -92,14 +104,30 @@ func SuccessURL(webOrigin string, tokens Tokens, next string) string {
 	return onWeb(webOrigin, webCallbackPath, query)
 }
 
-// FailureURL 登录没成功时的跳转地址。发起方是原生 App 的送回 App（它收不到网页；next 自带的查询串不带回），
-// 其余落到网页的登录页。
+// FailureURL 登录没成功时的跳转地址。发起方是原生 App 的送回 App（它收不到网页；next 自带的查询串不带回）；
+// next 是网页收票据的那一页自己时回到它，由它决定再去哪；其余落到网页的登录页。
 func FailureURL(webOrigin string, reason Reason, next string) string {
 	query := url.Values{"oidc_error": {string(reason)}}
 	if IsNative(next) {
 		return nativeCallback + "?" + query.Encode()
 	}
+	if IsWebCallback(next) {
+		return toWebCallback(webOrigin, next, "oidc_error", string(reason))
+	}
 	return onWeb(webOrigin, webLoginPath, query)
+}
+
+// toWebCallback 回到收票据的那一页，留着它自带的查询串。name 已经有了的盖掉：⛔ 不能由发起的地址冒充结果。
+func toWebCallback(webOrigin, next, name, value string) string {
+	_, raw, _ := strings.Cut(next, "?")
+	query, err := url.ParseQuery(raw)
+	if err != nil { // 不成样子的不带回
+		query = url.Values{}
+	}
+	query.Del("ticket")
+	query.Del("oidc_error")
+	query.Set(name, value)
+	return onWeb(webOrigin, webCallbackPath, query)
 }
 
 func onWeb(webOrigin, path string, query url.Values) string {

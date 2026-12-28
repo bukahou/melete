@@ -84,6 +84,24 @@ func (e ActivityRange) Valid() bool {
 	}
 }
 
+// Defines values for AdminUserSignInMethod.
+const (
+	AdminUserSignInMethodPassword   AdminUserSignInMethod = "password"
+	AdminUserSignInMethodThirdParty AdminUserSignInMethod = "third_party"
+)
+
+// Valid indicates whether the value is a known member of the AdminUserSignInMethod enum.
+func (e AdminUserSignInMethod) Valid() bool {
+	switch e {
+	case AdminUserSignInMethodPassword:
+		return true
+	case AdminUserSignInMethodThirdParty:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AnswerClaimSource.
 const (
 	AnswerClaimSourceAiVerdict     AnswerClaimSource = "ai_verdict"
@@ -417,6 +435,81 @@ func (e Grade) Valid() bool {
 	}
 }
 
+// Defines values for MailFailureCause.
+const (
+	Auth        MailFailureCause = "auth"
+	Insecure    MailFailureCause = "insecure"
+	Other       MailFailureCause = "other"
+	Refused     MailFailureCause = "refused"
+	Timeout     MailFailureCause = "timeout"
+	Unreachable MailFailureCause = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the MailFailureCause enum.
+func (e MailFailureCause) Valid() bool {
+	switch e {
+	case Auth:
+		return true
+	case Insecure:
+		return true
+	case Other:
+		return true
+	case Refused:
+		return true
+	case Timeout:
+		return true
+	case Unreachable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MailLetter.
+const (
+	CodeChangeEmail         MailLetter = "code:change_email"
+	CodeChangePassword      MailLetter = "code:change_password"
+	CodeRecoverPassword     MailLetter = "code:recover_password"
+	CodeRegister            MailLetter = "code:register"
+	CodeSetupPassword       MailLetter = "code:setup_password"
+	NoticeEmailChanged      MailLetter = "notice:email_changed"
+	NoticeExistingAccount   MailLetter = "notice:existing_account"
+	NoticePasswordChanged   MailLetter = "notice:password_changed"
+	NoticePasswordSet       MailLetter = "notice:password_set"
+	NoticeRecoveryCompleted MailLetter = "notice:recovery_completed"
+	NoticeSetupIssued       MailLetter = "notice:setup_issued"
+)
+
+// Valid indicates whether the value is a known member of the MailLetter enum.
+func (e MailLetter) Valid() bool {
+	switch e {
+	case CodeChangeEmail:
+		return true
+	case CodeChangePassword:
+		return true
+	case CodeRecoverPassword:
+		return true
+	case CodeRegister:
+		return true
+	case CodeSetupPassword:
+		return true
+	case NoticeEmailChanged:
+		return true
+	case NoticeExistingAccount:
+		return true
+	case NoticePasswordChanged:
+		return true
+	case NoticePasswordSet:
+		return true
+	case NoticeRecoveryCompleted:
+		return true
+	case NoticeSetupIssued:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PassLineGapLine.
 const (
 	PassLine   PassLineGapLine = "pass"
@@ -585,6 +678,30 @@ func (e ScheduleResultState) Valid() bool {
 	case Relearning:
 		return true
 	case Review:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetupCodeBlock.
+const (
+	SetupCodeBlockAdmin      SetupCodeBlock = "admin"
+	SetupCodeBlockDisabled   SetupCodeBlock = "disabled"
+	SetupCodeBlockSelf       SetupCodeBlock = "self"
+	SetupCodeBlockThirdParty SetupCodeBlock = "third_party"
+)
+
+// Valid indicates whether the value is a known member of the SetupCodeBlock enum.
+func (e SetupCodeBlock) Valid() bool {
+	switch e {
+	case SetupCodeBlockAdmin:
+		return true
+	case SetupCodeBlockDisabled:
+		return true
+	case SetupCodeBlockSelf:
+		return true
+	case SetupCodeBlockThirdParty:
 		return true
 	default:
 		return false
@@ -911,22 +1028,61 @@ type ActivityStats struct {
 
 // AdminUser defines model for AdminUser.
 type AdminUser struct {
-	// AvatarUrl Akasha 带来的头像地址
+	// AvatarUrl 第三方账号带来的头像地址
 	AvatarUrl *string   `json:"avatarUrl,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 
-	// DisplayName Akasha 带来的显示名（没有则为用户名）。只用于辨认
+	// DisplayName 名字（没有则为用户名）。只用于辨认
 	DisplayName string `json:"displayName"`
 
-	// Email Akasha 带来的邮箱。只用于辨认，⛔ 不用于认证
+	// Email 第三方账号的来自上游，只用于辨认；用户名 + 密码的账号见 emailVerified
 	Email *string `json:"email,omitempty"`
+
+	// EmailVerified 用户名 + 密码的账号，邮箱确认过是本人的：能用它登录与找回密码。第三方账号总是 false
+	EmailVerified bool `json:"emailVerified"`
 
 	// Id 账号 id
 	Id          string     `json:"id"`
 	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
 
+	// PasswordSet 用户名 + 密码的账号设好密码了没有。没设的登不进来，要凭设定码设。第三方账号总是 false
+	PasswordSet bool `json:"passwordSet"`
+
+	// ProviderName 第三方登录的是哪一家，可以直接显示，如 Google。不知道的没有
+	ProviderName *string `json:"providerName,omitempty"`
+
+	// SignInMethod 用什么登录。没有 = 建号时没有记下
+	SignInMethod *AdminUserSignInMethod `json:"signInMethod,omitempty"`
+
 	// Tier 普通 · 高级 · admin（P9
 	Tier Tier `json:"tier"`
+
+	// Username 登录名；只有用户名 + 密码的账号才有
+	Username *string `json:"username,omitempty"`
+}
+
+// AdminUserSignInMethod 用什么登录。没有 = 建号时没有记下
+type AdminUserSignInMethod string
+
+// AdminUserCreated defines model for AdminUserCreated.
+type AdminUserCreated struct {
+	// SetupCode 一次性的设定码，连同要一起告诉本人的两样。⛔ 不缓存、不写日志、不放进网址
+	SetupCode *SetupCode `json:"setupCode,omitempty"`
+	User      AdminUser  `json:"user"`
+}
+
+// AdminUserDetail defines model for AdminUserDetail.
+type AdminUserDetail struct {
+	// ActiveSessions 登着几台设备
+	ActiveSessions int `json:"activeSessions"`
+
+	// Lockout 现在锁着
+	Lockout *Lockout `json:"lockout,omitempty"`
+
+	// SetupCodeBlocked 为什么不能给这个账号发设定码：`self` 自己的，在「我的」里改 · `admin` 对方是 admin · `third_party` 第三方账号没有密码 ·
+	// `disabled` 对方已停用
+	SetupCodeBlocked *SetupCodeBlock `json:"setupCodeBlocked,omitempty"`
+	User             AdminUser       `json:"user"`
 }
 
 // AdminUserPage defines model for AdminUserPage.
@@ -1375,6 +1531,73 @@ type GradeBand struct {
 	MinRate int `json:"minRate"`
 }
 
+// LockedUser defines model for LockedUser.
+type LockedUser struct {
+	DisplayName string `json:"displayName"`
+	Id          string `json:"id"`
+	Username    string `json:"username"`
+}
+
+// Lockout 现在锁着
+type Lockout struct {
+	// Failures 记着几次失败
+	Failures int `json:"failures"`
+
+	// LockedUntil 之后没有新的失败的话，这时自己解开
+	LockedUntil time.Time `json:"lockedUntil"`
+}
+
+// Lockouts defines model for Lockouts.
+type Lockouts struct {
+	Accounts []struct {
+		// Lockout 现在锁着
+		Lockout Lockout    `json:"lockout"`
+		User    LockedUser `json:"user"`
+	} `json:"accounts"`
+	Addresses []struct {
+		// Address 来源地址；IPv6 是一段（/64）的起始地址
+		Address string `json:"address"`
+
+		// Lockout 现在锁着
+		Lockout Lockout `json:"lockout"`
+	} `json:"addresses"`
+
+	// UnknownNames 另有几个登录名锁着、但没有这样的账号。⛔ 只给个数：可能是误填的密码
+	UnknownNames int `json:"unknownNames"`
+}
+
+// MailFailureCause `MailReport.recentFailures.cause` 现有的取值；同 AuthFailureReason，只用来穷举。
+// `unreachable` 连不上 · `insecure` 加密不对 · `auth` 发信账号没通过认证 · `refused` 服务器拒收 · `timeout` 等太久 · `other` 说不上来
+type MailFailureCause string
+
+// MailLetter `MailReport.recentFailures.letter` 现有的取值；同 AuthFailureReason，只用来穷举
+type MailLetter string
+
+// MailReport defines model for MailReport.
+type MailReport struct {
+	// Configured false = 这个环境没配发信，一封都不寄
+	Configured bool `json:"configured"`
+
+	// Days 下面两个数看的是近几天
+	Days   int `json:"days"`
+	Failed int `json:"failed"`
+
+	// LastSentAt 最近寄出去的一封，不限近几天；没有 = 保留着的记录里没有
+	LastSentAt *time.Time `json:"lastSentAt,omitempty"`
+
+	// RecentFailures 近几天没寄出去的，最近几封，新的在前
+	RecentFailures []struct {
+		At time.Time `json:"at"`
+
+		// Cause 没寄出去的原因大类；现有的见 MailFailureCause，以后会加
+		Cause string `json:"cause"`
+
+		// Letter 哪种信；现有的见 MailLetter，以后会加
+		Letter string `json:"letter"`
+	} `json:"recentFailures"`
+	Sent int `json:"sent"`
+}
+
 // MyAccess defines model for MyAccess.
 type MyAccess struct {
 	// Tier 普通 · 高级 · admin（P9
@@ -1393,6 +1616,20 @@ type MyProfile struct {
 
 	// Tier 普通 · 高级 · admin（P9
 	Tier Tier `json:"tier"`
+}
+
+// NewAdminUser defines model for NewAdminUser.
+type NewAdminUser struct {
+	Email *string `json:"email,omitempty"`
+
+	// EmailVerified 管理员确认过这个邮箱属于本人。是的话，本人才能用它登录与找回密码
+	EmailVerified *bool `json:"emailVerified,omitempty"`
+
+	// Name 显示的名字；不给就用用户名
+	Name *string `json:"name,omitempty"`
+
+	// Username 登录名，建好以后不能改。规则见 /auth/options
+	Username string `json:"username"`
 }
 
 // Overview defines model for Overview.
@@ -1881,6 +2118,40 @@ type SetSummary struct {
 	Total int `json:"total"`
 }
 
+// SetupCode 一次性的设定码，连同要一起告诉本人的两样。⛔ 不缓存、不写日志、不放进网址
+type SetupCode struct {
+	// Code 设定码，五个字一组；填的时候空格与大小写不用管
+	Code string `json:"code"`
+
+	// ExpiresIn 还有多少秒过期
+	ExpiresIn int `json:"expiresIn"`
+
+	// SetupUrl 本人在哪里设密码
+	SetupUrl string `json:"setupUrl"`
+
+	// Username 本人设密码时要填的登录名
+	Username string `json:"username"`
+}
+
+// SetupCodeBlock 为什么不能给这个账号发设定码：`self` 自己的，在「我的」里改 · `admin` 对方是 admin · `third_party` 第三方账号没有密码 ·
+// `disabled` 对方已停用
+type SetupCodeBlock string
+
+// SetupCodeIssued defines model for SetupCodeIssued.
+type SetupCodeIssued struct {
+	// SetupCode 一次性的设定码，连同要一起告诉本人的两样。⛔ 不缓存、不写日志、不放进网址
+	SetupCode SetupCode `json:"setupCode"`
+
+	// SignedOut 选了 suspectedCompromise 才有
+	SignedOut *struct {
+		// Complete false = 可能还有没退出的，过一会儿再发一次
+		Complete bool `json:"complete"`
+
+		// Devices 退出了几台设备
+		Devices int `json:"devices"`
+	} `json:"signedOut,omitempty"`
+}
+
 // SetupPasswordRequest defines model for SetupPasswordRequest.
 type SetupPasswordRequest struct {
 	// Code 设定码
@@ -2093,6 +2364,12 @@ type TopicTreeDomain struct {
 	} `json:"groups"`
 }
 
+// Unlocked defines model for Unlocked.
+type Unlocked struct {
+	// Unlocked false = 本来就没锁着
+	Unlocked bool `json:"unlocked"`
+}
+
 // AnyTagQuery defines model for AnyTagQuery.
 type AnyTagQuery = []int64
 
@@ -2135,10 +2412,21 @@ type SignInFailed = AuthFailure
 // accessTokenContextKey is the context key for accessToken security scheme
 type accessTokenContextKey string
 
+// UnlockAddressJSONBody defines parameters for UnlockAddress.
+type UnlockAddressJSONBody struct {
+	// Address /admin/lockouts 给的那个，原样交回来
+	Address string `json:"address"`
+}
+
 // ListAdminUsersParams defines parameters for ListAdminUsers.
 type ListAdminUsersParams struct {
 	Page     *int `form:"page,omitempty" json:"page,omitempty"`
 	PageSize *int `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+}
+
+// IssueSetupCodeJSONBody defines parameters for IssueSetupCode.
+type IssueSetupCodeJSONBody struct {
+	SuspectedCompromise *bool `json:"suspectedCompromise,omitempty"`
 }
 
 // SetUserTierJSONBody defines parameters for SetUserTier.
@@ -2285,6 +2573,15 @@ type GetMyTagStatsParams struct {
 // GetMyTagStatsParamsType defines parameters for GetMyTagStats.
 type GetMyTagStatsParamsType string
 
+// UnlockAddressJSONRequestBody defines body for UnlockAddress for application/json ContentType.
+type UnlockAddressJSONRequestBody UnlockAddressJSONBody
+
+// CreateAdminUserJSONRequestBody defines body for CreateAdminUser for application/json ContentType.
+type CreateAdminUserJSONRequestBody = NewAdminUser
+
+// IssueSetupCodeJSONRequestBody defines body for IssueSetupCode for application/json ContentType.
+type IssueSetupCodeJSONRequestBody IssueSetupCodeJSONBody
+
 // SetUserTierJSONRequestBody defines body for SetUserTier for application/json ContentType.
 type SetUserTierJSONRequestBody SetUserTierJSONBody
 
@@ -2341,12 +2638,33 @@ type ChooseMyBankJSONRequestBody ChooseMyBankJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// 用户列表（含档位）
+	// 现在锁着的账号与来源
+	// (GET /admin/lockouts)
+	ListLockouts(w http.ResponseWriter, r *http.Request)
+	// 提前解开一个来源的登录锁定
+	// (POST /admin/lockouts/addresses/unlock)
+	UnlockAddress(w http.ResponseWriter, r *http.Request)
+	// 最近寄信的情况
+	// (GET /admin/mail)
+	GetMailReport(w http.ResponseWriter, r *http.Request)
+	// 用户列表（含档位、各用什么登录）
 	// (GET /admin/users)
 	ListAdminUsers(w http.ResponseWriter, r *http.Request, params ListAdminUsersParams)
+	// 新建一个用户名 + 密码的账号
+	// (POST /admin/users)
+	CreateAdminUser(w http.ResponseWriter, r *http.Request)
+	// 一个用户
+	// (GET /admin/users/{userId})
+	GetAdminUser(w http.ResponseWriter, r *http.Request, userId string)
+	// 给一个用户名 + 密码的账号发设定码（重置密码）
+	// (POST /admin/users/{userId}/setup-code)
+	IssueSetupCode(w http.ResponseWriter, r *http.Request, userId string)
 	// 升级 / 降级（普通 ⇄ 高级）
 	// (PUT /admin/users/{userId}/tier)
 	SetUserTier(w http.ResponseWriter, r *http.Request, userId string)
+	// 提前解开一个账号的登录锁定
+	// (POST /admin/users/{userId}/unlock)
+	UnlockUser(w http.ResponseWriter, r *http.Request, userId string)
 	// 记录一次作答（揭晓即记录；对错由服务端按参考答案判定）
 	// (POST /attempts)
 	RecordAttempt(w http.ResponseWriter, r *http.Request)
@@ -2473,15 +2791,57 @@ type ServerInterface interface {
 
 type Unimplemented struct{}
 
-// 用户列表（含档位）
+// 现在锁着的账号与来源
+// (GET /admin/lockouts)
+func (_ Unimplemented) ListLockouts(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 提前解开一个来源的登录锁定
+// (POST /admin/lockouts/addresses/unlock)
+func (_ Unimplemented) UnlockAddress(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 最近寄信的情况
+// (GET /admin/mail)
+func (_ Unimplemented) GetMailReport(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 用户列表（含档位、各用什么登录）
 // (GET /admin/users)
 func (_ Unimplemented) ListAdminUsers(w http.ResponseWriter, r *http.Request, params ListAdminUsersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 新建一个用户名 + 密码的账号
+// (POST /admin/users)
+func (_ Unimplemented) CreateAdminUser(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 一个用户
+// (GET /admin/users/{userId})
+func (_ Unimplemented) GetAdminUser(w http.ResponseWriter, r *http.Request, userId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 给一个用户名 + 密码的账号发设定码（重置密码）
+// (POST /admin/users/{userId}/setup-code)
+func (_ Unimplemented) IssueSetupCode(w http.ResponseWriter, r *http.Request, userId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // 升级 / 降级（普通 ⇄ 高级）
 // (PUT /admin/users/{userId}/tier)
 func (_ Unimplemented) SetUserTier(w http.ResponseWriter, r *http.Request, userId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 提前解开一个账号的登录锁定
+// (POST /admin/users/{userId}/unlock)
+func (_ Unimplemented) UnlockUser(w http.ResponseWriter, r *http.Request, userId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2734,6 +3094,66 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
+// ListLockouts operation middleware
+func (siw *ServerInterfaceWrapper) ListLockouts(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLockouts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlockAddress operation middleware
+func (siw *ServerInterfaceWrapper) UnlockAddress(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlockAddress(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMailReport operation middleware
+func (siw *ServerInterfaceWrapper) GetMailReport(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMailReport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListAdminUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListAdminUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -2786,6 +3206,90 @@ func (siw *ServerInterfaceWrapper) ListAdminUsers(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// CreateAdminUser operation middleware
+func (siw *ServerInterfaceWrapper) CreateAdminUser(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAdminUser(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminUser operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminUser(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// IssueSetupCode operation middleware
+func (siw *ServerInterfaceWrapper) IssueSetupCode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IssueSetupCode(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetUserTier operation middleware
 func (siw *ServerInterfaceWrapper) SetUserTier(w http.ResponseWriter, r *http.Request) {
 
@@ -2809,6 +3313,38 @@ func (siw *ServerInterfaceWrapper) SetUserTier(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetUserTier(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlockUser operation middleware
+func (siw *ServerInterfaceWrapper) UnlockUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlockUser(w, r, userId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4253,10 +4789,31 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/lockouts", wrapper.ListLockouts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/lockouts/addresses/unlock", wrapper.UnlockAddress)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/mail", wrapper.GetMailReport)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/users", wrapper.ListAdminUsers)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/users", wrapper.CreateAdminUser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/users/{userId}", wrapper.GetAdminUser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/users/{userId}/setup-code", wrapper.IssueSetupCode)
+	})
+	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/admin/users/{userId}/tier", wrapper.SetUserTier)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/users/{userId}/unlock", wrapper.UnlockUser)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/attempts", wrapper.RecordAttempt)
@@ -4390,6 +4947,168 @@ type PasswordIsSetJSONResponse PasswordSet
 
 type SignInFailedJSONResponse AuthFailure
 
+type ListLockoutsRequestObject struct {
+}
+
+type ListLockoutsResponseObject interface {
+	VisitListLockoutsResponse(w http.ResponseWriter) error
+}
+
+type ListLockouts200JSONResponse Lockouts
+
+func (response ListLockouts200JSONResponse) VisitListLockoutsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLockouts404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListLockouts404JSONResponse) VisitListLockoutsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLockouts503JSONResponse struct{ NotDoneJSONResponse }
+
+func (response ListLockouts503JSONResponse) VisitListLockoutsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockAddressRequestObject struct {
+	Body *UnlockAddressJSONRequestBody
+}
+
+type UnlockAddressResponseObject interface {
+	VisitUnlockAddressResponse(w http.ResponseWriter) error
+}
+
+type UnlockAddress200JSONResponse Unlocked
+
+func (response UnlockAddress200JSONResponse) VisitUnlockAddressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockAddress403JSONResponse struct{ NotDoneJSONResponse }
+
+func (response UnlockAddress403JSONResponse) VisitUnlockAddressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockAddress404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UnlockAddress404JSONResponse) VisitUnlockAddressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockAddress503JSONResponse AuthFailure
+
+func (response UnlockAddress503JSONResponse) VisitUnlockAddressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMailReportRequestObject struct {
+}
+
+type GetMailReportResponseObject interface {
+	VisitGetMailReportResponse(w http.ResponseWriter) error
+}
+
+type GetMailReport200JSONResponse MailReport
+
+func (response GetMailReport200JSONResponse) VisitGetMailReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMailReport404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMailReport404JSONResponse) VisitGetMailReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMailReport503JSONResponse struct{ NotDoneJSONResponse }
+
+func (response GetMailReport503JSONResponse) VisitGetMailReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListAdminUsersRequestObject struct {
 	Params ListAdminUsersParams
 }
@@ -4422,6 +5141,213 @@ func (response ListAdminUsers404JSONResponse) VisitListAdminUsersResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminUserRequestObject struct {
+	Body *CreateAdminUserJSONRequestBody
+}
+
+type CreateAdminUserResponseObject interface {
+	VisitCreateAdminUserResponse(w http.ResponseWriter) error
+}
+
+type CreateAdminUser201JSONResponse AdminUserCreated
+
+func (response CreateAdminUser201JSONResponse) VisitCreateAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminUser400JSONResponse struct{ NotDoneJSONResponse }
+
+func (response CreateAdminUser400JSONResponse) VisitCreateAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminUser403JSONResponse AuthFailure
+
+func (response CreateAdminUser403JSONResponse) VisitCreateAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminUser404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateAdminUser404JSONResponse) VisitCreateAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminUser409JSONResponse AuthFailure
+
+func (response CreateAdminUser409JSONResponse) VisitCreateAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminUser503JSONResponse AuthFailure
+
+func (response CreateAdminUser503JSONResponse) VisitCreateAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminUserRequestObject struct {
+	UserId string `json:"userId"`
+}
+
+type GetAdminUserResponseObject interface {
+	VisitGetAdminUserResponse(w http.ResponseWriter) error
+}
+
+type GetAdminUser200JSONResponse AdminUserDetail
+
+func (response GetAdminUser200JSONResponse) VisitGetAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminUser404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetAdminUser404JSONResponse) VisitGetAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminUser503JSONResponse struct{ NotDoneJSONResponse }
+
+func (response GetAdminUser503JSONResponse) VisitGetAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueSetupCodeRequestObject struct {
+	UserId string `json:"userId"`
+	Body   *IssueSetupCodeJSONRequestBody
+}
+
+type IssueSetupCodeResponseObject interface {
+	VisitIssueSetupCodeResponse(w http.ResponseWriter) error
+}
+
+type IssueSetupCode200JSONResponse SetupCodeIssued
+
+func (response IssueSetupCode200JSONResponse) VisitIssueSetupCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueSetupCode403JSONResponse struct{ NotDoneJSONResponse }
+
+func (response IssueSetupCode403JSONResponse) VisitIssueSetupCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueSetupCode404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response IssueSetupCode404JSONResponse) VisitIssueSetupCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueSetupCode503JSONResponse AuthFailure
+
+func (response IssueSetupCode503JSONResponse) VisitIssueSetupCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4467,6 +5393,70 @@ func (response SetUserTier409JSONResponse) VisitSetUserTierResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockUserRequestObject struct {
+	UserId string `json:"userId"`
+}
+
+type UnlockUserResponseObject interface {
+	VisitUnlockUserResponse(w http.ResponseWriter) error
+}
+
+type UnlockUser200JSONResponse Unlocked
+
+func (response UnlockUser200JSONResponse) VisitUnlockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockUser403JSONResponse struct{ NotDoneJSONResponse }
+
+func (response UnlockUser403JSONResponse) VisitUnlockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockUser404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UnlockUser404JSONResponse) VisitUnlockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlockUser503JSONResponse AuthFailure
+
+func (response UnlockUser503JSONResponse) VisitUnlockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6227,12 +7217,33 @@ func (response GetTerm404JSONResponse) VisitGetTermResponse(w http.ResponseWrite
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// 用户列表（含档位）
+	// 现在锁着的账号与来源
+	// (GET /admin/lockouts)
+	ListLockouts(ctx context.Context, request ListLockoutsRequestObject) (ListLockoutsResponseObject, error)
+	// 提前解开一个来源的登录锁定
+	// (POST /admin/lockouts/addresses/unlock)
+	UnlockAddress(ctx context.Context, request UnlockAddressRequestObject) (UnlockAddressResponseObject, error)
+	// 最近寄信的情况
+	// (GET /admin/mail)
+	GetMailReport(ctx context.Context, request GetMailReportRequestObject) (GetMailReportResponseObject, error)
+	// 用户列表（含档位、各用什么登录）
 	// (GET /admin/users)
 	ListAdminUsers(ctx context.Context, request ListAdminUsersRequestObject) (ListAdminUsersResponseObject, error)
+	// 新建一个用户名 + 密码的账号
+	// (POST /admin/users)
+	CreateAdminUser(ctx context.Context, request CreateAdminUserRequestObject) (CreateAdminUserResponseObject, error)
+	// 一个用户
+	// (GET /admin/users/{userId})
+	GetAdminUser(ctx context.Context, request GetAdminUserRequestObject) (GetAdminUserResponseObject, error)
+	// 给一个用户名 + 密码的账号发设定码（重置密码）
+	// (POST /admin/users/{userId}/setup-code)
+	IssueSetupCode(ctx context.Context, request IssueSetupCodeRequestObject) (IssueSetupCodeResponseObject, error)
 	// 升级 / 降级（普通 ⇄ 高级）
 	// (PUT /admin/users/{userId}/tier)
 	SetUserTier(ctx context.Context, request SetUserTierRequestObject) (SetUserTierResponseObject, error)
+	// 提前解开一个账号的登录锁定
+	// (POST /admin/users/{userId}/unlock)
+	UnlockUser(ctx context.Context, request UnlockUserRequestObject) (UnlockUserResponseObject, error)
 	// 记录一次作答（揭晓即记录；对错由服务端按参考答案判定）
 	// (POST /attempts)
 	RecordAttempt(ctx context.Context, request RecordAttemptRequestObject) (RecordAttemptResponseObject, error)
@@ -6384,6 +7395,85 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// ListLockouts operation middleware
+func (sh *strictHandler) ListLockouts(w http.ResponseWriter, r *http.Request) {
+	var request ListLockoutsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListLockouts(ctx, request.(ListLockoutsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListLockouts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListLockoutsResponseObject); ok {
+		if err := validResponse.VisitListLockoutsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlockAddress operation middleware
+func (sh *strictHandler) UnlockAddress(w http.ResponseWriter, r *http.Request) {
+	var request UnlockAddressRequestObject
+
+	var body UnlockAddressJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UnlockAddress(ctx, request.(UnlockAddressRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlockAddress")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlockAddressResponseObject); ok {
+		if err := validResponse.VisitUnlockAddressResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMailReport operation middleware
+func (sh *strictHandler) GetMailReport(w http.ResponseWriter, r *http.Request) {
+	var request GetMailReportRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMailReport(ctx, request.(GetMailReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMailReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMailReportResponseObject); ok {
+		if err := validResponse.VisitGetMailReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListAdminUsers operation middleware
 func (sh *strictHandler) ListAdminUsers(w http.ResponseWriter, r *http.Request, params ListAdminUsersParams) {
 	var request ListAdminUsersRequestObject
@@ -6403,6 +7493,96 @@ func (sh *strictHandler) ListAdminUsers(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAdminUsersResponseObject); ok {
 		if err := validResponse.VisitListAdminUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAdminUser operation middleware
+func (sh *strictHandler) CreateAdminUser(w http.ResponseWriter, r *http.Request) {
+	var request CreateAdminUserRequestObject
+
+	var body CreateAdminUserJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateAdminUser(ctx, request.(CreateAdminUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAdminUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAdminUserResponseObject); ok {
+		if err := validResponse.VisitCreateAdminUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminUser operation middleware
+func (sh *strictHandler) GetAdminUser(w http.ResponseWriter, r *http.Request, userId string) {
+	var request GetAdminUserRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminUser(ctx, request.(GetAdminUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminUserResponseObject); ok {
+		if err := validResponse.VisitGetAdminUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// IssueSetupCode operation middleware
+func (sh *strictHandler) IssueSetupCode(w http.ResponseWriter, r *http.Request, userId string) {
+	var request IssueSetupCodeRequestObject
+
+	request.UserId = userId
+
+	var body IssueSetupCodeJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.IssueSetupCode(ctx, request.(IssueSetupCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "IssueSetupCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(IssueSetupCodeResponseObject); ok {
+		if err := validResponse.VisitIssueSetupCodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -6436,6 +7616,32 @@ func (sh *strictHandler) SetUserTier(w http.ResponseWriter, r *http.Request, use
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetUserTierResponseObject); ok {
 		if err := validResponse.VisitSetUserTierResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlockUser operation middleware
+func (sh *strictHandler) UnlockUser(w http.ResponseWriter, r *http.Request, userId string) {
+	var request UnlockUserRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UnlockUser(ctx, request.(UnlockUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlockUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlockUserResponseObject); ok {
+		if err := validResponse.VisitUnlockUserResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

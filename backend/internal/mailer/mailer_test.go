@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,8 +27,61 @@ func configFor(server *smtptest.Server) SMTPConfig {
 }
 
 func newSender(cfg SMTPConfig) (*LetterSender, *bytes.Buffer) {
+	return newRecordedSender(cfg, &deliveries{})
+}
+
+func newRecordedSender(cfg SMTPConfig, kept *deliveries) (*LetterSender, *bytes.Buffer) {
 	var logs bytes.Buffer
-	return NewLetterSender(cfg, site, slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))), &logs
+	return NewLetterSender(cfg, site, kept, slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))), &logs
+}
+
+// deliveries 记在内存里的寄信记录；err 不是 nil 时记不进去。
+type deliveries struct {
+	kept []Delivery
+	err  error
+	// expired 记的时候 ctx 已经不能用了
+	expired bool
+}
+
+func (d *deliveries) Record(ctx context.Context, one Delivery) error {
+	d.expired = d.expired || ctx.Err() != nil
+	d.kept = append(d.kept, one)
+	return d.err
+}
+
+// 每封记一行：成的、没成的（说得出大类）；投递的时限到了也记得下来；记不进去不影响寄信。
+func TestDeliveriesAreRecorded(t *testing.T) {
+	server, kept := smtptest.New(t), &deliveries{}
+	sender, logs := newRecordedSender(configFor(server), kept)
+	if err := sender.SendMessage(bounded(t, 5*time.Second), recovery("ja")); err != nil {
+		t.Fatal(err)
+	}
+	server.Next()
+	server.Break(smtptest.RefuseRcpt)
+	if err := sender.SendMessage(bounded(t, 5*time.Second), recovery("zh-CN")); err == nil {
+		t.Fatal("对照：这封该寄不出去")
+	}
+	server.Break(smtptest.NoTrouble)
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := sender.SendMessage(gone, recovery("zh-CN")); err == nil {
+		t.Fatal("对照：时限到了该寄不出去")
+	}
+	want := []Delivery{
+		{Letter: letters.KindOf(recovery("")), Locale: "ja"},
+		{Letter: letters.KindOf(recovery("")), Locale: "zh-CN", Failure: CauseRefused},
+		{Letter: letters.KindOf(recovery("")), Locale: "zh-CN", Failure: CauseTimeout},
+	}
+	if !slices.Equal(kept.kept, want) || kept.expired {
+		t.Errorf("记下的是 %+v（记的时候已经过期：%v）", kept.kept, kept.expired)
+	}
+	kept.err = errors.New("库断了")
+	if err := sender.SendMessage(bounded(t, 5*time.Second), recovery("ja")); err != nil {
+		t.Errorf("记不进去把寄信也弄失败了：%v", err)
+	}
+	if server.Next(); !strings.Contains(logs.String(), "mail.record_failed") {
+		t.Error("没记下来要留一条日志")
+	}
 }
 
 // recovery 内核交来的一封找回信（内核自己的文字用一眼认得出的占位）。

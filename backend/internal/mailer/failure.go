@@ -18,6 +18,7 @@ const (
 	CauseAuth        Cause = "auth"        // 发信账号没通过认证
 	CauseRefused     Cause = "refused"     // 服务器明说不收
 	CauseTimeout     Cause = "timeout"
+	CauseOther       Cause = "other" // 还没走到投递就出的错，如信拼不出来
 )
 
 // needsOperator 要人去改配置的：再寄多少封都一样。别的可能是一时的。
