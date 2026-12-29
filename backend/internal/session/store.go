@@ -4,6 +4,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -20,6 +21,14 @@ import (
 
 // Lifetime 续期令牌的有效期，每次续期从头算。
 const Lifetime = 30 * 24 * time.Hour
+
+// ReuseGrace 刚换下的那张续期令牌在这段时间里又来了，不算重放，交回已经换出去的同一张。
+//
+// 为什么要有：续期做成了、回答丢在路上（断网、应用被杀、页面关掉）时，客户端手里只有旧的那张，只能拿它再来；
+// 几个标签页也会同时拿着同一张来。这些都不该踢掉这个人的全部设备。
+//
+// ⚠️ 从换下的那一刻算，再来几次也不顺延。⛔ 不要调长：越长，有两方拿着同一条会话时就越晚认得出。
+const ReuseGrace = 60 * time.Second
 
 // Origin 一条会话是怎么认证来的。续期不改它。
 type Origin struct {
@@ -42,7 +51,7 @@ type Session struct {
 	ClientIP   string
 }
 
-// RenewOutcome 一次续期的结果。三种没换成的，处置不同，⛔ 不能混成一个「失败」。
+// RenewOutcome 一次续期的结果。没换成的几种处置不同，⛔ 不能混成一个「失败」。
 type RenewOutcome int
 
 const (
@@ -50,8 +59,13 @@ const (
 	RenewUnknown RenewOutcome = iota
 	// Renewed 换好了
 	Renewed
-	// RenewReplayed 一条还有效的会话，已经换下的那张令牌又来了：有两方拿着同一条会话，要踢掉这个人的全部会话
+	// RenewedAgain 刚换下的那张在宽限内又来了：交回的是已经换出去的同一张，库里什么都没动
+	RenewedAgain
+	// RenewReplayed 一条还有效的会话，早就换下的、或下一张已经用过的令牌又来了：有两方拿着同一条会话，要踢掉这个人的全部会话
 	RenewReplayed
+	// RenewSuperseded 刚换下的那张在宽限内又来了，但下一张不是由现在的密钥算出来的（换它的是没有宽限的版本），交不回：
+	// 只拒绝这一次。⛔ 不当成重放：新旧两版一起跑的那一阵，回答丢了再来的人会被踢掉全部设备
+	RenewSuperseded
 	// RenewEnded 会话已经结束（登出、被踢、过期）：正常情况，只拒绝这一次。⛔ 不当成重放：
 	// 没有第二方要踢，而被踢的设备例行续期就会走到这里，踢全部等于把本人也踢了
 	RenewEnded
@@ -59,17 +73,37 @@ const (
 
 // Store 会话表。它也是身份内核踢会话的那只手（localaccount.SessionRevoker），所以 ctx 可能比请求活得久。
 type Store struct {
-	db  *sqlx.DB
-	now func() time.Time
+	db *sqlx.DB
+	// successorKey 续期换到的下一张由它算出来，见 successorOf
+	successorKey []byte
+	now          func() time.Time
 }
 
-// NewStore 构造。
-func NewStore(db *sqlx.DB) *Store { return &Store{db: db, now: time.Now} }
+// successorKeyLabel 从根密钥派生 successorKey 时用的用途标签。⚠️ 改它等于换密钥：那一刻丢了回答的人要重新登录，别的人不受影响
+const successorKeyLabel = "melete/refresh-tokens"
+
+// NewStore 构造。rootSecret 是根密钥（至少 32 字节），只用来派生，不直接使用；几个副本要用同一把，宽限才互相认得。
+func NewStore(db *sqlx.DB, rootSecret string) (*Store, error) {
+	key, err := localaccount.DeriveKey([]byte(rootSecret), successorKeyLabel)
+	if err != nil {
+		return nil, fmt.Errorf("派生续期令牌的密钥: %w", err)
+	}
+	return &Store{db: db, successorKey: key, now: time.Now}, nil
+}
 
 var _ localaccount.SessionRevoker = (*Store)(nil)
 
+// Opening 要建的一条会话。
+type Opening struct {
+	UserID string
+	Origin
+	DeviceInfo, ClientIP string
+	// AsTicket 第一张续期令牌要放在网址里交给网页：给一张只能换一次、没有宽限的（见 newTicket）
+	AsTicket bool
+}
+
 // Create 建一条会话，返回续期令牌（只出现这一次）与建好的会话。
-func (s *Store) Create(ctx context.Context, userID string, origin Origin, deviceInfo, clientIP string) (string, Session, error) {
+func (s *Store) Create(ctx context.Context, opening Opening) (string, Session, error) {
 	id, err := userid.New()
 	if err != nil {
 		return "", Session{}, fmt.Errorf("生成会话编号: %w", err)
@@ -77,85 +111,101 @@ func (s *Store) Create(ctx context.Context, userID string, origin Origin, device
 	// ⚠️ 往下取整到秒：列只存到秒，交给数据库会四舍五入，建立时刻可能比真的晚，登出所有人时就漏掉它
 	now := s.now().UTC().Truncate(time.Second)
 	created := Session{
-		ID: id, UserID: userID, Origin: origin, CreatedAt: now, LastActiveAt: now, ExpiresAt: now.Add(Lifetime),
-		DeviceInfo: deviceInfo, ClientIP: clientIP,
+		ID: id, UserID: opening.UserID, Origin: opening.Origin, CreatedAt: now, LastActiveAt: now, ExpiresAt: now.Add(Lifetime),
+		DeviceInfo: opening.DeviceInfo, ClientIP: opening.ClientIP,
 	}
 	token := newRefreshToken()
+	if opening.AsTicket {
+		token = newTicket()
+	}
 	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO user_sessions (id, user_id, refresh_hash, device_info, client_ip, created_at, last_active_at, expires_at,
 		                           authenticated_at, upstream)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		userid.UserID(id), userid.UserID(userID), hashRefreshToken(token), nullIfEmpty(deviceInfo), nullIfEmpty(clientIP),
-		now, now, created.ExpiresAt, nullIfZero(origin.AuthenticatedAt), nullIfEmpty(origin.Upstream))
+		userid.UserID(id), userid.UserID(created.UserID), hashRefreshToken(token), nullIfEmpty(created.DeviceInfo), nullIfEmpty(created.ClientIP),
+		now, now, created.ExpiresAt, nullIfZero(created.AuthenticatedAt), nullIfEmpty(created.Upstream))
 	if err != nil {
 		return "", Session{}, fmt.Errorf("建会话: %w", err)
 	}
 	return token, created, nil
 }
 
-// Renew 用一张续期令牌换下一张。除了 RenewUnknown，都带着会话是谁的。
+// Renew 用一张续期令牌换下一张。只有 Renewed 与 RenewedAgain 时有 next；除了 RenewUnknown，都带着会话是谁的。
 //
 // ⛔ 换令牌是一条按旧哈希匹配的 UPDATE，按影响行数判：先查再改的话，同时来的两个请求各换出一张，一条会话分成两条。
 func (s *Store) Renew(ctx context.Context, token string) (next string, renewed Session, outcome RenewOutcome, err error) {
-	next = newRefreshToken()
-	oldHash, newHash := hashRefreshToken(token), hashRefreshToken(next)
+	next = s.successorOf(token)
+	presentedHash, nextHash := hashRefreshToken(token), hashRefreshToken(next)
 	err = s.inTx(ctx, func(tx *sqlx.Tx) error {
 		outcome, renewed = RenewUnknown, Session{} // 撞上别的事务时整个重来
 		now := s.now().UTC()
+		// last_active_at 就是换令牌的时刻，宽限从它算起。往下取整到秒：交给数据库会四舍五入，宽限就长了
 		res, err := tx.ExecContext(ctx, `
 			UPDATE user_sessions SET prev_refresh_hash = ?, refresh_hash = ?, expires_at = ?, last_active_at = ?
 			 WHERE refresh_hash = ? AND revoked_at IS NULL AND expires_at > ?`,
-			oldHash, newHash, now.Add(Lifetime), now, oldHash, now)
+			presentedHash, nextHash, now.Add(Lifetime), now.Truncate(time.Second), presentedHash, now)
 		if err != nil {
 			return fmt.Errorf("换续期令牌: %w", err)
 		}
 		if n, err := res.RowsAffected(); err != nil {
 			return fmt.Errorf("换续期令牌: %w", err)
 		} else if n == 1 {
-			outcome = Renewed
-			_, renewed, _, err = findByHash(ctx, tx, "refresh_hash", newHash, now)
-			return err
-		}
-		// 没换成：是现在这张、但会话已经结束；还是已经换下的那张；还是不认识
-		found, current, _, err := findByHash(ctx, tx, "refresh_hash", oldHash, now)
-		if err != nil {
-			return err
-		}
-		if found {
-			outcome, renewed = RenewEnded, current
+			row, found, err := findByHash(ctx, tx, currentHash, nextHash)
+			if err != nil {
+				return err
+			}
+			if !found {
+				return errors.New("换续期令牌: 刚换好的会话读不到")
+			}
+			outcome, renewed = Renewed, row.Session
 			return nil
 		}
-		found, previous, live, err := findByHash(ctx, tx, "prev_refresh_hash", oldHash, now)
-		if err != nil || !found {
-			return err
-		}
-		outcome, renewed = RenewEnded, previous
-		if live {
-			outcome = RenewReplayed
-		}
-		return nil
+		outcome, renewed, err = whyNotRenewed(ctx, tx, token, nextHash, now)
+		return err
 	})
 	if err != nil {
 		return "", Session{}, RenewUnknown, err
 	}
+	if outcome != Renewed && outcome != RenewedAgain {
+		next = ""
+	}
 	return next, renewed, outcome, nil
 }
 
-// findByHash 按一列哈希找会话；live = 没被吊销、没过期。
-func findByHash(ctx context.Context, tx *sqlx.Tx, column string, hash []byte, now time.Time) (found bool, out Session, live bool, err error) {
-	var row struct {
-		sessionRow
-		RevokedAt sql.NullTime `db:"revoked_at"`
+// whyNotRenewed 这一张不是任何有效会话现在的那张时，它是哪一种。nextHash 是由它算出来的下一张的哈希。
+func whyNotRenewed(ctx context.Context, tx *sqlx.Tx, token string, nextHash []byte, now time.Time) (RenewOutcome, Session, error) {
+	presentedHash := hashRefreshToken(token)
+	// 是现在这张，但会话已经结束
+	if row, found, err := findByHash(ctx, tx, currentHash, presentedHash); err != nil || found {
+		return RenewEnded, row.Session, err
 	}
-	err = tx.GetContext(ctx, &row, `SELECT `+sessionColumns+`, revoked_at FROM user_sessions WHERE `+column+` = ?`, hash)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, Session{}, false, nil
-	}
+	// 是刚换下的那张
+	row, found, err := findByHash(ctx, tx, replacedHash, presentedHash)
 	if err != nil {
-		return false, Session{}, false, fmt.Errorf("按令牌找会话: %w", err)
+		return RenewUnknown, Session{}, err
 	}
-	out, err = row.session()
-	return err == nil, out, !row.RevokedAt.Valid && out.ExpiresAt.After(now), err
+	if found {
+		switch {
+		case !row.liveAt(now):
+			return RenewEnded, row.Session, nil
+		case isTicket(token) || now.Sub(row.LastActiveAt) > ReuseGrace:
+			return RenewReplayed, row.Session, nil
+		case bytes.Equal(row.refreshHash, nextHash):
+			return RenewedAgain, row.Session, nil
+		default:
+			return RenewSuperseded, row.Session, nil
+		}
+	}
+	// 是再往前的一张：它的下一张也已经换下了
+	row, found, err = findByHash(ctx, tx, replacedHash, nextHash)
+	switch {
+	case err != nil || !found:
+		return RenewUnknown, Session{}, err
+	case !row.liveAt(now):
+		return RenewEnded, row.Session, nil
+	default:
+		return RenewReplayed, row.Session, nil
+	}
 }
 
 // IsUsable 这条会话此刻还算不算数：没结束、没过期，而且人还能登录。每个请求都问它，所以只走两个主键。
@@ -250,8 +300,16 @@ func (s *Store) List(ctx context.Context, userID string) ([]Session, error) {
 // ============ 结束会话 ============
 
 // EndByToken 登出：结束这张续期令牌的会话。没有这条会话也算成功。
+//
+// 刚换下的那张也认：续期的回答丢了就去登出时，客户端手里只有它。⛔ 用过的票据不认 —— 它留在浏览器记录里，
+// 再打开那个网址不能把现在的登录结束掉。
 func (s *Store) EndByToken(ctx context.Context, token string) error {
-	_, err := s.end(ctx, "refresh_hash = ?", hashRefreshToken(token))
+	presented := hashRefreshToken(token)
+	if isTicket(token) {
+		_, err := s.end(ctx, "refresh_hash = ?", presented)
+		return err
+	}
+	_, err := s.end(ctx, "refresh_hash IN (?, ?)", presented, hashRefreshToken(s.successorOf(token)))
 	return err
 }
 

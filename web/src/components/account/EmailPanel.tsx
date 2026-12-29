@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { AccountOptions } from "@/lib/accountOptions";
 import type { AccountOverview } from "@/lib/claims";
+import { AccountRequestError } from "@/lib/accountClient";
 import { readEmailCode } from "@/lib/accountFailure";
 import { AccountForm, Panel, SubmitOrCancel } from "./AccountForm";
 import { CodeField, ResendHint, SentTo, codeLengthProblem } from "./codeStep";
@@ -59,7 +60,8 @@ export function EmailPanel({ account, options, onCancel, onDone }: {
     try {
       await guard(async () => { changed = await post<EmailChanged>("/auth/account/email", { code }); });
     } catch (error) {
-      if (lost) router.refresh(); // 上一次没等到回答：可能已经换好了，重新读一遍让人看见
+      // 上一次没等到回答：可能已经换好了，重新读一遍让人看见。登录失效了的读不了，由登录页去说
+      if (lost && !(error instanceof AccountRequestError && error.signedOut)) router.refresh();
       throw error;
     }
     if (changed) onDone(changed);

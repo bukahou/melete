@@ -97,12 +97,13 @@ func (s *Server) GetAccount(ctx context.Context, _ api.GetAccountRequestObject) 
 		return s.notDone(ctx, "GetAccount", err, flowAccount), nil
 	}
 	out := api.GetAccount200JSONResponse{
-		SignInMethod: api.AccountOverviewSignInMethodPassword, ReauthMethod: api.ReauthMethodPassword, Name: mine.Name,
+		SignInMethod: string(api.SignInMethodPassword), ReauthMethod: string(api.ReauthMethodPassword), Name: mine.Name,
 		EmailVerified: mine.EmailVerified, CanChangePassword: mine.CanChangePassword, CanChangeEmail: mine.CanChangeEmail, CanRename: mine.CanRename,
 		RecentAuthFor: wholeSeconds(mine.RecentFor), Username: optional(mine.Username), Email: optional(mine.Email), Provider: optional(mine.Provider),
+		ProviderName: optional(providerNames[mine.Provider]),
 	}
 	if mine.ThirdParty {
-		out.SignInMethod, out.ReauthMethod = api.AccountOverviewSignInMethodThirdParty, api.ReauthMethodThirdParty
+		out.SignInMethod, out.ReauthMethod = string(api.SignInMethodThirdParty), string(api.ReauthMethodThirdParty)
 	}
 	return out, nil
 }
@@ -126,7 +127,7 @@ func (s *Server) Reauthenticate(ctx context.Context, req api.ReauthenticateReque
 	}
 	done, err := s.credentials.Reauthenticate(ctx, who, req.Body.Password, deviceOf(ctx, req.Body.DeviceCredential, nil))
 	if errors.Is(err, credentials.ErrSignedOut) {
-		return signedOut{}, nil
+		return signedOut{signInEnded.in(ctx)}, nil
 	}
 	if err != nil {
 		return s.notDone(ctx, "Reauthenticate", err, flowReauth), nil

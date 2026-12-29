@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -45,12 +46,22 @@ func people(t *testing.T, n int) (*Store, []string) {
 			t.Fatal(err)
 		}
 	}
-	return NewStore(db), ids
+	return testStore(t, db, "x"), ids
+}
+
+// testStore 根密钥是同一个字符重复 32 次。
+func testStore(t *testing.T, db *sqlx.DB, root string) *Store {
+	t.Helper()
+	s, err := NewStore(db, strings.Repeat(root, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
 func mustCreate(t *testing.T, s *Store, userID string) (string, Session) {
 	t.Helper()
-	token, created, err := s.Create(context.Background(), userID, Origin{}, "", "")
+	token, created, err := s.Create(context.Background(), Opening{UserID: userID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +87,9 @@ func TestSessionKeepsWhereItCameFromIntegration(t *testing.T) {
 	ctx := context.Background()
 	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	const address = "ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255"
-	token, created, err := s.Create(ctx, ids[0], Origin{AuthenticatedAt: at.Add(700 * time.Millisecond), Upstream: "google"}, "浏览器", address)
+	token, created, err := s.Create(ctx, Opening{
+		UserID: ids[0], Origin: Origin{AuthenticatedAt: at.Add(700 * time.Millisecond), Upstream: "google"}, DeviceInfo: "浏览器", ClientIP: address,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,15 +115,20 @@ func TestSessionKeepsWhereItCameFromIntegration(t *testing.T) {
 	}
 }
 
-// 三种没换成要分得开：已经换下的 = 重放；会话结束了的（不管拿的是现在那张还是换下的那张）= 正常结束；不认识的。
+// 每一种没换成要分得开：早就换下的 = 重放；会话结束了的（不管拿的是现在那张还是换下的那张）= 正常结束；不认识的。
 func TestRenewOutcomesIntegration(t *testing.T) {
 	s, ids := people(t, 1)
 	ctx := context.Background()
+	clock := time.Now()
+	s.now = func() time.Time { return clock }
 	outcomeOf := func(token string) (RenewOutcome, Session) {
 		t.Helper()
-		_, whose, outcome, err := s.Renew(ctx, token)
+		next, whose, outcome, err := s.Renew(ctx, token)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if (next != "") != (outcome == Renewed || outcome == RenewedAgain) {
+			t.Errorf("%v 带着的下一张：%d 个字符", outcome, len(next))
 		}
 		return outcome, whose
 	}
@@ -119,6 +137,7 @@ func TestRenewOutcomesIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	clock = clock.Add(ReuseGrace + time.Second)
 	if got, whose := outcomeOf(first); got != RenewReplayed || whose.UserID != ids[0] {
 		t.Errorf("会话还有效时换下的那张又来：%v，属于 %q，期望重放并说得出是谁的", got, whose.UserID)
 	}
@@ -144,28 +163,132 @@ func TestRenewOutcomesIntegration(t *testing.T) {
 	}
 }
 
+// 刚换下的那张又来了：什么时候交回同一张、什么时候算重放、什么时候只拒绝。
+func TestReuseGraceIntegration(t *testing.T) {
+	s, ids := people(t, 1)
+	ctx := context.Background()
+	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC).Add(900 * time.Millisecond)
+	clock := start
+	s.now = func() time.Time { return clock }
+	renew := func(s *Store, token string) (string, Session, RenewOutcome) {
+		t.Helper()
+		next, whose, outcome, err := s.Renew(ctx, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return next, whose, outcome
+	}
+
+	token, created := mustCreate(t, s, ids[0])
+	next, _, outcome := renew(s, token)
+	if outcome != Renewed || len(next) != 43 || next == token {
+		t.Fatalf("%v，%d 个字符", outcome, len(next))
+	}
+	for _, passed := range []time.Duration{0, 30 * time.Second, 59 * time.Second} { // 换下的时刻往下取整到秒：最多短一秒，不会更长
+		clock = start.Add(passed)
+		if again, whose, outcome := renew(s, token); outcome != RenewedAgain || again != next || whose.ID != created.ID || whose.LastActiveAt.After(start) {
+			t.Errorf("过了 %v：%v，同一张 %v，换下的时刻 %v", passed, outcome, again == next, whose.LastActiveAt)
+		}
+	}
+	clock = start.Add(ReuseGrace)
+	if _, _, outcome := renew(s, token); outcome != RenewReplayed {
+		t.Errorf("过了宽限（中途来过也不顺延）：%v", outcome)
+	}
+
+	// 下一张用过了，这一张又来：不看时间
+	clock = start
+	token, _ = mustCreate(t, s, ids[0])
+	next, _, _ = renew(s, token)
+	third, _, _ := renew(s, next)
+	if _, whose, outcome := renew(s, token); outcome != RenewReplayed || whose.UserID != ids[0] {
+		t.Errorf("下一张用过了：%v", outcome)
+	}
+	if err := s.EndByToken(ctx, third); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, outcome := renew(s, token); outcome != RenewEnded {
+		t.Errorf("会话结束之后，再往前的那张：%v", outcome)
+	}
+
+	// 密钥不同的（或没有宽限的版本换的）交不回：只拒绝；过了宽限照旧是重放
+	token, _ = mustCreate(t, s, ids[0])
+	other := testStore(t, s.db, "y")
+	other.now = s.now
+	theirs, _, _ := renew(other, token)
+	if got, whose, outcome := renew(s, token); outcome != RenewSuperseded || got != "" || whose.UserID != ids[0] {
+		t.Errorf("别的密钥换的：%v", outcome)
+	}
+	clock = start.Add(ReuseGrace + time.Second)
+	if _, _, outcome := renew(s, token); outcome != RenewReplayed {
+		t.Errorf("别的密钥换的，过了宽限：%v", outcome)
+	}
+	if _, _, outcome := renew(s, theirs); outcome != Renewed {
+		t.Errorf("别的密钥换出来的，照常能续：%v", outcome)
+	}
+
+	// 一次性的票据没有宽限；它换来的那张有。去掉记号就不认识了
+	clock = start
+	ticket, _, err := s.Create(ctx, Opening{UserID: ids[0], AsTicket: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, outcome := renew(s, strings.TrimPrefix(ticket, ticketPrefix)); outcome != RenewUnknown || ticket == strings.TrimPrefix(ticket, ticketPrefix) {
+		t.Errorf("去掉记号的票据：%v", outcome)
+	}
+	fromTicket, _, outcome := renew(s, ticket)
+	if outcome != Renewed || len(fromTicket) != 43 || isTicket(fromTicket) {
+		t.Fatalf("%v，换来的有 %d 个字符", outcome, len(fromTicket))
+	}
+	if _, _, outcome := renew(s, ticket); outcome != RenewReplayed {
+		t.Errorf("票据第二次来：%v", outcome)
+	}
+	renew(s, fromTicket)
+	if _, _, outcome := renew(s, fromTicket); outcome != RenewedAgain {
+		t.Errorf("票据换来的那张：%v", outcome)
+	}
+}
+
+func TestStoreNeedsLongRootSecret(t *testing.T) {
+	if _, err := NewStore(nil, strings.Repeat("x", 31)); err == nil {
+		t.Error("根密钥太短要拒绝")
+	}
+}
+
+// 同一张同时来几次，反复几十轮：只换一次，换到的都是同一张。
 func TestConcurrentRenewIntegration(t *testing.T) {
 	s, ids := people(t, 1)
 	token, _ := mustCreate(t, s, ids[0])
-	outcomes := make(chan RenewOutcome, 8)
-	var wg sync.WaitGroup
-	for range cap(outcomes) {
-		wg.Go(func() {
-			_, _, outcome, err := s.Renew(context.Background(), token)
-			if err != nil {
-				t.Error(err)
+	for round := range 40 {
+		type answer struct {
+			next    string
+			outcome RenewOutcome
+		}
+		answers := make([]answer, 8)
+		var wg sync.WaitGroup
+		for i := range answers {
+			wg.Go(func() {
+				next, _, outcome, err := s.Renew(context.Background(), token)
+				if err != nil {
+					t.Error(err)
+				}
+				answers[i] = answer{next, outcome}
+			})
+		}
+		wg.Wait()
+		count := map[RenewOutcome]int{}
+		for _, a := range answers {
+			count[a.outcome]++
+			if a.next != answers[0].next {
+				t.Fatalf("第 %d 轮：换到了不同的令牌", round)
 			}
-			outcomes <- outcome
-		})
+		}
+		if count[Renewed] != 1 || count[RenewedAgain] != 7 {
+			t.Fatalf("第 %d 轮：%v，期望换成 1 次、其余交回同一张", round, count)
+		}
+		token = answers[0].next
 	}
-	wg.Wait()
-	close(outcomes)
-	count := map[RenewOutcome]int{}
-	for outcome := range outcomes {
-		count[outcome]++
-	}
-	if count[Renewed] != 1 || count[RenewReplayed] != 7 {
-		t.Errorf("同一张同时来 8 次：%v，期望换成 1 次、其余都是重放", count)
+	if got := liveIDs(t, s, ids[0]); len(got) != 1 {
+		t.Errorf("还有 %d 条会话", len(got))
 	}
 }
 
@@ -186,6 +309,14 @@ func TestEndingSessionsIntegration(t *testing.T) {
 	}
 	if err := s.EndByToken(ctx, c); err != nil || len(liveIDs(t, s, mine)) != 2 {
 		t.Errorf("登出一台：%v，剩 %v", err, liveIDs(t, s, mine))
+	}
+	lost, _ := mustCreate(t, s, mine)
+	if next, _, _, err := s.Renew(ctx, lost); err != nil {
+		t.Fatal(err)
+	} else if err := s.EndByToken(ctx, lost); err != nil || len(liveIDs(t, s, mine)) != 2 {
+		t.Errorf("回答丢了、拿换下的那张登出：%v，剩 %v", err, liveIDs(t, s, mine))
+	} else if err := s.EndByToken(ctx, next); err != nil {
+		t.Error(err)
 	}
 	if err := s.EndByToken(ctx, "never-issued"); err != nil {
 		t.Errorf("没有这条会话也算成功：%v", err)
@@ -303,7 +434,7 @@ func TestRekeyIntegration(t *testing.T) {
 	s, ids := people(t, 2)
 	ctx := context.Background()
 	signedIn := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
-	old, created, err := s.Create(ctx, ids[0], Origin{AuthenticatedAt: signedIn}, "", "")
+	old, created, err := s.Create(ctx, Opening{UserID: ids[0], Origin: Origin{AuthenticatedAt: signedIn}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +511,7 @@ func TestPurgeExpiredIntegration(t *testing.T) {
 		"刚登出":         {now.Add(29 * 24 * time.Hour), now, true},
 		"登出很久，也过期很久了": {now.Add(-31 * 24 * time.Hour), now.Add(-50 * 24 * time.Hour), false},
 	} {
-		_, made, err := s.Create(context.Background(), ids[0], Origin{}, label, "")
+		_, made, err := s.Create(context.Background(), Opening{UserID: ids[0], DeviceInfo: label})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -389,8 +520,9 @@ func TestPurgeExpiredIntegration(t *testing.T) {
 		}
 		kept[label] = c.keep
 	}
-	if n, err := s.PurgeExpired(context.Background()); err != nil || n < 2 {
-		t.Errorf("删了 %d 条，%v", n, err)
+	// 不看删了几条：别的包的测试也在同一个库上清，可能先一步删掉了
+	if _, err := s.PurgeExpired(context.Background()); err != nil {
+		t.Error(err)
 	}
 	var left []string
 	if err := s.db.Select(&left, "SELECT device_info FROM user_sessions WHERE user_id = ?", userid.UserID(ids[0])); err != nil {

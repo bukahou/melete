@@ -16,7 +16,6 @@ import (
 	"github.com/bukahou/melete/backend/internal/auth"
 	"github.com/bukahou/melete/backend/internal/credentials"
 	"github.com/bukahou/melete/backend/internal/identitykernel"
-	"github.com/bukahou/melete/backend/internal/session"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -67,7 +66,7 @@ func TestRecoveryIntegration(t *testing.T) {
 		e.refused(http.StatusBadRequest, "invalid_request", v, "/auth/recovery/complete", body{"newPassword": newPassword})
 		e.refused(http.StatusBadRequest, "invalid_request", v, "/auth/recovery/complete", body{"email": a.email, "code": code, "link": link, "newPassword": newPassword})
 		e.refused(http.StatusBadRequest, "invalid_code", v, "/auth/recovery/complete", body{"email": a.email, "code": wrongCode(code), "newPassword": newPassword})
-		if got := e.refused(http.StatusBadRequest, "invalid_code", v, "/auth/recovery/complete", body{"link": link + "x", "newPassword": newPassword}); !strings.Contains(got.Message, "链接") {
+		if got := e.refused(http.StatusBadRequest, "invalid_code", v, "/auth/recovery/complete", body{"link": link + "x", "newPassword": newPassword}); !strings.Contains(got.Message, map[string]string{"zh": "链接", "ja": "リンク"}[tc.lang]) {
 			t.Errorf("凭链接的要说链接失效：%s", got.raw)
 		}
 
@@ -411,7 +410,7 @@ func TestPasswordReplacedBeforeRecoverySignsInIntegration(t *testing.T) {
 	a := e.localAccount("owner", 0)
 	local, accounts := e.app.local, account.NewMySQLRepository(e.db)
 	signIns, err := auth.NewService(auth.Config{
-		Accounts: accounts, Sessions: session.NewStore(e.db), Passwords: local.SignIn, Evictor: local.Admin, Epochs: local.Epochs,
+		Accounts: accounts, Sessions: e.sessions(), Passwords: local.SignIn, Evictor: local.Admin, Epochs: local.Epochs,
 		Revocations: local.Revocations, Events: identitykernel.EventLogger(e.log), JWTSecret: strings.Repeat("x", 32),
 	})
 	if err != nil {

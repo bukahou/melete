@@ -31,6 +31,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/clientsource"
 	"github.com/bukahou/melete/backend/internal/config"
 	"github.com/bukahou/melete/backend/internal/mailer/smtptest"
+	"github.com/bukahou/melete/backend/internal/session"
 	"github.com/bukahou/melete/backend/internal/sourcelimit"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
@@ -178,6 +179,16 @@ func (e *loginEnv) openDatabase(name string) *sqlx.DB {
 	}
 	e.t.Cleanup(func() { _ = db.Close() })
 	return db
+}
+
+// sessions 与线上同一把根密钥的会话表，给自己装配 auth.Service 的用例。
+func (e *loginEnv) sessions() *session.Store {
+	e.t.Helper()
+	store, err := session.NewStore(e.db, e.config(loginOptions{}).JWTSecret)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return store
 }
 
 func (e *loginEnv) externals(opts loginOptions) externals {

@@ -178,6 +178,7 @@ func (s *SocialLogin) afterSignIn(w http.ResponseWriter, r *http.Request, in fed
 	// 不记来源地址：与经 akasha 登录那条路一致
 	pair, err := s.sessions.StartSession(r.Context(), string(in.User.ID), auth.SignInFrom{
 		Origin: session.Origin{AuthenticatedAt: in.At, Upstream: in.Upstream}, DeviceInfo: loginreturn.DeviceOf(in.Next),
+		AsTicket: loginreturn.UsesTicket(in.Next),
 	})
 	if errors.Is(err, auth.ErrAccountUnavailable) {
 		s.redirectFailure(w, r, loginreturn.ReasonBanned, in.Next)

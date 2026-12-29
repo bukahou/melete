@@ -46,6 +46,40 @@ func (r sessionRow) session() (Session, error) {
 	}, nil
 }
 
+// heldSession 按令牌找到的一条会话，连同判断要用、⛔ 不出本包的两样。
+type heldSession struct {
+	Session
+	refreshHash []byte
+	revoked     bool
+}
+
+// liveAt 没被吊销、没过期。
+func (h heldSession) liveAt(now time.Time) bool { return !h.revoked && h.ExpiresAt.After(now) }
+
+// 会话行里的两列哈希：现在的那张，与刚换下的那张。
+const (
+	currentHash  = "refresh_hash"
+	replacedHash = "prev_refresh_hash"
+)
+
+// findByHash 按一列哈希找会话，结束了的也找得到。
+func findByHash(ctx context.Context, tx *sqlx.Tx, column string, hash []byte) (out heldSession, found bool, err error) {
+	var row struct {
+		sessionRow
+		RefreshHash []byte       `db:"refresh_hash"`
+		RevokedAt   sql.NullTime `db:"revoked_at"`
+	}
+	err = tx.GetContext(ctx, &row, `SELECT `+sessionColumns+`, refresh_hash, revoked_at FROM user_sessions WHERE `+column+` = ?`, hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return heldSession{}, false, nil
+	}
+	if err != nil {
+		return heldSession{}, false, fmt.Errorf("按令牌找会话: %w", err)
+	}
+	one, err := row.session()
+	return heldSession{Session: one, refreshHash: row.RefreshHash, revoked: row.RevokedAt.Valid}, err == nil, err
+}
+
 // inTx 一个读已提交的事务：没换成令牌时要读到别的请求刚提交的结果，可重复读只看得到事务开始时的样子。
 func (s *Store) inTx(ctx context.Context, f func(tx *sqlx.Tx) error) error {
 	_, err := retryOnConflict(func() (struct{}, error) {

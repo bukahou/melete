@@ -153,7 +153,7 @@ func (h *OIDCHandler) onAuthenticated(w http.ResponseWriter, r *http.Request, re
 		Subject: id.Subject, Display: displayNameOf(id),
 		Email: id.Email, AvatarURL: id.Picture,
 	}
-	pair, err := h.auth.EstablishFederated(r.Context(), profile, loginreturn.DeviceOf(res.Next))
+	pair, err := h.auth.EstablishFederated(r.Context(), profile, loginreturn.DeviceOf(res.Next), loginreturn.UsesTicket(res.Next))
 	if errors.Is(err, auth.ErrAccountUnavailable) {
 		return loginreturn.FailureURL(h.cfg.WebOrigin, loginreturn.ReasonBanned, res.Next), nil
 	}

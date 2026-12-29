@@ -3,14 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { AccountRequestError } from "@/lib/accountClient";
-import type { AccountOverview } from "@/lib/claims";
+import { readReauthMethod, type ReauthMethod } from "@/lib/accountValues";
 import { AccountForm, SubmitOrCancel } from "./AccountForm";
 import { Button, ButtonLink } from "./buttons";
 import { AccountHint, PasswordField } from "./fields";
 import { GoogleMark } from "./GoogleMark";
 import { useAccountForm } from "./useAccountForm";
-
-type Method = AccountOverview["reauthMethod"];
 
 interface Options {
   /** 密码管理器靠它知道是哪个账号的密码；第三方账号没有 */
@@ -31,8 +29,8 @@ interface Options {
  * @returns guard 做一件可能要先确认的事，false = 取消了、没有做；ask 直接问（已经知道要确认时，免得填完才问）；dialog 小窗，放在页面里任何地方
  */
 export function useReauth(options: Options) {
-  const [asking, setAsking] = useState<{ method: Method; resolve: (confirmed: boolean) => void } | null>(null);
-  const ask = (method: Method) => new Promise<boolean>((resolve) => setAsking({ method, resolve }));
+  const [asking, setAsking] = useState<{ method: ReauthMethod; resolve: (confirmed: boolean) => void } | null>(null);
+  const ask = (method: ReauthMethod) => new Promise<boolean>((resolve) => setAsking({ method, resolve }));
   const guard = async (work: () => Promise<unknown>): Promise<boolean> => {
     for (;;) {
       try {
@@ -40,8 +38,9 @@ export function useReauth(options: Options) {
         return true;
       } catch (error) {
         const facts = error instanceof AccountRequestError ? error.facts : {};
-        if (facts.reason !== "reauth_required" || !facts.reauthMethod) throw error;
-        if (!(await ask(facts.reauthMethod))) return false;
+        const method = readReauthMethod(facts.reauthMethod);
+        if (facts.reason !== "reauth_required" || !method) throw error; // 不会的那种照没做成说
+        if (!(await ask(method))) return false;
       }
     }
   };
@@ -52,7 +51,7 @@ export function useReauth(options: Options) {
   return { ask, guard, dialog: asking && <ReauthDialog method={asking.method} {...options} onClose={close} /> };
 }
 
-function ReauthDialog({ method, username, windowSeconds, toDo, returnTo = "/me", onClose }: Options & { method: Method; onClose: (confirmed: boolean) => void }) {
+function ReauthDialog({ method, username, windowSeconds, toDo, returnTo = "/me", onClose }: Options & { method: ReauthMethod; onClose: (confirmed: boolean) => void }) {
   const t = useTranslations("account");
   const dialog = useRef<HTMLDialogElement>(null);
   // showModal：焦点关在小窗里、Esc 能关、后面的内容点不到，都由浏览器管

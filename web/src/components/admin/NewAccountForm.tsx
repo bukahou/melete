@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { AccountOptions } from "@/lib/accountOptions";
+import { readReauthMethod } from "@/lib/accountValues";
 import type { AccountOverview, AdminUser, SetupCode } from "@/lib/claims";
 import { AccountForm, SubmitOrCancel } from "@/components/account/AccountForm";
 import { Button, ButtonLink } from "@/components/account/buttons";
@@ -33,7 +34,8 @@ export function NewAccountForm({ me, options, askAtOnce }: { me: AccountOverview
   useEffect(() => {
     if (!askAtOnce || me.recentAuthFor > 0 || asked.current) return;
     asked.current = true;
-    void ask(me.reauthMethod);
+    const method = readReauthMethod(me.reauthMethod);
+    if (method) void ask(method);
   });
 
   const create = submit("createAccount", ["username"], async ({ username, name, email }) => {

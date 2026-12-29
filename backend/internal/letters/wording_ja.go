@@ -5,7 +5,7 @@ import "github.com/bukahou/akasha/pkg/idp/localaccount/messages"
 const ignoreJa = "お心当たりがなければ、このメールは無視してください。"
 
 var japanese = language{
-	tag:     "ja",
+	tag:     Japanese,
 	font:    "-apple-system,BlinkMacSystemFont,'Hiragino Sans','Noto Sans CJK JP','Yu Gothic',Meiryo,Arial,sans-serif",
 	minutes: "%d 分間", hours: "%d 時間", onlyWithin: "%s有効",
 
