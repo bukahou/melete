@@ -3,7 +3,7 @@ import type { components } from "./api.gen";
 /**
  * 登录、注册、找回、设定密码、改密码、换邮箱没做成时：说什么、说在哪一格下面。
  *
- * ⭐ 只看接口给的原因码与数，文字在 messages 的 account.failures / account.problems 里，⛔ 不比对也不显示接口的 message（只有中文）。
+ * ⭐ 只看接口给的原因码与数，文字在 messages 的 account.failures / account.problems 里，⛔ 不比对也不显示接口的 message：这里的说法跟着画面走（说在哪一格下面、接着能做什么）。
  * ⭐ 不认识的码（接口以后会加）说通用的一句。
  */
 export type FailureReason = components["schemas"]["AuthFailureReason"];
@@ -39,7 +39,8 @@ export interface FailureFacts {
   reason?: string;
   retryAfter?: number;
   problems?: { problem: string; limit?: number }[];
-  reauthMethod?: "password" | "third_party";
+  /** 取值见 lib/accountValues.ts */
+  reauthMethod?: string;
   /** 没等到回答：⚠️ 事情可能已经做成了 */
   unanswered?: boolean;
 }

@@ -51,7 +51,9 @@ export interface paths {
         /**
          * 用户名 + 密码账号的规则与开关（不用登录）
          * @description 登录、注册、设密码的页面照它提示与决定显示什么，⛔ 不在前端另写一份。
-         *     本环境没有打开用户名 + 密码账号时，本接口与下面这一族一样是 404：页面据此只显示第三方登录。
+         *     本环境没有打开用户名 + 密码账号时，本接口与这一族的其他接口（/auth/password、/auth/register…、/auth/recovery…、/auth/setup-password、
+         *     /auth/account、/auth/reauth、/auth/email…）都是 404：客户端据此只显示第三方登录。
+         *     更早的服务端没有本接口，对不认识的地址回 401。⛔ 不要拿这个 401 去续期或登出：客户端把 404 与 401 都当成「没有打开」。
          */
         get: operations["getAccountOptions"];
         put?: never;
@@ -241,7 +243,8 @@ export interface paths {
          *     每次都真的核对，刚登录过也一样。
          *
          *     成功时这台设备换一套新的令牌，**之前那张 refresh 马上作废**，要立刻存下新的。
-         *     回答没收到的，拿原来的 access 再调一次本接口即可。
+         *     **做成了、但回答没收到**的，趁原来的 access 还没过期再调一次本接口即可；⛔ 不要拿之前那张 refresh 去续期，它已经作废，
+         *     得到 401 时只能请人重新登录。
          *
          *     | 状态 | reason | 什么时候 |
          *     |---|---|---|
@@ -351,7 +354,9 @@ export interface paths {
          *     | 409 | `email_taken` | 这个邮箱已经是别的账号的 |
          *     | 503 | `lookup_unavailable` | 暂时不可用 |
          *
-         *     **做成了、但回答没收到**的，再交一次会是 401 或 `invalid_code`：重新读一次 /auth/account，看邮箱换了没有。
+         *     **做成了、但回答没收到**的，再交一次多半是 401：手里的 access 与 refresh 都已经作废，/auth/account 也读不了。这一步交过的，页面要说
+         *     「可能已经换好了，请重新登录看看」，⛔ 不要只当成登录过期。得到的是 `invalid_code` 时，重新读一次 /auth/account 看邮箱换了没有；
+         *     读到 401 同上。
          */
         post: operations["confirmEmailChange"];
         delete?: never;
@@ -374,7 +379,7 @@ export interface paths {
          *     登录结束后按 next 把浏览器送回发起方：
          *     · iOS 成功：302 `melete://auth/callback#access_token=…&refresh_token=…&expires_in=…`
          *     · web 成功：302 `{WEB_ORIGIN}/auth/callback?ticket=<refresh_token>&…`，
-         *       web 服务端拿 ticket 去 /auth/refresh 换新的一对（轮换让 URL 里的票用一次即废）。
+         *       web 服务端拿 ticket 去 /auth/refresh 换新的一对（URL 里的票只能换一次，再来就是重放）。
          *       web 在出发时往 next 里放一个随机值、在浏览器里也记一份，回来时核对是不是同一个浏览器
          *     · 失败：302 回发起方（iOS 是 `melete://auth/callback`；web 是 next 里的 `/auth/callback`，next 是别的时是 `{WEB_ORIGIN}/auth/login`）
          *       并带 `oidc_error ∈ {cancelled, state, upstream, banned, application}`；
@@ -462,7 +467,19 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 用 refresh token 换新的 access token */
+        /**
+         * 用 refresh token 换一对新的令牌
+         * @description 每次都换一张新的 refresh，之前那张作废：两样都要存下。
+         *
+         *     **换好了、但回答没收到**的（断线、应用被关掉），拿手里那张再来一次：从换掉的那一刻起一分钟之内，得到的是已经换出去的
+         *     同一张 refresh，与另签的一张 access。再来几次都一样，但时间不顺延。
+         *
+         *     过了这段时间，或换出去的那张已经用过，旧的再来就当成被别人拿走了：401，而且**这个人的全部设备都退出**。
+         *     所以续期一次只发一个，没收到回答的马上重试，⛔ 不要留到下次打开时。
+         *
+         *     - 网页登录回来的 `ticket`（见 /auth/oidc/start）只能换一次，没有这段时间；
+         *     - 确认本人、换邮箱时换下的那张马上作废，拿它来只是 401，不影响别的设备。
+         */
         post: operations["refreshToken"];
         delete?: never;
         options?: never;
@@ -655,6 +672,7 @@ export interface paths {
          *     `password` = 调 /auth/reauth；`third_party` = 再走一次第三方登录，换上新的登录再来。
          *
          *     ⭐ 201 而没有 `setupCode` = 账号建好了，只是设定码没发出来，再调一次 /admin/users/{userId}/setup-code。⛔ 不要当成没建成。
+         *     **做成了、但回答没收到**的，再交一次会得到 `username_taken`：这一步交过的，页面要说「可能已经建好了」，去列表里看。
          *
          *     | 状态 | reason | 什么时候 |
          *     |---|---|---|
@@ -705,7 +723,7 @@ export interface paths {
         put?: never;
         /**
          * 给一个用户名 + 密码的账号发设定码（重置密码）
-         * @description 还没设过密码的是重新发，设过的是重置。之前发过、还没用的作废。码只在这个回答里出现一次，不能缓存。
+         * @description 还没设过密码的是重新发，设过的是重置。之前发过、还没用的作废。码只在这个回答里出现一次，不能缓存；回答没收到的再发一次。
          *
          *     `suspectedCompromise`：怀疑密码被别人知道了。现在的密码马上作废，全部设备退出。
          *     不选的话，现在的密码在设好新的之前还能用；知道它的人自己先改一次，这个码就用不了了。
@@ -1616,7 +1634,7 @@ export interface components {
         };
         /** @description 登录、注册、找回、改密码、换邮箱没有做成 */
         AuthFailure: {
-            /** @description 给人看的说明 */
+            /** @description 给人看的说明，按请求的 `Accept-Language` 给：`ja` 是日文，其余都是中文 */
             message: string;
             /** @description 稳定的原因码，给程序判断用，现有的见 AuthFailureReason；以后会加，没见过的直接显示 message */
             reason: string;
@@ -1624,7 +1642,11 @@ export interface components {
             retryAfter?: number;
             /** @description 新密码不合规则的每一条；只有 password_rejected 才有 */
             problems?: components["schemas"]["PasswordProblem"][];
-            reauthMethod?: components["schemas"]["ReauthMethod"];
+            /**
+             * @description 只有 reauth_required 才有：怎么再确认一次是本人。`password` = 调 /auth/reauth 交密码；`third_party` = 再走一次第三方登录。
+             *     现有的见 ReauthMethod；以后会加，没见过的显示 message
+             */
+            reauthMethod?: string;
         };
         /**
          * @description `AuthFailure.reason` 现有的全部取值，给客户端穷举「各说什么」用。
@@ -1647,11 +1669,15 @@ export interface components {
             limit?: number;
         };
         /**
-         * @description 怎么再确认一次是本人：`password` = 调 /auth/reauth 交密码；`third_party` = 再走一次第三方登录。
-         *     随 `reauth_required` 与 /auth/account 给出。
+         * @description `AuthFailure.reauthMethod` 与 `AccountOverview.reauthMethod` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加
          * @enum {string}
          */
         ReauthMethod: "password" | "third_party";
+        /**
+         * @description `AccountOverview.signInMethod` 与 `AdminUser.signInMethod` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加
+         * @enum {string}
+         */
+        SignInMethod: "password" | "third_party";
         AccountOptions: {
             /** @description 现在能不能自己注册 */
             registrationOpen: boolean;
@@ -1777,12 +1803,14 @@ export interface components {
         };
         AccountOverview: {
             /**
-             * @description 这个账号用什么登录
-             * @enum {string}
+             * @description 这个账号用什么登录：`password` 用户名 + 密码 · `third_party` 第三方登录。现有的见 SignInMethod；以后会加，
+             *     没见过的只显示名字，能做什么照样看下面几个 can…
              */
-            signInMethod: "password" | "third_party";
-            /** @description 第三方登录的是哪一家，如 google；用户名 + 密码的没有 */
+            signInMethod: string;
+            /** @description 第三方登录的是哪一家，给程序认的代号，如 google；用户名 + 密码的没有。显示用 providerName */
             provider?: string;
+            /** @description 第三方登录的是哪一家，可以直接显示，如 Google。没有给的（不对外的内部名字）写「第三方」；用户名 + 密码的没有 */
+            providerName?: string;
             /** @description 显示的名字 */
             name: string;
             /** @description 只有用户名 + 密码的账号才有 */
@@ -1796,7 +1824,8 @@ export interface components {
             canRename: boolean;
             /** @description 还有多少秒换邮箱不用再确认是本人；0 = 现在就要先确认 */
             recentAuthFor: number;
-            reauthMethod: components["schemas"]["ReauthMethod"];
+            /** @description 要确认本人时怎么确认，取值同 AuthFailure.reauthMethod */
+            reauthMethod: string;
         };
         Error: {
             message: string;
@@ -1853,11 +1882,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             lastLoginAt?: string;
-            /**
-             * @description 用什么登录。没有 = 建号时没有记下
-             * @enum {string}
-             */
-            signInMethod?: "password" | "third_party";
+            /** @description 用什么登录，取值同 AccountOverview.signInMethod。没有 = 建号时没有记下 */
+            signInMethod?: string;
             /** @description 第三方登录的是哪一家，可以直接显示，如 Google。不知道的没有 */
             providerName?: string;
             /** @description 登录名；只有用户名 + 密码的账号才有 */
@@ -1911,8 +1937,7 @@ export interface components {
             };
         };
         /**
-         * @description 为什么不能给这个账号发设定码：`self` 自己的，在「我的」里改 · `admin` 对方是 admin · `third_party` 第三方账号没有密码 ·
-         *     `disabled` 对方已停用
+         * @description `AdminUserDetail.setupCodeBlocked` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加
          * @enum {string}
          */
         SetupCodeBlock: "self" | "admin" | "third_party" | "disabled";
@@ -1920,7 +1945,11 @@ export interface components {
             user: components["schemas"]["AdminUser"];
             /** @description 登着几台设备 */
             activeSessions: number;
-            setupCodeBlocked?: components["schemas"]["SetupCodeBlock"];
+            /**
+             * @description 为什么不能给这个账号发设定码，能发的没有这一项：`self` 自己的，在「我的」里改 · `admin` 对方是 admin ·
+             *     `third_party` 第三方账号没有密码 · `disabled` 对方已停用。现有的见 SetupCodeBlock；以后会加，没见过的照样当作不能发
+             */
+            setupCodeBlocked?: string;
             lockout?: components["schemas"]["Lockout"];
         };
         /** @description 现在锁着 */
@@ -2246,6 +2275,18 @@ export interface components {
         };
     };
     responses: {
+        /**
+         * @description 本环境没有打开用户名 + 密码账号，整族接口都是这个回答。`message` 不用给人看。先问 /auth/options 就不会走到这里。
+         *     （更早的服务端对其中没有的地址回 401，见 /auth/options。）
+         */
+        AccountsOff: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description 没有登录成功，原因见 reason（各状态各是什么见 /auth/password 的说明） */
         SignInFailed: {
             headers: {
@@ -2339,6 +2380,7 @@ export interface operations {
             };
             401: components["responses"]["SignInFailed"];
             403: components["responses"]["SignInFailed"];
+            404: components["responses"]["AccountsOff"];
             409: components["responses"]["SignInFailed"];
             429: components["responses"]["SignInFailed"];
             503: components["responses"]["SignInFailed"];
@@ -2362,6 +2404,7 @@ export interface operations {
                     "application/json": components["schemas"]["AccountOptions"];
                 };
             };
+            404: components["responses"]["AccountsOff"];
         };
     };
     sendRegistrationCode: {
@@ -2386,6 +2429,7 @@ export interface operations {
             };
             400: components["responses"]["NotDone"];
             403: components["responses"]["NotDone"];
+            404: components["responses"]["AccountsOff"];
             409: components["responses"]["NotDone"];
             429: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
@@ -2407,6 +2451,7 @@ export interface operations {
             200: components["responses"]["PasswordIsSet"];
             400: components["responses"]["NotDone"];
             403: components["responses"]["NotDone"];
+            404: components["responses"]["AccountsOff"];
             409: components["responses"]["NotDone"];
             429: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
@@ -2432,6 +2477,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["AccountsOff"];
             429: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
         };
@@ -2452,6 +2498,7 @@ export interface operations {
             200: components["responses"]["PasswordIsSet"];
             400: components["responses"]["NotDone"];
             403: components["responses"]["NotDone"];
+            404: components["responses"]["AccountsOff"];
             429: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
         };
@@ -2472,6 +2519,7 @@ export interface operations {
             200: components["responses"]["PasswordIsSet"];
             400: components["responses"]["NotDone"];
             403: components["responses"]["NotDone"];
+            404: components["responses"]["AccountsOff"];
             429: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
         };
@@ -2494,6 +2542,7 @@ export interface operations {
                     "application/json": components["schemas"]["AccountOverview"];
                 };
             };
+            404: components["responses"]["AccountsOff"];
             503: components["responses"]["NotDone"];
         };
     };
@@ -2521,6 +2570,7 @@ export interface operations {
             };
             400: components["responses"]["NotDone"];
             403: components["responses"]["NotDone"];
+            404: components["responses"]["AccountsOff"];
             503: components["responses"]["NotDone"];
         };
     };
@@ -2547,6 +2597,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["NotDone"];
+            404: components["responses"]["AccountsOff"];
             429: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
         };
@@ -2572,6 +2623,7 @@ export interface operations {
                 content?: never;
             };
             403: components["responses"]["NotDone"];
+            404: components["responses"]["AccountsOff"];
             429: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
         };
@@ -2600,6 +2652,7 @@ export interface operations {
             };
             400: components["responses"]["NotDone"];
             403: components["responses"]["NotDone"];
+            404: components["responses"]["AccountsOff"];
             429: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
         };
@@ -2626,6 +2679,7 @@ export interface operations {
             };
             400: components["responses"]["NotDone"];
             403: components["responses"]["NotDone"];
+            404: components["responses"]["AccountsOff"];
             429: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
         };
@@ -2654,6 +2708,7 @@ export interface operations {
             };
             400: components["responses"]["NotDone"];
             403: components["responses"]["NotDone"];
+            404: components["responses"]["AccountsOff"];
             409: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
         };
@@ -2769,7 +2824,7 @@ export interface operations {
                     "application/json": components["schemas"]["TokenPair"];
                 };
             };
-            /** @description refresh token 无效、已过期或已吊销 */
+            /** @description refresh token 无效、已过期或已吊销：要重新登录 */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2793,7 +2848,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 已吊销（幂等：token 不存在也返回 204） */
+            /** @description 已吊销（幂等：token 不存在也返回 204）。续期的回答没收到、手里是换下的那张时也能登出 */
             204: {
                 headers: {
                     [name: string]: unknown;

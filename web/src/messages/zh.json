@@ -248,7 +248,8 @@
       "passwordChanged": "密码改好了，请用新密码登录",
       "passwordChangedBreached": "密码改好了，请用新密码登录",
       "passwordMaybeChanged": "可能已经改好了，用新密码登录试试",
-      "emailChanged": "邮箱换好了，请重新登录"
+      "emailChanged": "邮箱换好了，请重新登录",
+      "emailMaybeChanged": "可能已经换好了，请重新登录看看"
     },
     "register": {
       "title": "注册",
@@ -311,7 +312,8 @@
     "mine": {
       "title": "登录方式",
       "thirdParty": "第三方账号",
-      "googleNote": "名字、头像和邮箱来自 Google，每次登录时同步。密码也在 Google 那边改。",
+      "otherMethod": "其他方式",
+      "providerNote": "名字、头像和邮箱来自 {provider}，每次登录时同步。密码也在 {provider} 那边改。",
       "thirdPartyNote": "名字、头像和邮箱来自你的第三方账号，每次登录时同步；在 Melete 里不能修改。",
       "rename": "改",
       "changeEmail": "换邮箱",
@@ -545,7 +547,8 @@
         "self": "这是你自己。密码在「我的」里改。",
         "admin": "admin 的密码不能在这里重置：拿到设定码的人就能登录这个账号。",
         "third_party": "用 {provider} 登录，没有密码。",
-        "disabled": "这个账号已停用，设了密码也登不进来。"
+        "disabled": "这个账号已停用，设了密码也登不进来。",
+        "other": "不能给这个账号发设定码。"
       }
     },
     "locks": {

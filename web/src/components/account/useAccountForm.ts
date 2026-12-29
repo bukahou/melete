@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AccountRequestError, postAccount, type AccountRoute } from "@/lib/accountClient";
 import { explainFailure, type AccountFlow, type Explanation, type FieldName, type Line } from "@/lib/accountFailure";
-import { leaveForSignIn } from "./signInMessage";
+import { leaveForSignIn, messageWhenSignedOut } from "./signInMessage";
 
 /** true = 就要离开这一页了，按钮保持「提交中」直到页面换走 */
 type Leaving = boolean | void;
@@ -62,8 +62,7 @@ export function useAccountForm({ initial = null, focusOnAlert, figures, returnTo
     } catch (error) {
       const retried = lost.current === flow;
       if (error instanceof AccountRequestError && error.signedOut) {
-        // 改密码会退出所有设备：没等到回答、再交一次却说登录失效，多半是已经改好了
-        leaveForSignIn(retried && flow === "changePassword" ? "passwordMaybeChanged" : "signedOut", returnTo);
+        leaveForSignIn(messageWhenSignedOut(flow, retried), returnTo);
         leaving = true;
       } else {
         const facts = error instanceof AccountRequestError ? error.facts : {};

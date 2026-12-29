@@ -14,7 +14,7 @@ import { takeTurn } from "./tokenTurns";
  * 浏览器 → 这里 → 接口：账号的各种操作（登录、注册、找回、设定密码、改密码、换邮箱……）。
  *
  * ⭐ 令牌与设备凭据只到这里为止，写进 httpOnly cookie；交给页面的只有「做成了没有」。
- * ⭐ 没做成的只转原因码与数，⛔ 不转 message：它只有中文，页面按原因码说自己的话（lib/accountFailure.ts）。
+ * ⭐ 没做成的只转原因码与数，⛔ 不转 message：页面按原因码说自己的话（lib/accountFailure.ts）。
  * ⛔ 这里不记日志里会带上内容的东西：邮箱、用户名、验证码、链接里的随机串都不记。
  */
 export interface ApiAnswer {

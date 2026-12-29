@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { KeyRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { AccountOptions } from "@/lib/accountOptions";
+import { readSignInMethod } from "@/lib/accountValues";
 import type { AccountOverview } from "@/lib/claims";
 import { Section } from "@/components/Page";
 import { EmailPanel } from "./EmailPanel";
@@ -53,14 +54,16 @@ export function AccountSection({ account, thirdPartyEmail, options, initialPanel
   /** 做好了：说一声，重新读一遍（侧栏的头像与名字也跟着变） */
   const finish = (message: string) => { setDone(message); hide(); router.refresh(); };
 
-  if (account.signInMethod === "third_party") {
-    const google = account.provider === "google";
+  const method = readSignInMethod(account.signInMethod);
+  if (method !== "password") {
+    // 上游的名字由接口给；没给的（不对外的内部名字）说「第三方账号」
+    const provider = account.providerName;
     return (
       <Section icon={<KeyRound size={15} />} title={t("mine.title")}>
         <ul>
-          <Row label={google ? <span className="inline-flex items-center gap-1.5"><GoogleMark />Google</span> : t("mine.thirdParty")} value={thirdPartyEmail} />
+          <Row label={provider ? <span className="inline-flex items-center gap-1.5">{provider === "Google" && <GoogleMark />}{provider}</span> : t(method ? "mine.thirdParty" : "mine.otherMethod")} value={thirdPartyEmail} />
         </ul>
-        <p className="px-4 pt-3 text-[0.74rem] leading-relaxed text-muted">{t(google ? "mine.googleNote" : "mine.thirdPartyNote")}</p>
+        {method && <p className="px-4 pt-3 text-[0.74rem] leading-relaxed text-muted">{provider ? t("mine.providerNote", { provider }) : t("mine.thirdPartyNote")}</p>}
       </Section>
     );
   }

@@ -140,7 +140,7 @@ export type Renewal = { pair: TokenPair } | { pair: null; rejected: boolean };
 /**
  * 拿 refresh 去 API 换一对新的。visitor 是访客这次请求的头。
  *
- * ⛔ 只在 takeTurn 里调：API 把并发使用同一个 refresh 判为重放并吊销全部会话，没有开关。
+ * ⛔ 只在 takeTurn 里调：旧的那张过了接口给的一分钟再来，会被当成重放、吊销这个人的全部会话；为什么要排队见 tokenTurns.ts。
  */
 export async function refreshWithApi(refreshToken: string, visitor: Headers): Promise<Renewal> {
   const res = await postAuth("/auth/refresh", { refreshToken }, visitor).catch(() => null);

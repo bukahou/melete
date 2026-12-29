@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { KeyRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { AccountOptions } from "@/lib/accountOptions";
+import { setupCodeBlockKey } from "@/lib/accountValues";
 import type { AccountOverview, AdminUserDetail, SetupCode } from "@/lib/claims";
 import { Section } from "@/components/Page";
 import { Button } from "@/components/account/buttons";
@@ -61,7 +62,7 @@ export function UserSecurity({ detail, me, options }: { detail: AdminUserDetail;
 
       <Section icon={<KeyRound size={15} />} title={t("password")}>
         <div className="grid max-w-[30rem] grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-4">
-          {blocked ? <p className="text-[0.88rem] leading-relaxed text-muted">{t(`blocked.${blocked}`, { provider: user.providerName ?? t("otherProvider") })}</p> : issued ? (
+          {blocked ? <p className="text-[0.88rem] leading-relaxed text-muted">{t(`blocked.${setupCodeBlockKey(blocked)}`, { provider: user.providerName ?? t("otherProvider") })}</p> : issued ? (
             <>
               {issued.signedOut && (issued.signedOut.complete
                 ? <Notice tone="done" title={t("signedOut", { n: issued.signedOut.devices })} />

@@ -1,4 +1,5 @@
 import { useTranslations } from "next-intl";
+import { readSignInMethod } from "@/lib/accountValues";
 import type { AdminUser } from "@/lib/claims";
 import { GoogleMark } from "@/components/account/GoogleMark";
 
@@ -8,10 +9,11 @@ import { GoogleMark } from "@/components/account/GoogleMark";
  */
 export function SignInMethod({ user, full = false }: { user: AdminUser; full?: boolean }) {
   const t = useTranslations("admin.how");
-  if (user.signInMethod === "password") {
+  const method = readSignInMethod(user.signInMethod);
+  if (method === "password") {
     return user.passwordSet ? <>{t("password")}</> : <span className="text-caution">{t(full ? "notSetFull" : "notSet")}</span>;
   }
-  if (user.signInMethod !== "third_party") return <>{t("unknown")}</>;
+  if (method !== "third_party") return <>{t("unknown")}</>;
   if (!user.providerName) return <>{t("thirdParty")}</>;
   return <span className="inline-flex items-center gap-1.5">{user.providerName === "Google" && <GoogleMark />}{user.providerName}</span>;
 }
