@@ -146,7 +146,11 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 	if err := identitykernel.CheckLocalSchema(schemaCtx, db.DB); err != nil {
 		return nil, err
 	}
-	sessions, localStore, accountRepo, mails := session.NewStore(db), account.NewLocalStore(db), account.NewMySQLRepository(db), maillog.NewStore(db)
+	sessions, err := session.NewStore(db, cfg.JWTSecret)
+	if err != nil {
+		return nil, err
+	}
+	localStore, accountRepo, mails := account.NewLocalStore(db), account.NewMySQLRepository(db), maillog.NewStore(db)
 	local, err := identitykernel.NewLocalAccounts(identitykernel.LocalConfig{
 		Store: localStore, DB: db.DB, Revoker: sessions,
 		CodeKey: []byte(cfg.VerificationPepper), RootSecret: cfg.JWTSecret, Breach: ext.breach,
@@ -232,6 +236,10 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 		v1.Use(httpauth.LimitBody(maxBodyBytes))
 		v1.Use(httpauth.NoStore(apiBase+"/auth/", apiBase+"/admin/"))
 		v1.Use(clientsource.Middleware)
+		// 语言协商：客户端用 Accept-Language 表达，服务端在白名单里挑。排在限频率之前：被限时的说明也按语言给。
+		// ⚠️ 白名单是【有译文的语言】，不是「界面支持的语言」—— 界面文案在前端，
+		// 与题库译文是两件事，⛔ 别把两个清单混成一个。
+		v1.Use(httplocale.NegotiateLocale("zh", "ja", "en"))
 		// 没打开的功能 ⇒ 404。⚠️ 必须排在限频率与认证之前（理由见 HidePaths）
 		if !cfg.PasswordLoginEnabled() {
 			v1.Use(httpauth.HidePaths(passwordPaths...), httpauth.HideRoutes(apiBase, httpapi.AccountAdminRoutes()...))
@@ -241,10 +249,6 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 		}, apiBase, []string{loginStartPath, upstreamStart}, cfg.WebOrigin))
 		// 业务端点要求 access token；认证端点豁免（那时还没有 token）
 		v1.Use(httpauth.RequireUserExcept(authSvc, publicPaths...))
-		// 语言协商：客户端用 Accept-Language 表达，服务端在白名单里挑。
-		// ⚠️ 白名单是【有译文的语言】，不是「界面支持的语言」—— 界面文案在前端，
-		// 与题库译文是两件事，⛔ 别把两个清单混成一个。
-		v1.Use(httplocale.NegotiateLocale("zh", "ja", "en"))
 		login.register(v1)
 		api.HandlerFromMux(httpapi.NewHandler(server), v1)
 	})

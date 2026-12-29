@@ -123,12 +123,12 @@ func (f fakeAccounts) TouchLogin(context.Context, string) error {
 
 type fakeSessions struct{ w *world }
 
-func (f fakeSessions) Create(_ context.Context, userID string, origin session.Origin, _, _ string) (string, session.Session, error) {
+func (f fakeSessions) Create(_ context.Context, opening session.Opening) (string, session.Session, error) {
 	f.w.did("写会话")
 	if f.w.onCreate != nil {
 		f.w.onCreate()
 	}
-	return "refresh-1", session.Session{ID: "session-1", UserID: userID, Origin: origin}, nil
+	return "refresh-1", session.Session{ID: "session-1", UserID: opening.UserID, Origin: opening.Origin}, nil
 }
 
 func (f fakeSessions) Renew(context.Context, string) (string, session.Session, session.RenewOutcome, error) {
@@ -322,6 +322,10 @@ func TestRefresh(t *testing.T) {
 		"之后改过口令": {func(w *world) { w.account.PasswordChangedAt = w.createdAt.Add(time.Second) }, true,
 			[]string{"换令牌", "读纪元", "读纪元", "读账号", "收回会话"}, audit.SessionRefreshRejected, 0},
 		"同一秒改的口令，会话是改完之后建的": {func(w *world) { w.account.PasswordChangedAt = w.createdAt }, false, []string{"换令牌", "读纪元", "读纪元", "读账号"}, "", 0},
+		"回答丢了再来": {func(w *world) { w.outcome = session.RenewedAgain }, false, []string{"换令牌", "读纪元", "读纪元", "读账号"}, audit.SessionReuseGrace, 0},
+		"回答丢了再来，而已经停用": {func(w *world) { w.outcome, w.account.Status = session.RenewedAgain, account.StatusInactive }, true,
+			[]string{"换令牌", "读纪元", "读纪元", "读账号", "收回会话"}, audit.SessionAccountInactive, 0},
+		"交不回":        {func(w *world) { w.outcome = session.RenewSuperseded }, true, []string{"换令牌"}, audit.SessionRefreshRejected, 0},
 		"已经登出":       {func(w *world) { w.outcome = session.RenewEnded }, true, []string{"换令牌"}, audit.SessionRefreshRejected, 0},
 		"不认识":        {func(w *world) { w.outcome = session.RenewUnknown }, true, []string{"换令牌"}, audit.SessionRefreshRejected, 0},
 		"重放":         {func(w *world) { w.outcome = session.RenewReplayed }, true, []string{"换令牌"}, audit.SessionReplayDetected, 1},

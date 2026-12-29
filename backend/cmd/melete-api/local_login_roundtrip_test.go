@@ -385,6 +385,7 @@ func TestReplayKillsAccessTokensIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{})
 	stolen := e.device("a")
 	thief := e.mustRenew("偷到令牌的一方先续", stolen.refresh)
+	e.age(stolen.accountID, session.ReuseGrace+time.Second)
 	e.mustNotRenew("本人后到", stolen.refresh)
 	if d := e.gone(thief.access); d > 500*time.Millisecond {
 		t.Errorf("%v 之后才失效", d)
@@ -427,9 +428,16 @@ func TestKickWhileRenewingIntegration(t *testing.T) {
 					}
 					var pair struct{ AccessToken, RefreshToken, AccountID string }
 					_ = json.Unmarshal(body, &pair)
+					replaced := current.refresh
 					current = signedIn{pair.AccountID, pair.AccessToken, pair.RefreshToken}
+					again := signedIn{accountID: pair.AccountID, access: pair.AccessToken}
+					// 当作回答丢了、拿换下的那张再来一次：宽限内另签的访问令牌同样要失效
+					if status, body := e.call(http.MethodPost, "/auth/refresh", "", map[string]string{"refreshToken": replaced}); status == http.StatusOK {
+						_ = json.Unmarshal(body, &pair)
+						again.access = pair.AccessToken
+					}
 					mu.Lock()
-					issued = append(issued, current)
+					issued = append(issued, current, again)
 					mu.Unlock()
 				}
 			})
@@ -477,7 +485,7 @@ func TestPasswordChangedBeforeSessionIsWrittenIntegration(t *testing.T) {
 	local := e.app.local
 	login := func(change func()) (*auth.Pair, error) {
 		svc, err := auth.NewService(auth.Config{
-			Accounts: account.NewMySQLRepository(e.db), Sessions: session.NewStore(e.db), Passwords: changedRightAfter{local.SignIn, change},
+			Accounts: account.NewMySQLRepository(e.db), Sessions: e.sessions(), Passwords: changedRightAfter{local.SignIn, change},
 			Evictor: local.Admin, Epochs: local.Epochs, Revocations: local.Revocations, Events: identitykernel.EventLogger(e.log), JWTSecret: strings.Repeat("x", 32),
 		})
 		if err != nil {
@@ -559,6 +567,9 @@ func TestLogsHoldNoSecretsIntegration(t *testing.T) {
 	secrets["第二份设备凭据"] = second.Device.Credential
 	next := e.mustRenew("续期", first.RefreshToken)
 	secrets["续来的令牌"], secrets["续来的访问令牌"] = next.refresh, next.access
+	secrets["回答丢了、另签的访问令牌"] = e.mustRenew("回答丢了再来", first.RefreshToken).access
+	secrets["网址里的票据"] = e.browser().signIn(e.google, e.person("logs-web"), "").Query().Get("ticket")
+	e.age(id, session.ReuseGrace+time.Second)
 	e.mustNotRenew("重放", first.RefreshToken)
 	e.call(http.MethodPost, "/auth/logout", "", map[string]string{"refreshToken": second.RefreshToken})
 
@@ -572,7 +583,7 @@ func TestLogsHoldNoSecretsIntegration(t *testing.T) {
 		}
 	}
 	// 对照：该有的都在，说明搜的地方没错
-	for _, kind := range []string{"login.allowed", "login.denied", "login.locked", "password.rehashed", "session.replay_detected", "session.revoked", id, strings.TrimSuffix(e.source(1), "7")} {
+	for _, kind := range []string{"login.allowed", "login.denied", "login.locked", "password.rehashed", "session.reuse_grace", "session.replay_detected", "session.revoked", id, strings.TrimSuffix(e.source(1), "7")} {
 		if !strings.Contains(logs, kind) {
 			t.Errorf("日志里没有 %s", kind)
 		}

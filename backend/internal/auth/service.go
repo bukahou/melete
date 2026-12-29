@@ -43,7 +43,7 @@ type Pair struct {
 
 // SessionStore 会话的存储（session.Store 满足）。
 type SessionStore interface {
-	Create(ctx context.Context, userID string, origin session.Origin, deviceInfo, clientIP string) (token string, created session.Session, err error)
+	Create(ctx context.Context, opening session.Opening) (token string, created session.Session, err error)
 	Renew(ctx context.Context, token string) (next string, renewed session.Session, outcome session.RenewOutcome, err error)
 	IsUsable(ctx context.Context, userID, sessionID string) (bool, error)
 	Find(ctx context.Context, userID, sessionID string) (found session.Session, ok bool, err error)
@@ -163,14 +163,14 @@ func (s *Service) SignInAfter(ctx context.Context, step *localaccount.Step, chec
 // akashaUpstream 经 akasha 登录的，在 identities 与会话里记的上游名。
 const akashaUpstream = "akasha"
 
-// EstablishFederated 经 akasha 登录回来之后：找到或建好账号，建会话。
-func (s *Service) EstablishFederated(ctx context.Context, p account.FederatedProfile, deviceInfo string) (*Pair, error) {
+// EstablishFederated 经 akasha 登录回来之后：找到或建好账号，建会话。asTicket 见 SignInFrom.AsTicket。
+func (s *Service) EstablishFederated(ctx context.Context, p account.FederatedProfile, deviceInfo string, asTicket bool) (*Pair, error) {
 	at := s.tokens.now()
 	a, err := s.accounts.EstablishFederated(ctx, akashaUpstream, p)
 	if err != nil {
 		return nil, err
 	}
-	return s.StartSession(ctx, a.ID, SignInFrom{Origin: session.Origin{AuthenticatedAt: at, Upstream: akashaUpstream}, DeviceInfo: deviceInfo})
+	return s.StartSession(ctx, a.ID, SignInFrom{Origin: session.Origin{AuthenticatedAt: at, Upstream: akashaUpstream}, DeviceInfo: deviceInfo, AsTicket: asTicket})
 }
 
 // SignInFrom 这次登录的来历，记在会话里。
@@ -178,6 +178,8 @@ type SignInFrom struct {
 	session.Origin
 	// DeviceInfo 给本人在设备列表里辨认；ClientIP 是解析好的可信地址，空 = 不记
 	DeviceInfo, ClientIP string
+	// AsTicket 续期令牌要放在网址里交给网页（loginreturn.UsesTicket）：只能换一次，再来就是重放
+	AsTicket bool
 	// password 密码登录核对的是哪一份口令；nil = 不是密码登录
 	password *account.CheckedPassword
 }
@@ -193,7 +195,9 @@ type SignInFrom struct {
 //   - 在那之后才改 → 会话已经写进去了，会被它踢掉；令牌按写会话之前读的纪元签，早于它推出来的，同样失效。
 func (s *Service) StartSession(ctx context.Context, accountID string, from SignInFrom) (*Pair, error) {
 	epochs := s.tokens.loadEpochs(ctx, accountID)
-	refresh, started, err := s.sessions.Create(ctx, accountID, from.Origin, clipDeviceInfo(from.DeviceInfo), from.ClientIP)
+	refresh, started, err := s.sessions.Create(ctx, session.Opening{
+		UserID: accountID, Origin: from.Origin, DeviceInfo: clipDeviceInfo(from.DeviceInfo), ClientIP: from.ClientIP, AsTicket: from.AsTicket,
+	})
 	if err != nil {
 		return nil, err
 	}

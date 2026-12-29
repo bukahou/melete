@@ -72,9 +72,16 @@ func DeviceOf(next string) string {
 	return "oidc/web"
 }
 
+// UsesTicket 登录成功后，续期令牌是不是当一次性票据放在网址的查询串里（SuccessURL 的网页那一种）。
+//
+// 查询串会进日志与浏览记录，所以那一张要建成只能换一次的；原生 App 的放在 fragment 里，不经过任何服务器。
+func UsesTicket(next string) bool { return !IsNative(next) }
+
 // Tokens 登录成功后交给客户端的令牌。
 type Tokens struct {
-	Access, Refresh string
+	Access string
+	// Refresh UsesTicket 的，要是一张一次性的票据
+	Refresh string
 	// ExpiresIn access 还有多少秒过期
 	ExpiresIn int
 }

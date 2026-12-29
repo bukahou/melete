@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/bukahou/akasha/pkg/idp/conformance/fakeupstream"
 	"github.com/bukahou/melete/backend/internal/account"
 	"github.com/bukahou/melete/backend/internal/config"
+	"github.com/bukahou/melete/backend/internal/session"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -93,43 +93,16 @@ func TestRenewRotatesTokenIntegration(t *testing.T) {
 	e.mustRenew("编出来的令牌不连累别人", third.refresh)
 }
 
-// 已经换下的令牌又来了 = 有两方拿着同一条会话：全部设备都要重新登录。
+// 早就换下的令牌又来了 = 有两方拿着同一条会话：全部设备都要重新登录。（刚换下的见 renewal_grace_test.go）
 func TestReplayedTokenEndsEverySessionIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{})
 	phone, laptop, stranger := e.device("a"), e.device("a"), e.device("b")
 	next := e.mustRenew("手机续期", phone.refresh)
+	e.age(phone.accountID, session.ReuseGrace+time.Second)
 	e.mustNotRenew("手机换下的那张又来", phone.refresh)
 	e.mustNotRenew("手机现在的那张", next.refresh)
 	e.mustNotRenew("同一个人的另一台", laptop.refresh)
 	e.mustRenew("别人不受影响", stranger.refresh)
-}
-
-func TestConcurrentRenewHasOneWinnerIntegration(t *testing.T) {
-	e := newLoginEnv(t, loginOptions{})
-	in := e.device("a")
-	var wg sync.WaitGroup
-	results := make(chan int, 8)
-	for range cap(results) {
-		wg.Go(func() {
-			status, _ := e.call(http.MethodPost, "/auth/refresh", "", map[string]string{"refreshToken": in.refresh})
-			results <- status
-		})
-	}
-	wg.Wait()
-	close(results)
-	won := 0
-	for status := range results {
-		switch status {
-		case http.StatusOK:
-			won++
-		case http.StatusUnauthorized:
-		default:
-			t.Errorf("状态码 %d", status)
-		}
-	}
-	if won != 1 {
-		t.Errorf("同一张令牌同时来 8 次，换成了 %d 次", won)
-	}
 }
 
 // 登出、登出其它设备都是正常结束：被结束的那一台再来续期只是被拒，⛔ 不能连累还在用的。

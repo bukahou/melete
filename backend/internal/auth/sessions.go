@@ -14,7 +14,8 @@ import (
 	"github.com/bukahou/melete/backend/internal/session"
 )
 
-// Refresh 用续期令牌换一对新的。
+// Refresh 用续期令牌换一对新的。刚换下的那张在宽限内再来，交回同一张续期令牌，另签一张访问令牌（见 session.ReuseGrace）；
+// 之后的核对两种都一样：停用、改过口令的照旧不给。
 //
 // # 次序：换令牌 → 读吊销纪元 → 再读一次账号 → 签令牌
 //
@@ -26,10 +27,15 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*Pair, erro
 	}
 	switch outcome {
 	case session.Renewed:
+	case session.RenewedAgain:
+		s.events(ctx, audit.Event{Kind: audit.SessionReuseGrace, UserID: kernel.UserID(current.UserID)})
 	case session.RenewReplayed:
 		s.evictReplayed(ctx, current.UserID)
 		return nil, ErrRevoked
-	default:
+	case session.RenewSuperseded:
+		s.events(ctx, audit.Event{Kind: audit.SessionRefreshRejected, UserID: kernel.UserID(current.UserID), Reason: "renewed_elsewhere"})
+		return nil, ErrRevoked
+	default: // RenewEnded、RenewUnknown
 		s.events(ctx, audit.Event{Kind: audit.SessionRefreshRejected, UserID: kernel.UserID(current.UserID)})
 		return nil, ErrRevoked
 	}
@@ -55,7 +61,7 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*Pair, erro
 
 const evictAttempts = 3
 
-// evictReplayed 已经换下的续期令牌又来了：有两方拿着同一条会话，分不清哪一方是本人，全部踢掉、重新登录。
+// evictReplayed 早就换下的续期令牌又来了：有两方拿着同一条会话，分不清哪一方是本人，全部踢掉、重新登录。
 //
 // ⛔ 只拒绝这一次是不够的：偷到令牌的一方先用、本人后到时，被拒的是本人，偷的那一方反而能一直续下去。
 // 内核踢会话那一步出错时还没推吊销纪元，所以要再来，直到成功；不随请求取消。
