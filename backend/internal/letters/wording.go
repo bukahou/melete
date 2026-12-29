@@ -33,13 +33,16 @@ type language struct {
 // languages 键是身份内核的语言标签。
 var languages = map[string]language{chinese.tag: chinese, japanese.tag: japanese}
 
+// Japanese 日文的语言标签，LanguageFor 可能给的两个之一；另一个是中文。
+const Japanese = "ja"
+
 // Languages 本站写了哪几种语言的信。
 func Languages() []string { return []string{chinese.tag, japanese.tag} }
 
 // LanguageFor 界面用哪种语言，信就用哪种；没说、或说的那种没写信的，用中文（与界面的缺省相同）。
 func LanguageFor(locale string) string {
-	if locale == japanese.tag {
-		return japanese.tag
+	if locale == Japanese {
+		return Japanese
 	}
 	return chinese.tag
 }

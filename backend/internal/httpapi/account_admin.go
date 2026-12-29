@@ -27,7 +27,7 @@ func (s *Server) CreateAdminUser(ctx context.Context, req api.CreateAdminUserReq
 	created, err := s.accountAdmin.CreateAccount(ctx, who, accountadmin.NewAccount{
 		Username: req.Body.Username, Name: deref(req.Body.Name), Email: deref(req.Body.Email), EmailVerified: deref(req.Body.EmailVerified),
 	})
-	if missing, ok := adminNotFound(err); ok {
+	if missing, ok := adminNotFound(ctx, err); ok {
 		return api.CreateAdminUser404JSONResponse{NotFoundJSONResponse: missing}, nil
 	}
 	if err != nil {
@@ -46,7 +46,7 @@ func (s *Server) GetAdminUser(ctx context.Context, req api.GetAdminUserRequestOb
 		return nil, err
 	}
 	detail, err := s.accountAdmin.InspectUser(ctx, who, targetUser(req.UserId))
-	if missing, ok := adminNotFound(err); ok {
+	if missing, ok := adminNotFound(ctx, err); ok {
 		return api.GetAdminUser404JSONResponse{NotFoundJSONResponse: missing}, nil
 	}
 	if err != nil {
@@ -54,7 +54,7 @@ func (s *Server) GetAdminUser(ctx context.Context, req api.GetAdminUserRequestOb
 	}
 	out := api.GetAdminUser200JSONResponse{User: toAdminUser(detail.User), ActiveSessions: detail.ActiveSessions}
 	if detail.Blocked != "" {
-		out.SetupCodeBlocked = new(api.SetupCodeBlock(detail.Blocked))
+		out.SetupCodeBlocked = new(string(detail.Blocked))
 	}
 	if detail.Lockout != nil {
 		out.Lockout = new(toLockout(*detail.Lockout))
@@ -68,7 +68,7 @@ func (s *Server) IssueSetupCode(ctx context.Context, req api.IssueSetupCodeReque
 		return nil, err
 	}
 	issued, err := s.accountAdmin.IssueSetupCode(ctx, who, targetUser(req.UserId), deref(req.Body.SuspectedCompromise))
-	if missing, ok := adminNotFound(err); ok {
+	if missing, ok := adminNotFound(ctx, err); ok {
 		return api.IssueSetupCode404JSONResponse{NotFoundJSONResponse: missing}, nil
 	}
 	if err != nil {
@@ -90,7 +90,7 @@ func (s *Server) UnlockUser(ctx context.Context, req api.UnlockUserRequestObject
 		return nil, err
 	}
 	unlocked, err := s.accountAdmin.UnlockAccount(ctx, who, targetUser(req.UserId))
-	if missing, ok := adminNotFound(err); ok {
+	if missing, ok := adminNotFound(ctx, err); ok {
 		return api.UnlockUser404JSONResponse{NotFoundJSONResponse: missing}, nil
 	}
 	if err != nil {
@@ -105,7 +105,7 @@ func (s *Server) ListLockouts(ctx context.Context, _ api.ListLockoutsRequestObje
 		return nil, err
 	}
 	held, err := s.accountAdmin.ListLockouts(ctx, who)
-	if missing, ok := adminNotFound(err); ok {
+	if missing, ok := adminNotFound(ctx, err); ok {
 		return api.ListLockouts404JSONResponse{NotFoundJSONResponse: missing}, nil
 	}
 	if err != nil {
@@ -136,7 +136,7 @@ func (s *Server) UnlockAddress(ctx context.Context, req api.UnlockAddressRequest
 		return nil, err
 	}
 	unlocked, err := s.accountAdmin.UnlockAddress(ctx, who, req.Body.Address)
-	if missing, ok := adminNotFound(err); ok {
+	if missing, ok := adminNotFound(ctx, err); ok {
 		return api.UnlockAddress404JSONResponse{NotFoundJSONResponse: missing}, nil
 	}
 	if err != nil {
@@ -151,7 +151,7 @@ func (s *Server) GetMailReport(ctx context.Context, _ api.GetMailReportRequestOb
 		return nil, err
 	}
 	report, err := s.accountAdmin.MailReport(ctx, who)
-	if missing, ok := adminNotFound(err); ok {
+	if missing, ok := adminNotFound(ctx, err); ok {
 		return api.GetMailReport404JSONResponse{NotFoundJSONResponse: missing}, nil
 	}
 	if err != nil {
@@ -175,12 +175,12 @@ func (s *Server) GetMailReport(ctx context.Context, _ api.GetMailReportRequestOb
 // ============ 换算 ============
 
 // adminNotFound 不是 admin、没有这个用户：对外都是 404。
-func adminNotFound(err error) (api.NotFoundJSONResponse, bool) {
+func adminNotFound(ctx context.Context, err error) (api.NotFoundJSONResponse, bool) {
 	switch {
 	case errors.Is(err, access.ErrNotAdmin):
-		return notFound("不存在"), true
+		return notFound(noSuchThing.in(ctx)), true
 	case errors.Is(err, access.ErrNotFound):
-		return notFound("用户不存在"), true
+		return notFound(noSuchUser.in(ctx)), true
 	default:
 		return api.NotFoundJSONResponse{}, false
 	}
@@ -204,7 +204,7 @@ func targetUser(raw string) userid.UserID {
 
 const nobody userid.UserID = "00000000-0000-0000-0000-000000000000"
 
-// providerNames 上游给人看的名字。没列的（登录中转之类的内部名字）不给，界面说「第三方」。
+// providerNames 上游给人看的名字，管理页与「我的」共用。没列的（登录中转之类的内部名字）不给，界面说「第三方」。
 var providerNames = map[string]string{"google": "Google"}
 
 func toAdminUser(u access.User) api.AdminUser {
@@ -215,9 +215,9 @@ func toAdminUser(u access.User) api.AdminUser {
 	}
 	switch u.SignIn.Kind {
 	case account.KindLocal:
-		out.SignInMethod = new(api.AdminUserSignInMethodPassword)
+		out.SignInMethod = new(string(api.SignInMethodPassword))
 	case account.KindThirdParty:
-		out.SignInMethod = new(api.AdminUserSignInMethodThirdParty)
+		out.SignInMethod = new(string(api.SignInMethodThirdParty))
 	}
 	return out
 }

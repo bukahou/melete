@@ -21,24 +21,6 @@ const (
 	AccessTokenScopes accessTokenContextKey = "accessToken.Scopes"
 )
 
-// Defines values for AccountOverviewSignInMethod.
-const (
-	AccountOverviewSignInMethodPassword   AccountOverviewSignInMethod = "password"
-	AccountOverviewSignInMethodThirdParty AccountOverviewSignInMethod = "third_party"
-)
-
-// Valid indicates whether the value is a known member of the AccountOverviewSignInMethod enum.
-func (e AccountOverviewSignInMethod) Valid() bool {
-	switch e {
-	case AccountOverviewSignInMethodPassword:
-		return true
-	case AccountOverviewSignInMethodThirdParty:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for ActivityBucketUnit.
 const (
 	Day   ActivityBucketUnit = "day"
@@ -78,24 +60,6 @@ func (e ActivityRange) Valid() bool {
 	case ActivityRange90d:
 		return true
 	case ActivityRangeAll:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AdminUserSignInMethod.
-const (
-	AdminUserSignInMethodPassword   AdminUserSignInMethod = "password"
-	AdminUserSignInMethodThirdParty AdminUserSignInMethod = "third_party"
-)
-
-// Valid indicates whether the value is a known member of the AdminUserSignInMethod enum.
-func (e AdminUserSignInMethod) Valid() bool {
-	switch e {
-	case AdminUserSignInMethodPassword:
-		return true
-	case AdminUserSignInMethodThirdParty:
 		return true
 	default:
 		return false
@@ -708,6 +672,24 @@ func (e SetupCodeBlock) Valid() bool {
 	}
 }
 
+// Defines values for SignInMethod.
+const (
+	SignInMethodPassword   SignInMethod = "password"
+	SignInMethodThirdParty SignInMethod = "third_party"
+)
+
+// Valid indicates whether the value is a known member of the SignInMethod enum.
+func (e SignInMethod) Valid() bool {
+	switch e {
+	case SignInMethodPassword:
+		return true
+	case SignInMethodThirdParty:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TagType.
 const (
 	TagTypeConcept TagType = "concept"
@@ -942,25 +924,25 @@ type AccountOverview struct {
 	// Name 显示的名字
 	Name string `json:"name"`
 
-	// Provider 第三方登录的是哪一家，如 google；用户名 + 密码的没有
+	// Provider 第三方登录的是哪一家，给程序认的代号，如 google；用户名 + 密码的没有。显示用 providerName
 	Provider *string `json:"provider,omitempty"`
 
-	// ReauthMethod 怎么再确认一次是本人：`password` = 调 /auth/reauth 交密码；`third_party` = 再走一次第三方登录。
-	// 随 `reauth_required` 与 /auth/account 给出。
-	ReauthMethod ReauthMethod `json:"reauthMethod"`
+	// ProviderName 第三方登录的是哪一家，可以直接显示，如 Google。没有给的（不对外的内部名字）写「第三方」；用户名 + 密码的没有
+	ProviderName *string `json:"providerName,omitempty"`
+
+	// ReauthMethod 要确认本人时怎么确认，取值同 AuthFailure.reauthMethod
+	ReauthMethod string `json:"reauthMethod"`
 
 	// RecentAuthFor 还有多少秒换邮箱不用再确认是本人；0 = 现在就要先确认
 	RecentAuthFor int `json:"recentAuthFor"`
 
-	// SignInMethod 这个账号用什么登录
-	SignInMethod AccountOverviewSignInMethod `json:"signInMethod"`
+	// SignInMethod 这个账号用什么登录：`password` 用户名 + 密码 · `third_party` 第三方登录。现有的见 SignInMethod；以后会加，
+	// 没见过的只显示名字，能做什么照样看下面几个 can…
+	SignInMethod string `json:"signInMethod"`
 
 	// Username 只有用户名 + 密码的账号才有
 	Username *string `json:"username,omitempty"`
 }
-
-// AccountOverviewSignInMethod 这个账号用什么登录
-type AccountOverviewSignInMethod string
 
 // Activity total 是整个期间的合计（各桶之和）。
 type Activity struct {
@@ -1051,8 +1033,8 @@ type AdminUser struct {
 	// ProviderName 第三方登录的是哪一家，可以直接显示，如 Google。不知道的没有
 	ProviderName *string `json:"providerName,omitempty"`
 
-	// SignInMethod 用什么登录。没有 = 建号时没有记下
-	SignInMethod *AdminUserSignInMethod `json:"signInMethod,omitempty"`
+	// SignInMethod 用什么登录，取值同 AccountOverview.signInMethod。没有 = 建号时没有记下
+	SignInMethod *string `json:"signInMethod,omitempty"`
 
 	// Tier 普通 · 高级 · admin（P9
 	Tier Tier `json:"tier"`
@@ -1060,9 +1042,6 @@ type AdminUser struct {
 	// Username 登录名；只有用户名 + 密码的账号才有
 	Username *string `json:"username,omitempty"`
 }
-
-// AdminUserSignInMethod 用什么登录。没有 = 建号时没有记下
-type AdminUserSignInMethod string
 
 // AdminUserCreated defines model for AdminUserCreated.
 type AdminUserCreated struct {
@@ -1079,10 +1058,10 @@ type AdminUserDetail struct {
 	// Lockout 现在锁着
 	Lockout *Lockout `json:"lockout,omitempty"`
 
-	// SetupCodeBlocked 为什么不能给这个账号发设定码：`self` 自己的，在「我的」里改 · `admin` 对方是 admin · `third_party` 第三方账号没有密码 ·
-	// `disabled` 对方已停用
-	SetupCodeBlocked *SetupCodeBlock `json:"setupCodeBlocked,omitempty"`
-	User             AdminUser       `json:"user"`
+	// SetupCodeBlocked 为什么不能给这个账号发设定码，能发的没有这一项：`self` 自己的，在「我的」里改 · `admin` 对方是 admin ·
+	// `third_party` 第三方账号没有密码 · `disabled` 对方已停用。现有的见 SetupCodeBlock；以后会加，没见过的照样当作不能发
+	SetupCodeBlocked *string   `json:"setupCodeBlocked,omitempty"`
+	User             AdminUser `json:"user"`
 }
 
 // AdminUserPage defines model for AdminUserPage.
@@ -1177,7 +1156,7 @@ type AttemptResult struct {
 
 // AuthFailure 登录、注册、找回、改密码、换邮箱没有做成
 type AuthFailure struct {
-	// Message 给人看的说明
+	// Message 给人看的说明，按请求的 `Accept-Language` 给：`ja` 是日文，其余都是中文
 	Message string `json:"message"`
 
 	// Problems 新密码不合规则的每一条；只有 password_rejected 才有
@@ -1186,9 +1165,9 @@ type AuthFailure struct {
 	// Reason 稳定的原因码，给程序判断用，现有的见 AuthFailureReason；以后会加，没见过的直接显示 message
 	Reason string `json:"reason"`
 
-	// ReauthMethod 怎么再确认一次是本人：`password` = 调 /auth/reauth 交密码；`third_party` = 再走一次第三方登录。
-	// 随 `reauth_required` 与 /auth/account 给出。
-	ReauthMethod *ReauthMethod `json:"reauthMethod,omitempty"`
+	// ReauthMethod 只有 reauth_required 才有：怎么再确认一次是本人。`password` = 调 /auth/reauth 交密码；`third_party` = 再走一次第三方登录。
+	// 现有的见 ReauthMethod；以后会加，没见过的显示 message
+	ReauthMethod *string `json:"reauthMethod,omitempty"`
 
 	// RetryAfter 还要等多少秒再试；只有 throttled 才有
 	RetryAfter *int `json:"retryAfter,omitempty"`
@@ -1900,8 +1879,7 @@ type RatingInput struct {
 	Rating int `json:"rating"`
 }
 
-// ReauthMethod 怎么再确认一次是本人：`password` = 调 /auth/reauth 交密码；`third_party` = 再走一次第三方登录。
-// 随 `reauth_required` 与 /auth/account 给出。
+// ReauthMethod `AuthFailure.reauthMethod` 与 `AccountOverview.reauthMethod` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加
 type ReauthMethod string
 
 // ReauthRequest defines model for ReauthRequest.
@@ -2133,8 +2111,7 @@ type SetupCode struct {
 	Username string `json:"username"`
 }
 
-// SetupCodeBlock 为什么不能给这个账号发设定码：`self` 自己的，在「我的」里改 · `admin` 对方是 admin · `third_party` 第三方账号没有密码 ·
-// `disabled` 对方已停用
+// SetupCodeBlock `AdminUserDetail.setupCodeBlocked` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加
 type SetupCodeBlock string
 
 // SetupCodeIssued defines model for SetupCodeIssued.
@@ -2163,6 +2140,9 @@ type SetupPasswordRequest struct {
 	Identifier  string `json:"identifier"`
 	NewPassword string `json:"newPassword"`
 }
+
+// SignInMethod `AccountOverview.signInMethod` 与 `AdminUser.signInMethod` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加
+type SignInMethod string
 
 // StudySession defines model for StudySession.
 type StudySession struct {
@@ -2396,6 +2376,9 @@ type Slug = string
 
 // TakeQuery defines model for TakeQuery.
 type TakeQuery = int
+
+// AccountsOff defines model for AccountsOff.
+type AccountsOff = Error
 
 // NotDone 登录、注册、找回、改密码、换邮箱没有做成
 type NotDone = AuthFailure
@@ -2707,7 +2690,7 @@ type ServerInterface interface {
 	// 找回的第二步：设新密码并登录
 	// (POST /auth/recovery/complete)
 	CompleteRecovery(w http.ResponseWriter, r *http.Request)
-	// 用 refresh token 换新的 access token
+	// 用 refresh token 换一对新的令牌
 	// (POST /auth/refresh)
 	RefreshToken(w http.ResponseWriter, r *http.Request)
 	// 注册的第二步：验证码 + 密码，建好并登录
@@ -2929,7 +2912,7 @@ func (_ Unimplemented) CompleteRecovery(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// 用 refresh token 换新的 access token
+// 用 refresh token 换一对新的令牌
 // (POST /auth/refresh)
 func (_ Unimplemented) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -4939,6 +4922,8 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	return r
 }
 
+type AccountsOffJSONResponse Error
+
 type NotDoneJSONResponse AuthFailure
 
 type NotFoundJSONResponse Error
@@ -5555,6 +5540,20 @@ func (response GetAccount200JSONResponse) VisitGetAccountResponse(w http.Respons
 	return err
 }
 
+type GetAccount404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response GetAccount404JSONResponse) VisitGetAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAccount503JSONResponse struct{ NotDoneJSONResponse }
 
 func (response GetAccount503JSONResponse) VisitGetAccountResponse(w http.ResponseWriter) error {
@@ -5619,6 +5618,20 @@ func (response RenameAccount403JSONResponse) VisitRenameAccountResponse(w http.R
 	return err
 }
 
+type RenameAccount404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response RenameAccount404JSONResponse) VisitRenameAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RenameAccount503JSONResponse AuthFailure
 
 func (response RenameAccount503JSONResponse) VisitRenameAccountResponse(w http.ResponseWriter) error {
@@ -5673,6 +5686,20 @@ func (response SendEmailChangeCode403JSONResponse) VisitSendEmailChangeCodeRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEmailChangeCode404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response SendEmailChangeCode404JSONResponse) VisitSendEmailChangeCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5755,6 +5782,20 @@ func (response ConfirmEmailChange403JSONResponse) VisitConfirmEmailChangeRespons
 	return err
 }
 
+type ConfirmEmailChange404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response ConfirmEmailChange404JSONResponse) VisitConfirmEmailChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ConfirmEmailChange409JSONResponse AuthFailure
 
 func (response ConfirmEmailChange409JSONResponse) VisitConfirmEmailChangeResponse(w http.ResponseWriter) error {
@@ -5820,6 +5861,20 @@ func (response GetAccountOptions200JSONResponse) VisitGetAccountOptionsResponse(
 	return err
 }
 
+type GetAccountOptions404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response GetAccountOptions404JSONResponse) VisitGetAccountOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PasswordLoginRequestObject struct {
 	Body *PasswordLoginJSONRequestBody
 }
@@ -5866,6 +5921,20 @@ func (response PasswordLogin403JSONResponse) VisitPasswordLoginResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PasswordLogin404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response PasswordLogin404JSONResponse) VisitPasswordLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5962,6 +6031,20 @@ func (response ChangePassword403JSONResponse) VisitChangePasswordResponse(w http
 	return err
 }
 
+type ChangePassword404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response ChangePassword404JSONResponse) VisitChangePasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ChangePassword429JSONResponse AuthFailure
 
 func (response ChangePassword429JSONResponse) VisitChangePasswordResponse(w http.ResponseWriter) error {
@@ -6016,6 +6099,20 @@ func (response SendPasswordChangeCode403JSONResponse) VisitSendPasswordChangeCod
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendPasswordChangeCode404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response SendPasswordChangeCode404JSONResponse) VisitSendPasswordChangeCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6084,6 +6181,20 @@ func (response Reauthenticate403JSONResponse) VisitReauthenticateResponse(w http
 	return err
 }
 
+type Reauthenticate404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response Reauthenticate404JSONResponse) VisitReauthenticateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type Reauthenticate429JSONResponse AuthFailure
 
 func (response Reauthenticate429JSONResponse) VisitReauthenticateResponse(w http.ResponseWriter) error {
@@ -6126,6 +6237,20 @@ type SendRecoveryCode204Response struct {
 func (response SendRecoveryCode204Response) VisitSendRecoveryCodeResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type SendRecoveryCode404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response SendRecoveryCode404JSONResponse) VisitSendRecoveryCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type SendRecoveryCode429JSONResponse struct{ NotDoneJSONResponse }
@@ -6202,6 +6327,20 @@ func (response CompleteRecovery403JSONResponse) VisitCompleteRecoveryResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteRecovery404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response CompleteRecovery404JSONResponse) VisitCompleteRecoveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6320,6 +6459,20 @@ func (response Register403JSONResponse) VisitRegisterResponse(w http.ResponseWri
 	return err
 }
 
+type Register404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response Register404JSONResponse) VisitRegisterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type Register409JSONResponse AuthFailure
 
 func (response Register409JSONResponse) VisitRegisterResponse(w http.ResponseWriter) error {
@@ -6402,6 +6555,20 @@ func (response SendRegistrationCode403JSONResponse) VisitSendRegistrationCodeRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendRegistrationCode404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response SendRegistrationCode404JSONResponse) VisitSendRegistrationCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6553,6 +6720,20 @@ func (response SetupPassword403JSONResponse) VisitSetupPasswordResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetupPassword404JSONResponse struct{ AccountsOffJSONResponse }
+
+func (response SetupPassword404JSONResponse) VisitSetupPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7286,7 +7467,7 @@ type StrictServerInterface interface {
 	// 找回的第二步：设新密码并登录
 	// (POST /auth/recovery/complete)
 	CompleteRecovery(ctx context.Context, request CompleteRecoveryRequestObject) (CompleteRecoveryResponseObject, error)
-	// 用 refresh token 换新的 access token
+	// 用 refresh token 换一对新的令牌
 	// (POST /auth/refresh)
 	RefreshToken(ctx context.Context, request RefreshTokenRequestObject) (RefreshTokenResponseObject, error)
 	// 注册的第二步：验证码 + 密码，建好并登录

@@ -116,6 +116,11 @@ const (
 	BlockedDisabled   SetupCodeBlock = "disabled"    // 发了也登不进
 )
 
+// AllSetupCodeBlocks 全部取值，契约里列着同一份。
+func AllSetupCodeBlocks() []SetupCodeBlock {
+	return []SetupCodeBlock{BlockedSelf, BlockedAdmin, BlockedThirdParty, BlockedDisabled}
+}
+
 // setupCodeBlock 只在这里判断：发之前拦，显示时也按它说明原因。
 func setupCodeBlock(operator string, target access.User) SetupCodeBlock {
 	switch {

@@ -30,7 +30,7 @@ type LoginQuotas struct {
 	SocialStart sourcelimit.Quota
 }
 
-// LimitLogins 按来源限频率的中间件，要排在 clientsource.Middleware 之后。base 是 API 的根路径。
+// LimitLogins 按来源限频率的中间件，要排在 clientsource.Middleware 与 httplocale.NegotiateLocale 之后（被限时的说明按语言给）。base 是 API 的根路径。
 // socialStartPaths 相对于它；第三方登录是整页跳转，被限时送回发起方说明「稍后再试」，不让人看到一段 JSON。
 func LimitLogins(quotas LoginQuotas, base string, socialStartPaths []string, webOrigin string) func(http.Handler) http.Handler {
 	guards := http.NewServeMux()
@@ -72,9 +72,9 @@ func LimitLogins(quotas LoginQuotas, base string, socialStartPaths []string, web
 }
 
 // refuseWithReason 与被锁定是同一种回答，客户端一套处理。
-func refuseWithReason(w http.ResponseWriter, _ *http.Request, seconds int) {
+func refuseWithReason(w http.ResponseWriter, r *http.Request, seconds int) {
 	_ = failureResponse{status: http.StatusTooManyRequests, body: api.AuthFailure{
-		Message: failureRules[localaccount.CodeThrottled].message, Reason: string(localaccount.CodeThrottled), RetryAfter: &seconds,
+		Message: messageFor(r.Context(), localaccount.CodeThrottled, flowSignIn), Reason: string(localaccount.CodeThrottled), RetryAfter: &seconds,
 	}}.write(w)
 }
 

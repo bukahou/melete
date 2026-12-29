@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,14 +20,22 @@ import (
 
 	"github.com/bukahou/akasha/pkg/idp/localaccount"
 
+	"github.com/bukahou/melete/backend/internal/accountadmin"
 	"github.com/bukahou/melete/backend/internal/api"
+	"github.com/bukahou/melete/backend/internal/httplocale"
 )
 
 func answer(t *testing.T, err error, flow accountFlow) (*httptest.ResponseRecorder, map[string]any, string) {
 	t.Helper()
+	return answerIn(t, "", err, flow)
+}
+
+// answerIn 请求协商好的语言是 locale 时的回答；空 = 没说。
+func answerIn(t *testing.T, locale string, err error, flow accountFlow) (*httptest.ResponseRecorder, map[string]any, string) {
+	t.Helper()
 	var logs bytes.Buffer
 	w := httptest.NewRecorder()
-	if werr := accountFailure(context.Background(), slog.New(slog.NewTextHandler(&logs, nil)), "op", err, flow).write(w); werr != nil {
+	if werr := accountFailure(httplocale.WithLocale(context.Background(), locale), slog.New(slog.NewTextHandler(&logs, nil)), "op", err, flow).write(w); werr != nil {
 		t.Fatal(werr)
 	}
 	var body map[string]any
@@ -46,9 +55,9 @@ func TestEveryKernelCodeHasAnAnswer(t *testing.T) {
 		}
 		for _, flow := range allAccountFlows {
 			w, body, logs := answer(t, localaccount.NewError(code, "内部细节 secret-table"), flow)
-			want := rule.message
-			if specific, ok := flowMessages[flow][code]; ok {
-				want = specific
+			want := rule.message.zh
+			if specific, ok := flowPhrases[flow][code]; ok {
+				want = specific.zh
 			}
 			if w.Code < 400 || body["reason"] != string(code) || body["message"] != want || want == "" {
 				t.Errorf("%s（流程 %d）：%d %v", code, flow, w.Code, body)
@@ -72,35 +81,237 @@ func TestEveryKernelCodeHasAnAnswer(t *testing.T) {
 	}
 }
 
-// 契约里列着的原因码、口令问题与内核会给的是同一份：客户端照着它穷举「各说什么」，漏一个，那一种就只能说「出了点问题」。
-func TestContractListsEveryReason(t *testing.T) {
+// kana 日文的句子里一定有假名；中文的没有。
+var kana = regexp.MustCompile(`[\p{Hiragana}\p{Katakana}]`)
+
+// 每个原因码在每种流程里，中日两种都有话说、而且真的是那种语言；没说语言、说的那种没有写的，都给中文。
+func TestEveryAnswerSpeaksBothLanguages(t *testing.T) {
+	for _, code := range localaccount.AllCodes() {
+		for _, flow := range allAccountFlows {
+			said := map[string]string{}
+			for _, locale := range []string{"", "zh", "en", "ja"} {
+				w, body, _ := answerIn(t, locale, localaccount.NewError(code, ""), flow)
+				said[locale], _ = body["message"].(string)
+				if body["reason"] != string(code) || w.Code < 400 {
+					t.Errorf("%s（流程 %d，%q）：%d %v", code, flow, locale, w.Code, body)
+				}
+			}
+			if said["zh"] == "" || kana.MatchString(said["zh"]) || said[""] != said["zh"] || said["en"] != said["zh"] {
+				t.Errorf("%s（流程 %d）中文：%q", code, flow, said)
+			}
+			if !kana.MatchString(said["ja"]) {
+				t.Errorf("%s（流程 %d）日文：%q", code, flow, said["ja"])
+			}
+		}
+	}
+	for flow, phrases := range flowPhrases { // 写了却用不到的：多半是码或流程写错了
+		for code, p := range phrases {
+			if p == failureRules[code].message {
+				t.Errorf("流程 %d 的 %s 与通用的说法一样，不用另写", flow, code)
+			}
+		}
+	}
+	for label, p := range map[string]phrase{"服务出错": temporarilyUnavailable, "登录失效": signInEnded, "不存在": noSuchThing, "没有这个用户": noSuchUser} {
+		if p.zh == "" || kana.MatchString(p.zh) || !kana.MatchString(p.ja) {
+			t.Errorf("%s：%+v", label, p)
+		}
+	}
+}
+
+// webWording 网页上的说法，path 是 account 下面的键。
+func webWording(t *testing.T, locale string) func(path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "src", "messages", locale+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var messages map[string]any
+	if err := json.Unmarshal(raw, &messages); err != nil {
+		t.Fatal(err)
+	}
+	return func(path string) string {
+		at := messages["account"]
+		for part := range strings.SplitSeq(path, ".") {
+			section, _ := at.(map[string]any)
+			at = section[part]
+		}
+		text, ok := at.(string)
+		if !ok {
+			t.Fatalf("%s 里没有 account.%s", locale, path)
+		}
+		return text
+	}
+}
+
+// 同一件事，接口的日文与网页上的是同一句。网页没有单独写、或那一句说的是画面上别处的，列在 onlyHere 里。
+func TestJapaneseMatchesTheWebPage(t *testing.T) {
+	onPage := webWording(t, "ja")
+	general := map[localaccount.Code]string{
+		localaccount.CodeInvalidCredentials: "failures.credentials", localaccount.CodeAccountDisabled: "failures.disabled",
+		localaccount.CodeAdmissionDenied: "failures.registrationClosed", localaccount.CodeInvalidCode: "failures.code",
+		localaccount.CodeUsernameTaken: "failures.usernameTaken", localaccount.CodeEmailTaken: "failures.emailTakenByOther",
+		localaccount.CodePasswordRejected: "problems.unknown", localaccount.CodeInvalidEmail: "failures.email",
+		localaccount.CodeMethodNotAllowed: "failures.notAllowed", localaccount.CodeActionRequired: "failures.actionRequired",
+		localaccount.CodeDeliveryUnavailable: "failures.mail", localaccount.CodeLookupUnavailable: "failures.unavailable",
+		localaccount.CodeMisconfigured: "failures.unavailable",
+	}
+	onlyHere := []localaccount.Code{
+		localaccount.CodeInvalidUsername,                            // 网页接着说「看下面的条件」
+		localaccount.CodeThrottled, localaccount.CodeReauthRequired, // 下面单独对
+		localaccount.CodeInvalidRequest, localaccount.CodeFlowExpired, localaccount.CodeSecondFactorRequired, localaccount.CodeChallengeFailed,
+		localaccount.CodeUserNotFound, localaccount.CodeDeliveryFailed, // 网页说笼统的一句
+	}
+	for _, code := range localaccount.AllCodes() {
+		path, same := general[code]
+		if same == slices.Contains(onlyHere, code) {
+			t.Errorf("%s 要么与网页对得上、要么说明为什么没有", code)
+		}
+		if same && failureRules[code].message.ja != onPage(path) {
+			t.Errorf("%s：接口「%s」，网页「%s」", code, failureRules[code].message.ja, onPage(path))
+		}
+	}
+	for _, c := range []struct {
+		flow accountFlow
+		code localaccount.Code
+		path string
+	}{
+		{flowRegistration, localaccount.CodeEmailTaken, "failures.emailTaken"}, {flowRegistration, localaccount.CodeInvalidRequest, "failures.name"},
+		{flowRename, localaccount.CodeInvalidRequest, "failures.name"}, {flowSetup, localaccount.CodeInvalidCode, "failures.setupCode"},
+		{flowReauth, localaccount.CodeInvalidCredentials, "failures.password"}, {flowEmailChange, localaccount.CodeInvalidRequest, "failures.sameEmail"},
+		{flowAccountCreation, localaccount.CodeMethodNotAllowed, "failures.creationClosed"},
+	} {
+		if got := flowPhrases[c.flow][c.code].ja; got != onPage(c.path) {
+			t.Errorf("流程 %d 的 %s：接口「%s」，网页「%s」", c.flow, c.code, got, onPage(c.path))
+		}
+	}
+	// 网页的这一句里嵌着「多少分钟后」，没说要等多久时用最后一支
+	unspecified := regexp.MustCompile(`\{unit, select, .* other \{([^}]*)\}\}`).ReplaceAllString(onPage("failures.throttledSignIn"), "$1")
+	if got := failureRules[localaccount.CodeThrottled].message.ja; got != unspecified {
+		t.Errorf("太频繁：接口「%s」，网页「%s」", got, unspecified)
+	}
+	for text, path := range map[string]string{
+		failureRules[localaccount.CodeReauthRequired].message.ja:       "failures.reauthRequired",
+		flowPhrases[flowRecoveryLink][localaccount.CodeInvalidCode].ja: "recovery.deadTitle",
+	} {
+		if !strings.Contains(text, onPage(path)) {
+			t.Errorf("接口「%s」里没有网页的「%s」", text, onPage(path))
+		}
+	}
+	if signInEnded.ja != onPage("signInMessage.signedOut") {
+		t.Errorf("登录失效：%s", signInEnded.ja)
+	}
+	for _, problem := range localaccount.AllProblems() {
+		if got, want := strings.ReplaceAll(problemPhrases[problem].ja, "%d", "{limit}"), onPage("problems."+problem); got != want {
+			t.Errorf("%s：接口「%s」，网页「%s」", problem, got, want)
+		}
+	}
+}
+
+// contractText 契约原文；enumOf 里面一个只用来穷举的取值清单。
+func contractText(t *testing.T) string {
+	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "api", "openapi", "melete.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed := func(schema string) []string {
-		_, rest, found := strings.Cut(string(raw), "\n    "+schema+":\n")
-		if !found {
-			t.Fatalf("契约里没有 %s", schema)
-		}
-		block := regexp.MustCompile(`(?m)^    \w+:$`).Split(rest, 2)[0]
-		_, values, _ := strings.Cut(block, "      enum:")
-		out := regexp.MustCompile(`[a-z_]+`).FindAllString(values, -1)
-		slices.Sort(out)
-		return out
+	return string(raw)
+}
+
+func enumOf(t *testing.T, contract, schema string) []string {
+	t.Helper()
+	_, rest, found := strings.Cut(contract, "\n    "+schema+":\n")
+	if !found {
+		t.Fatalf("契约里没有 %s", schema)
 	}
-	var codes []string
+	block := regexp.MustCompile(`(?m)^    \w+:$`).Split(rest, 2)[0]
+	_, values, _ := strings.Cut(block, "      enum:")
+	values, _, _ = strings.Cut(values, "      x-enum-varnames:")
+	out := regexp.MustCompile(`[a-z_]+`).FindAllString(values, -1)
+	slices.Sort(out)
+	return out
+}
+
+// 契约里列着的取值与真的会给的是同一份：客户端照着它穷举「各说什么」，漏一个，那一种就只能说「出了点问题」。
+func TestContractListsEveryValue(t *testing.T) {
+	contract := contractText(t)
+	var codes, blocks []string
 	for _, code := range localaccount.AllCodes() {
 		codes = append(codes, string(code))
 	}
-	problems := localaccount.AllProblems()
-	slices.Sort(codes)
-	slices.Sort(problems)
-	if got := listed("AuthFailureReason"); !slices.Equal(got, codes) || len(got) == 0 {
-		t.Errorf("原因码：契约 %v\n内核 %v", got, codes)
+	for _, block := range accountadmin.AllSetupCodeBlocks() {
+		blocks = append(blocks, string(block))
 	}
-	if got := listed("PasswordProblemKind"); !slices.Equal(got, problems) || len(got) == 0 {
-		t.Errorf("口令问题：契约 %v\n内核 %v", got, problems)
+	for schema, given := range map[string][]string{
+		"AuthFailureReason":   codes,
+		"PasswordProblemKind": localaccount.AllProblems(),
+		"SetupCodeBlock":      blocks,
+		"SignInMethod":        {string(api.SignInMethodPassword), string(api.SignInMethodThirdParty)},
+		"ReauthMethod":        {string(api.ReauthMethodPassword), string(api.ReauthMethodThirdParty)},
+	} {
+		slices.Sort(given)
+		if got := enumOf(t, contract, schema); !slices.Equal(got, given) || len(got) == 0 {
+			t.Errorf("%s：契约 %v\n实际 %v", schema, got, given)
+		}
+	}
+}
+
+// 账号这一族的回答里没有封闭的枚举：客户端由契约生成的类型遇到没见过的值，会让整个回答读不出来。
+// 档位（tier）是全站共用的，不在这一族。
+func TestAccountAnswersHaveNoClosedEnums(t *testing.T) {
+	open := reflect.TypeFor[string]()
+	seen := map[reflect.Type]bool{}
+	var walk func(path string, of reflect.Type)
+	walk = func(path string, of reflect.Type) {
+		switch of.Kind() {
+		case reflect.Pointer, reflect.Slice:
+			walk(path, of.Elem())
+		case reflect.String:
+			if of != open && of != reflect.TypeFor[api.Tier]() {
+				t.Errorf("%s 是封闭的枚举 %s：写成普通字符串，取值写在说明里", path, of.Name())
+			}
+		case reflect.Struct:
+			if seen[of] || of.PkgPath() != reflect.TypeFor[api.Error]().PkgPath() && of.Name() != "" {
+				return
+			}
+			seen[of] = true
+			for i := range of.NumField() {
+				walk(path+"."+of.Field(i).Name, of.Field(i).Type)
+			}
+		}
+	}
+	for _, answer := range []any{
+		api.TokenPair{}, api.AuthFailure{}, api.AccountOptions{}, api.AccountOverview{}, api.AccountName{}, api.PasswordSet{}, api.PasswordChanged{},
+		api.EmailChanged{}, api.Reauthenticated{}, api.SessionInfo{}, api.Error{},
+		api.AdminUserPage{}, api.AdminUserCreated{}, api.AdminUserDetail{}, api.SetupCodeIssued{}, api.Lockouts{}, api.Unlocked{}, api.MailReport{},
+	} {
+		walk(reflect.TypeOf(answer).Name(), reflect.TypeOf(answer))
+	}
+	if !seen[reflect.TypeFor[api.DeviceCredential]()] || !seen[reflect.TypeFor[api.AdminUser]()] || !seen[reflect.TypeFor[api.PasswordProblem]()] {
+		t.Error("对照：没有走进里面的类型")
+	}
+}
+
+// 没打开这一族时每一个接口都是 404，契约里也都写着。
+func TestContractDeclaresAccountsOff(t *testing.T) {
+	paths := strings.Split(contractText(t), "\ncomponents:")[0]
+	family := map[string]bool{}
+	for _, p := range PasswordRoutes() {
+		family[p] = true
+	}
+	checked := 0
+	for _, block := range regexp.MustCompile(`(?m)^  /`).Split(paths, -1)[1:] {
+		path, _, _ := strings.Cut(block, ":")
+		if !family["/"+path] {
+			continue
+		}
+		operations := strings.Count(block, "operationId:")
+		if declared := strings.Count(block, `"404": { $ref: "#/components/responses/AccountsOff" }`); declared != operations {
+			t.Errorf("/%s 有 %d 个接口，写了 %d 个 404", path, operations, declared)
+		}
+		checked++
+	}
+	if checked != len(family) {
+		t.Errorf("对照：这一族有 %d 个地址，契约里看到 %d 个", len(family), checked)
 	}
 }
 
@@ -141,6 +352,12 @@ func TestEveryPasswordProblemIsNamed(t *testing.T) {
 	if body["message"] != "新密码太短，至少 8 位，不能和用户名或邮箱相同" {
 		t.Errorf("两条都要说：%v", body["message"])
 	}
+	_, body, _ = answerIn(t, "ja", &localaccount.Error{Code: localaccount.CodePasswordRejected, Problems: []localaccount.PasswordProblem{
+		{Problem: localaccount.ProblemTooShort, Params: map[string]int{"min": 8}}, {Problem: localaccount.ProblemSameAsIdentifier},
+	}}, flowRegistration)
+	if body["message"] != "このパスワードは使えません。短すぎます。8 文字以上にしてください。ユーザー名やメールアドレスと同じものは使えません" {
+		t.Errorf("日文两条都要说：%v", body["message"])
+	}
 	if _, body, _ := answer(t, localaccount.NewError(localaccount.CodeInvalidCode, ""), flowRecovery); body["problems"] != nil || body["reauthMethod"] != nil {
 		t.Errorf("别的原因不带：%v", body)
 	}
@@ -172,18 +389,20 @@ func TestInternalErrorIsMasked(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/auth/logout", strings.NewReader(`{"refreshToken":"x"}`))
 	newStrictHandler(brokenServer{}).Logout(w, r)
-	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "user_sessions") || !strings.Contains(w.Body.String(), `"message"`) {
+	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "user_sessions") || !strings.Contains(w.Body.String(), `"message":"`+temporarilyUnavailable.zh) {
 		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	r = httptest.NewRequest(http.MethodPost, "/auth/logout", strings.NewReader(`{"refreshToken":"x"}`))
+	newStrictHandler(brokenServer{}).Logout(w, r.WithContext(httplocale.WithLocale(r.Context(), "ja")))
+	if !strings.Contains(w.Body.String(), `"message":"`+temporarilyUnavailable.ja) {
+		t.Errorf("日文：%s", w.Body)
 	}
 }
 
 // 契约里要登录的接口都不声明 401：对客户端来说 401 只有一个意思 —— 访问令牌失效了，去续期。
 func TestSignedInOperationsDoNotDeclare401(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "api", "openapi", "melete.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	paths := strings.Split(string(raw), "\ncomponents:")[0]
+	paths := strings.Split(contractText(t), "\ncomponents:")[0]
 	operations := regexp.MustCompile(`(?m)^    (get|post|put|delete|patch):$`).Split(paths, -1)
 	public, signedIn := 0, 0
 	for _, operation := range operations[1:] {

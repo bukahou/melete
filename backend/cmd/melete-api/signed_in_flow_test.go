@@ -70,6 +70,28 @@ func TestEmailChangeIntegration(t *testing.T) {
 	e.mail.NoMore(100 * time.Millisecond)
 }
 
+// 换好了、但回答没收到：手里的令牌都作废了，再交、续期、读账号都是 401，重新登录之后看得到已经换好。这台不会连累谁。
+func TestEmailChangeAnswerLostIntegration(t *testing.T) {
+	e := newLoginEnv(t, loginOptions{password: freeQuota()})
+	a := e.localAccount("owner", 1)
+	me, next := a.devices[0], e.address("next")
+	e.mustPost(http.StatusNoContent, me, "/auth/email/code", body{"newEmail": next})
+	code := codeIn(t, e.nextLetter(next, "验证新邮箱"))
+	e.mustPost(http.StatusOK, me, "/auth/email/confirm", body{"code": code}) // 当作没收到
+	e.nextLetter(a.email, "账号的邮箱已更改")
+	if got := e.post(me, "/auth/email/confirm", body{"code": code}); got.status != http.StatusUnauthorized {
+		t.Errorf("再交一次：%d %s", got.status, got.raw)
+	}
+	e.mustNotRenew("手里的续期令牌", a.refresh[0])
+	if status, _ := e.call(http.MethodGet, "/auth/account", me.access, nil); status != http.StatusUnauthorized {
+		t.Errorf("读账号：%d", status)
+	}
+	in := e.mustLogIn(me.source, next, goodPassword, "")
+	if got := e.overview(visitor{access: in.AccessToken}); got.Email != next || !got.EmailVerified {
+		t.Errorf("重新登录之后：%s", got.raw)
+	}
+}
+
 // 新地址是别人的：第一步照样寄，交了码才说被占。没验证过的邮箱不占位子；自己还没验证的，填同一个就是去验证它。
 func TestEmailChangeToOccupiedAddressIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{password: freeQuota()})
@@ -197,7 +219,8 @@ func TestReauthenticationIntegration(t *testing.T) {
 
 type accountOverview struct {
 	raw                                          string
-	SignInMethod, Provider, ReauthMethod         string
+	SignInMethod, ReauthMethod                   string
+	Provider, ProviderName                       string
 	Name, Username, Email                        string
 	EmailVerified                                bool
 	CanChangePassword, CanChangeEmail, CanRename bool
@@ -218,10 +241,11 @@ func TestAccountOverviewIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{})
 	a := e.localAccount("owner", 1)
 	got := e.overview(a.devices[0])
-	if got.SignInMethod != "password" || got.ReauthMethod != "password" || got.Provider != "" || got.Username != a.username || got.Email != a.email ||
+	if got.SignInMethod != "password" || got.ReauthMethod != "password" || strings.Contains(got.raw, "provider") || got.Username != a.username || got.Email != a.email ||
 		!got.EmailVerified || !got.CanChangePassword || !got.CanChangeEmail || !got.CanRename || got.RecentAuthFor < 590 || got.RecentAuthFor > 600 {
 		t.Errorf("%s", got.raw)
 	}
+	shown := map[string]string{"google": "Google", "akasha": ""} // 登录中转是内部的名字，不给人看
 	for provider, route := range map[string]loginOptions{"google": {}, "akasha": {route: "akasha"}} {
 		e.deploy(route)
 		server := e.google
@@ -230,7 +254,7 @@ func TestAccountOverviewIntegration(t *testing.T) {
 		}
 		social := e.redeem(e.browser().signIn(server, e.person(provider), ""))
 		got := e.overview(visitor{access: social.access})
-		if got.SignInMethod != "third_party" || got.ReauthMethod != "third_party" || got.Provider != provider || got.Name != e.tag+"-"+provider ||
+		if got.SignInMethod != "third_party" || got.ReauthMethod != "third_party" || got.Provider != provider || got.ProviderName != shown[provider] || got.Name != e.tag+"-"+provider ||
 			got.Username != "" || got.Email != "" || got.CanChangePassword || got.CanChangeEmail || got.CanRename || got.RecentAuthFor < 590 {
 			t.Errorf("%s：%s", provider, got.raw)
 		}
