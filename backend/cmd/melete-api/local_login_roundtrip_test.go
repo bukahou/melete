@@ -22,7 +22,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
-// 用户名 + 密码登录，全部经对外的接口、连真的数据库。
+// 邮箱 + 密码登录，全部经对外的接口、连真的数据库。
 
 const goodPassword = "correct-horse-battery"
 
@@ -42,9 +42,9 @@ type answered struct {
 func (a answered) in() signedIn { return signedIn{a.AccountID, a.AccessToken, a.RefreshToken} }
 
 // passwordLogin 从 source 登录；device 是这台设备存着的凭据，没有就空着。
-func (e *loginEnv) passwordLogin(source, identifier, password, device string) answered {
+func (e *loginEnv) passwordLogin(source, email, password, device string) answered {
 	e.t.Helper()
-	payload := map[string]string{"username": identifier, "password": password, "deviceInfo": "test"}
+	payload := map[string]string{"email": email, "password": password, "deviceInfo": "test"}
 	if device != "" {
 		payload["deviceCredential"] = device
 	}
@@ -56,9 +56,9 @@ func (e *loginEnv) passwordLogin(source, identifier, password, device string) an
 	return out
 }
 
-func (e *loginEnv) mustLogIn(source, identifier, password, device string) answered {
+func (e *loginEnv) mustLogIn(source, email, password, device string) answered {
 	e.t.Helper()
-	out := e.passwordLogin(source, identifier, password, device)
+	out := e.passwordLogin(source, email, password, device)
 	if out.status != http.StatusOK {
 		e.t.Fatalf("登录：%d %s", out.status, out.raw)
 	}
@@ -66,10 +66,10 @@ func (e *loginEnv) mustLogIn(source, identifier, password, device string) answer
 }
 
 // failUntilLocked 一直输错，直到被锁；返回错了几次。
-func (e *loginEnv) failUntilLocked(source, identifier string) (attempts int, last answered) {
+func (e *loginEnv) failUntilLocked(source, email string) (attempts int, last answered) {
 	e.t.Helper()
 	for attempts = 1; attempts <= 20; attempts++ {
-		if last = e.passwordLogin(source, identifier, "wrong-password", ""); last.status == http.StatusTooManyRequests {
+		if last = e.passwordLogin(source, email, "wrong-password", ""); last.status == http.StatusTooManyRequests {
 			return attempts, last
 		}
 	}
@@ -491,7 +491,7 @@ func TestPasswordChangedBeforeSessionIsWrittenIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return svc.Login(context.Background(), auth.PasswordLogin{Identifier: username, Password: goodPassword})
+		return svc.Login(context.Background(), auth.PasswordLogin{Email: username, Password: goodPassword})
 	}
 	if _, err := login(func() {}); err != nil {
 		t.Fatalf("对照：没换时登得进：%v", err)

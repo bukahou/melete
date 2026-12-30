@@ -207,8 +207,8 @@ func TestSessionFromPreviousVersionIntegration(t *testing.T) {
 	e.mustRenew("接着续", next.refresh)
 }
 
-// seedPasswordAccount 直接写一个用户名 + 密码的账号，口令存成旧的 bcrypt。返回用户名。
-func (e *loginEnv) seedPasswordAccount(label, password string) (username, accountID string) {
+// seedPasswordAccount 直接写一个邮箱 + 密码的账号，邮箱验证过，口令存成旧的 bcrypt。返回邮箱：登录只认它。
+func (e *loginEnv) seedPasswordAccount(label, password string) (email, accountID string) {
 	e.t.Helper()
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
@@ -218,17 +218,17 @@ func (e *loginEnv) seedPasswordAccount(label, password string) (username, accoun
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	username, now := e.tag+"-"+label, time.Now().UTC()
-	e.exec(`INSERT INTO users (id, username, kind, status, created_at, updated_at, password_hash, display_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		userid.UserID(id), username, account.KindLocal, account.StatusActive, now, now, string(hash), "显示名-"+label)
-	return username, id
+	email, now := e.address(label), time.Now().UTC()
+	e.exec(`INSERT INTO users (id, username, kind, status, created_at, updated_at, password_hash, display_name, email, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+		userid.UserID(id), e.usernameOf(label), account.KindLocal, account.StatusActive, now, now, string(hash), "显示名-"+label, email)
+	return email, id
 }
 
 // 密码登录成功时的回答：已经装在手机上的 App 认这几个键与类型，只能加，不能少、不能改。
 func TestPasswordLoginResponseShapeIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{})
-	username, accountID := e.seedPasswordAccount("shape", "correct-horse-battery")
-	status, body := e.call(http.MethodPost, "/auth/password", "", map[string]string{"username": username, "password": "correct-horse-battery", "deviceInfo": "phone"})
+	email, accountID := e.seedPasswordAccount("shape", "correct-horse-battery")
+	status, body := e.call(http.MethodPost, "/auth/password", "", map[string]string{"email": email, "password": "correct-horse-battery", "deviceInfo": "phone"})
 	if status != http.StatusOK {
 		t.Fatalf("%d %s", status, body)
 	}

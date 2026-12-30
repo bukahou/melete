@@ -17,7 +17,7 @@ type Recovery struct {
 	Device      Device
 }
 
-// SetupAcceptance 凭管理员给的设定码设密码。Identifier 是登录名：用户名，或验证过的邮箱。
+// SetupAcceptance 凭管理员给的设定码设密码。Identifier 是邮箱：验证过的，或设定码寄到的那一个。
 type SetupAcceptance struct {
 	Identifier, Code, NewPassword string
 	Device                        Device

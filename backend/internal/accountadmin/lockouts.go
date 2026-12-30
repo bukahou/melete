@@ -29,7 +29,7 @@ type Lockout struct {
 	Until time.Time
 }
 
-// merge 同一个人的几条锁定（用户名的几种写法、邮箱）合成一条：要等最晚的那条解开才登得进。
+// merge 同一个人的几条锁定（邮箱的几种写法）合成一条：要等最晚的那条解开才登得进。
 // 次数取大的：同一次失败在几条上各记一次，不能相加。
 func (l Lockout) merge(other *Lockout) *Lockout {
 	if other != nil {
@@ -57,7 +57,7 @@ type AddressLockout struct {
 type Lockouts struct {
 	Accounts  []AccountLockout
 	Addresses []AddressLockout
-	// UnknownNames 另有几个登录名锁着、但没有这样的账号。⛔ 只给个数：可能是误填的口令
+	// UnknownNames 另有几个填进邮箱那一格的东西锁着、但没有这样的账号。⛔ 只给个数：可能是误填的口令
 	UnknownNames int
 }
 
@@ -142,7 +142,8 @@ func (s *Service) UnlockAccount(ctx context.Context, operator credentials.Caller
 	}
 	ctx, cancel := s.asOperator(ctx, operator)
 	defer cancel()
-	if err := s.Kernel.Unlock(ctx, localaccount.Identifier{Kind: localaccount.IdentifierUsername, Value: user.SignIn.Username}); err != nil {
+	// 锁得住的只有填着邮箱的账号；计数对上他，靠的也是这个邮箱
+	if err := s.Kernel.Unlock(ctx, localaccount.Identifier{Kind: localaccount.IdentifierEmail, Value: user.Email}); err != nil {
 		return false, err
 	}
 	// 内核清的是账号存着的写法与它的折叠；别人换着大小写提交的那些原文另有计数，也一起清

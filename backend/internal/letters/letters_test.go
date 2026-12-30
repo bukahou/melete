@@ -151,7 +151,7 @@ func TestLanguagesHaveTheSameParts(t *testing.T) {
 	}
 }
 
-// 验证码、设定码、链接、登录名原样在信里；登录名里的 < 与 & 转义过。
+// 验证码、设定码、链接、邮箱原样在信里；邮箱里的 < 与 & 转义过。
 func TestValuesReachTheReader(t *testing.T) {
 	for _, locale := range Languages() {
 		register := render(t, codeFor(messages.PurposeRegister), locale)
@@ -169,11 +169,11 @@ func TestValuesReachTheReader(t *testing.T) {
 		setup := render(t, codeFor(messages.PurposeSetupPassword), locale)
 		for _, body := range []string{visible(setup.HTML), setup.Text} {
 			if !strings.Contains(body, "ABCDE FGHJK MNPQR STVWX YZ2345") || !strings.Contains(body, `<i>a&b</i>`) {
-				t.Errorf("%s：设定信里要有设定码与登录名\n%s", locale, body)
+				t.Errorf("%s：设定信里要有设定码与填哪个邮箱\n%s", locale, body)
 			}
 		}
 		if strings.Contains(setup.HTML, "<i>") || !strings.Contains(setup.HTML, "&lt;i&gt;a&amp;b&lt;/i&gt;") {
-			t.Errorf("%s：登录名没有转义", locale)
+			t.Errorf("%s：邮箱没有转义", locale)
 		}
 		if preview := setup.HTML[strings.Index(setup.HTML, "display:none"):strings.Index(setup.HTML, "<table")]; strings.Contains(preview, "ABCDE") {
 			t.Errorf("%s：设定码进了锁屏上看得到的那一段", locale)

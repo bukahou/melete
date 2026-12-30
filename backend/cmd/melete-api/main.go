@@ -140,7 +140,7 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 	questionSvc := question.NewService(questionRepo)
 	studySvc := study.NewService(db, questionRepo)
 
-	// 用户名 + 密码由身份内核核对；会话是自己的，两种登录同一套。内核踢会话时经 sessions
+	// 邮箱 + 密码由身份内核核对；会话是自己的，两种登录同一套。内核踢会话时经 sessions
 	schemaCtx, cancel := context.WithTimeout(ctx, schemaCheckTimeout)
 	defer cancel()
 	if err := identitykernel.CheckLocalSchema(schemaCtx, db.DB); err != nil {
@@ -218,13 +218,13 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 		publicPaths = append(publicPaths, apiBase+p)
 	}
 
-	// 用户名 + 密码账号：开关没打开时，这一族端点一律 404（清单见 httpapi.PasswordRoutes 与 AccountAdminRoutes）。
+	// 邮箱 + 密码账号：开关没打开时，这一族端点一律 404（清单见 httpapi.PasswordRoutes 与 AccountAdminRoutes）。
 	// 启动时打一行，开没开看日志就知道。
 	var passwordPaths []string
 	for _, p := range httpapi.PasswordRoutes() {
 		passwordPaths = append(passwordPaths, apiBase+p)
 	}
-	log.Info("用户名 + 密码账号", "enabled", cfg.PasswordLoginEnabled(), "registration", string(cfg.Registration), "mail", cfg.MailConfigured())
+	log.Info("邮箱 + 密码账号", "enabled", cfg.PasswordLoginEnabled(), "registration", string(cfg.Registration), "mail", cfg.MailConfigured())
 
 	login, err := newThirdPartyLogin(ctx, cfg, db, authSvc, ext.google, log)
 	if err != nil {
@@ -265,7 +265,7 @@ var registrationModes = map[config.RegistrationMode]localaccount.RegistrationMod
 	config.RegistrationClosed: localaccount.RegistrationClosed,
 }
 
-// newMailSender 发信；没配时是 nil，注册、找回、改密码、换邮箱回「现在发不出邮件」。
+// newMailSender 发信；没配时是 nil，注册、找回、改密码、验证邮箱回「现在发不出邮件」。
 func newMailSender(cfg *config.Config, roots *x509.CertPool, deliveries mailer.DeliveryLog, log *slog.Logger) localaccount.MessageSender {
 	if !cfg.MailConfigured() {
 		return nil // ⛔ 不能返回一个空的 *LetterSender：装进接口就不是 nil 了，内核会以为配了

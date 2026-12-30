@@ -63,7 +63,7 @@ func (o *oneAccount) UpgradePasswordHash(context.Context, kernel.UserID, string,
 	return false, nil
 }
 func (o *oneAccount) RemovePassword(context.Context, kernel.UserID) error { return nil }
-func (o *oneAccount) UsernameTaken(context.Context, string) (bool, error) { return false, nil }
+func (o *oneAccount) EmailOnFile(context.Context, string) (bool, error)   { return false, nil }
 func (o *oneAccount) SendMessage(_ context.Context, m messages.Message) error {
 	o.mailed <- m
 	return nil
@@ -88,7 +88,7 @@ func register(t *testing.T, o *oneAccount, in signIns) (PasswordSet, error) {
 	counters := memstore.NewCounters()
 	accounts, err := localaccount.NewAccounts(localaccount.Config{
 		Users: o, Identifiers: o, Creator: o, Passwords: o, Messages: o, LoginCounters: counters, Codes: memstore.NewCodes(),
-		Policy: localaccount.Policy{UsernameRequired: true, Registration: localaccount.RegistrationOpen},
+		Policy: localaccount.Policy{Identifiers: []localaccount.IdentifierKind{localaccount.IdentifierEmail}, Registration: localaccount.RegistrationOpen},
 		Keys:   localaccount.KeyRing{Codes: localaccount.KeySet{Current: []byte(strings.Repeat("k", 32))}},
 	})
 	if err != nil {
@@ -103,10 +103,10 @@ func register(t *testing.T, o *oneAccount, in signIns) (PasswordSet, error) {
 		t.Fatal(err)
 	}
 	code := regexp.MustCompile(`\d{6}`).FindString((<-o.mailed).Code)
-	return s.Register(ctx, Registration{Username: "someone", Email: "a@example.test", Code: code, Password: "correct-horse-battery"})
+	return s.Register(ctx, Registration{Name: "someone", Email: "a@example.test", Code: code, Password: "correct-horse-battery"})
 }
 
-// 账号建好之后才出的错：密码已经写进去的算做成了、只差登录，⛔ 不说失败（验证码用掉了，再交一次只会说用户名有人用）；
+// 账号建好之后才出的错：密码已经写进去的算做成了、只差登录，⛔ 不说失败（验证码用掉了，再交一次只会说验证码不对）；
 // 密码没写进去的如实报错。
 func TestRegisterWhenALaterStepFails(t *testing.T) {
 	if done, err := register(t, &oneAccount{}, signIns{}); err != nil || done.Session == nil {

@@ -11,7 +11,7 @@ import (
 type MailShare string
 
 const (
-	// AnyAddressMail 没另说的：注册与换邮箱。收信的地址是人随便填的，寄多了退信会连累发信账号，全站上限主要防这一份
+	// AnyAddressMail 没另说的：注册与验证邮箱。收信的地址是人随便填的，寄多了退信会连累发信账号，全站上限主要防这一份
 	AnyAddressMail MailShare = ""
 	// OwnAddressMail 找回与改密码：只寄到账号上验证过的邮箱，不会退信
 	OwnAddressMail MailShare = "own_address"
@@ -31,7 +31,7 @@ func WithMailShare(ctx context.Context, share MailShare) context.Context {
 //   - 内核的上限取两份里大的那个（limit），上限小的那一份，交给内核的次数多报两者之差 —— 刚好在它自己的上限处被拒。
 type mailQuota struct {
 	localaccount.CounterStore
-	// anyAddress 注册与换邮箱那一份每小时最多几封；limit 是交给内核的上限，也就是找回与改密码那一份的
+	// anyAddress 注册与验证邮箱那一份每小时最多几封；limit 是交给内核的上限，也就是找回与改密码那一份的
 	anyAddress, limit int
 }
 

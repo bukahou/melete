@@ -308,15 +308,16 @@ CREATE TABLE IF NOT EXISTS bookmark (
 -- ── users（⛔ 无 role）────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS users (
   id                   BINARY(16)    NOT NULL,   -- UUIDv7（时间有序，避免 v4 的页分裂）
-  username             VARCHAR(64)   NOT NULL,   -- 唯一登录标识（OIDC 可能没邮箱，但一定有它）
+  username             VARCHAR(64)   NOT NULL,   -- 内部的唯一值，建号时由后端生成；⛔ 不显示、不能登录
   status               TINYINT       NOT NULL,   -- 1 active / 2 inactive / 3 banned
   created_at           DATETIME      NOT NULL,
   updated_at           DATETIME      NOT NULL,
   password_hash        VARCHAR(255)  NULL,       -- NULL = 纯 OIDC 账号
   password_changed_at  DATETIME      NULL,       -- ⭐ 吊销判定用它，不是逐条删 session
-  email                VARCHAR(255)  NULL,       -- 用户名 + 密码账号的邮箱；没验证过的（见下一列）不能用来登录与找回
+  email                VARCHAR(255)  NULL,       -- 邮箱 + 密码账号登录用的邮箱；没验证过的（见下一列）不能用来登录与找回，验证过的不能再换
   email_verified       TINYINT(1)    NOT NULL DEFAULT 0,
   upstream_email       VARCHAR(255)  NULL,       -- ⛔ 永不自动提升为 email，即使字面相同
+  -- 名字，界面上只显示它，可以重复。本地账号必填，本人能改；第三方账号每次登录照上游的刷新
   display_name         VARCHAR(128)  NULL,
   avatar_url           VARCHAR(500)  NULL,
   locale               VARCHAR(16)   NULL,
@@ -324,7 +325,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_login_ip        VARBINARY(16) NULL,       -- ⚠️ 必须是解析后的可信 IP
   deleted_at           DATETIME      NULL,
   current_bank_id      BIGINT        NULL,       -- P9：首页显示哪个题库。NULL = 没选过（⛔ 不给默认值）
-  -- 账号种类：0 未知 / 1 本地（用户名 + 密码）/ 2 第三方。建号时写下，之后不变。
+  -- 账号种类：0 未知 / 1 本地（邮箱 + 密码）/ 2 第三方。建号时写下，之后不变。
   -- ⛔ 零值是「未知」，不属于任何一种：漏写种类的账号经身份内核登不进来，而不是被当成某一种。
   kind                 TINYINT       NOT NULL DEFAULT 0,
   -- 第三方账号的稳定键，由身份内核在建号时给出。没有就存 NULL，⛔ 不存空串（会撞唯一约束）；不外泄、不进日志
@@ -365,7 +366,7 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   -- 这条会话是哪一刻、经哪里认证的：敏感操作要「不久前认证过」时看它，续期不改它。
   -- NULL = 不知道（加列之前就有的会话），等于要先再认证一次
   authenticated_at DATETIME    NULL,
-  upstream       VARCHAR(32)   NULL,   -- 经哪个上游登录，如 'google'；NULL = 用户名 + 密码，或不知道
+  upstream       VARCHAR(32)   NULL,   -- 经哪个上游登录，如 'google'；NULL = 邮箱 + 密码，或不知道
   PRIMARY KEY (id),
   UNIQUE KEY uk_refresh (refresh_hash),
   KEY idx_prev_refresh (prev_refresh_hash),
@@ -377,7 +378,7 @@ CREATE TABLE IF NOT EXISTS user_sessions (
 -- ⚠️ melete 初始权限集为空，表照建（用户裁决 ④）：
 --    DDL 是三家共享模板，建了将来加权限零改表；不建则验收覆盖不到 §22.4。
 -- ⭐ 2026-10-08 起有 granted_by：三档用户的升降级由 admin 在 web 上做，要记是谁做的（P9 #27）。
--- ⚠️ 直接写库给一个用户名 + 密码的账号 user:manage 时，把他待用的设定码一并删掉：先写权限，再
+-- ⚠️ 直接写库给一个邮箱 + 密码的账号 user:manage 时，把他待用的设定码一并删掉：先写权限，再
 --    DELETE FROM idp_local_codes WHERE purpose = 'setup_password' AND subject = '<账号编号，带连字符的写法>';
 --    拿着设定码的人能设那个账号的密码。应用里给不了别人这个权限。
 CREATE TABLE IF NOT EXISTS user_permissions (

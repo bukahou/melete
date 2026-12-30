@@ -11,12 +11,13 @@ import (
 
 	"github.com/bukahou/akasha/pkg/idp/localaccount"
 
+	"github.com/bukahou/melete/backend/internal/accountadmin"
 	"github.com/bukahou/melete/backend/internal/api"
 	"github.com/bukahou/melete/backend/internal/credentials"
 	"github.com/bukahou/melete/backend/internal/sourcelimit"
 )
 
-// 用户名 + 密码账号的错误 → 状态码、原因码与说明。
+// 邮箱 + 密码账号的错误 → 状态码、原因码与说明。
 //
 // 规则由身份内核裁决，错误带着它的码；状态码由这里定，⛔ 不用内核自带的 HTTPStatus：它把「密码不对」「要先再认证」都给成 401，
 // 而已登录的接口回 401，网页与 App 会当成令牌失效去续期、甚至登出 —— 确认本人时输错一次密码就被踢下线。
@@ -29,7 +30,7 @@ type failureRule struct {
 }
 
 var failureRules = map[localaccount.Code]failureRule{
-	localaccount.CodeInvalidCredentials:   {status: http.StatusUnauthorized, message: phrase{"用户名或密码错误", "ユーザー名またはパスワードが違います"}},
+	localaccount.CodeInvalidCredentials:   {status: http.StatusUnauthorized, message: phrase{"邮箱或密码错误", "メールアドレスまたはパスワードが違います"}},
 	localaccount.CodeThrottled:            {status: http.StatusTooManyRequests, message: phrase{"试得太多了，过几分钟再试", "試行回数が多すぎます。しばらくしてからもう一度お試しください"}},
 	localaccount.CodeAccountDisabled:      {status: http.StatusForbidden, message: phrase{"这个账号已停用", "このアカウントは停止されているため、ログインできません"}},
 	localaccount.CodeAdmissionDenied:      {status: http.StatusForbidden, message: phrase{"现在不开放注册", "現在、新規登録は受け付けていません"}},
@@ -51,6 +52,9 @@ var failureRules = map[localaccount.Code]failureRule{
 	localaccount.CodeDeliveryFailed:       {status: http.StatusServiceUnavailable, message: phrase{"邮件没发出去，请稍后再试", "メールを送信できませんでした。しばらくしてからお試しください"}},
 	localaccount.CodeLookupUnavailable:    {status: http.StatusServiceUnavailable, message: temporarilyUnavailable, broken: true},
 	localaccount.CodeMisconfigured:        {status: http.StatusInternalServerError, message: temporarilyUnavailable, broken: true},
+	// 下面两种是本应用自己的规则，内核没有
+	credentials.CodeEmailUnchangeable: {status: http.StatusConflict, message: phrase{"邮箱验证过了，不能再换", "確認済みのメールアドレスは変更できません"}},
+	accountadmin.CodeEmailUnverified:  {status: http.StatusConflict, message: phrase{"这个邮箱还没确认是本人的，设定码只能寄过去", "本人のものと確認できていないメールアドレスです。設定コードはメールで送ってください"}},
 }
 
 // accountFlow 出错的是哪一种流程。
@@ -66,7 +70,7 @@ const (
 	flowRename                             // 改名字
 	flowReauth                             // 确认是本人
 	flowPasswordChange                     // 改密码的两步
-	flowEmailChange                        // 换邮箱的两步
+	flowEmailChange                        // 验证邮箱的两步
 	flowUserAdmin                          // 管理员：看用户、锁定、发信，解锁
 	flowAccountCreation                    // 管理员建号
 	flowSetupCode                          // 管理员发设定码
@@ -114,7 +118,7 @@ func accountFailure(ctx context.Context, log *slog.Logger, op string, err error,
 	case localaccount.CodeThrottled:
 		out.body.RetryAfter = new(sourcelimit.WholeSeconds(max(known.RetryAfter, shortestRetryAfter)))
 	case localaccount.CodeReauthRequired:
-		// 没说是哪一种的来自换邮箱，它只给用户名 + 密码的账号
+		// 没说是哪一种的来自验证邮箱，它只给邮箱 + 密码的账号
 		out.body.ReauthMethod = new(string(api.ReauthMethodPassword))
 		if need, ok := errors.AsType[*credentials.ReauthRequired](err); ok && need.ThirdParty {
 			out.body.ReauthMethod = new(string(api.ReauthMethodThirdParty))

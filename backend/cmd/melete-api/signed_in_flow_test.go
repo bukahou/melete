@@ -11,11 +11,12 @@ import (
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
-// 换邮箱走完，两种语言：登录久了要先确认是本人；换好之后其他设备退出，这台换新的令牌，旧地址收到通知，登录改用新地址。
-func TestEmailChangeIntegration(t *testing.T) {
+// 验证邮箱走完，两种语言（以前建的、邮箱还没验证过的账号）：登录久了要先确认是本人；验证好之后其他设备退出，这台换新的令牌，
+// 从此用它登录、不能再换。
+func TestEmailVerificationIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{password: freeQuota()})
-	for lang, subjects := range map[string][2]string{"zh": {"验证新邮箱", "账号的邮箱已更改"}, "ja": {"新しいメールアドレスの確認", "メールアドレスが変更されました"}} {
-		a := e.localAccount("owner-"+lang, 2)
+	for lang, subject := range map[string]string{"zh": "验证邮箱", "ja": "メールアドレスの確認"} {
+		a := e.unverifiedAccount("owner-" + lang)
 		me, next := a.devices[0], e.address("next-"+lang)
 		me.lang = lang
 
@@ -23,8 +24,8 @@ func TestEmailChangeIntegration(t *testing.T) {
 		if got := e.refused(http.StatusForbidden, "reauth_required", me, "/auth/email/code", body{"newEmail": next}); got.ReauthMethod != "password" {
 			t.Errorf("要说得出怎么确认：%s", got.raw)
 		}
-		if got := e.overview(me); got.RecentAuthFor != 0 {
-			t.Errorf("登录久了：%d", got.RecentAuthFor)
+		if got := e.overview(me); got.RecentAuthFor != 0 || got.EmailVerified || got.CanChangePassword || !got.CanChangeEmail {
+			t.Errorf("登录久了、邮箱没验证过：%s", got.raw)
 		}
 		confirmed := e.mustPost(http.StatusOK, me, "/auth/reauth", body{"password": goodPassword})
 		if confirmed.RecentAuthFor < 595 || confirmed.RecentAuthFor > 600 {
@@ -33,10 +34,9 @@ func TestEmailChangeIntegration(t *testing.T) {
 		e.mustNotRenew("确认本人之后，换下的那张", a.refresh[0])
 		me.access = e.verified(confirmed.in()).access
 
-		e.refused(http.StatusBadRequest, "invalid_request", me, "/auth/email/code", body{"newEmail": a.email})
 		e.refused(http.StatusBadRequest, "invalid_email", me, "/auth/email/code", body{"newEmail": "nope"})
 		e.mustPost(http.StatusNoContent, me, "/auth/email/code", body{"newEmail": next})
-		code := codeIn(t, e.nextLetter(next, subjects[0]))
+		code := codeIn(t, e.nextLetter(next, subject))
 		e.refused(http.StatusBadRequest, "invalid_code", me, "/auth/email/confirm", body{"code": wrongCode(code)})
 		var before time.Time
 		if err := e.db.Get(&before, "SELECT MAX(authenticated_at) FROM user_sessions WHERE user_id = ?", userid.UserID(a.id)); err != nil {
@@ -47,7 +47,6 @@ func TestEmailChangeIntegration(t *testing.T) {
 			t.Fatalf("%s", done.raw)
 		}
 		in := e.verified(done.in())
-		e.nextLetter(a.email, subjects[1])
 		if e.works(me.access) || e.works(a.devices[1].access) || e.liveSessions(a.id) != 1 {
 			t.Errorf("其他设备要退出、这台的旧令牌不能再用（还有 %d 条会话）", e.liveSessions(a.id))
 		}
@@ -59,26 +58,25 @@ func TestEmailChangeIntegration(t *testing.T) {
 		}
 		e.mustRenew("这台", in.refresh)
 		if n := e.count("SELECT COUNT(*) FROM user_sessions WHERE user_id = ? AND revoked_at IS NULL AND authenticated_at = ?", userid.UserID(a.id), before); n != 1 {
-			t.Error("换邮箱没有再核对密码，认证时刻不该动")
+			t.Error("这一步没有再核对密码，认证时刻不该动")
 		}
 		if got := e.passwordLogin(me.source, a.email, goodPassword, ""); got.status != http.StatusUnauthorized {
-			t.Errorf("旧地址还能登录：%d", got.status)
+			t.Errorf("没验证过的那个地址能登录：%d", got.status)
 		}
 		e.mustLogIn(me.source, next, goodPassword, "")
-		e.refused(http.StatusBadRequest, "invalid_code", visitor{source: me.source, access: in.access}, "/auth/email/confirm", body{"code": code})
+		e.refused(http.StatusConflict, "email_unchangeable", visitor{source: me.source, access: in.access}, "/auth/email/confirm", body{"code": code})
 	}
 	e.mail.NoMore(100 * time.Millisecond)
 }
 
-// 换好了、但回答没收到：手里的令牌都作废了，再交、续期、读账号都是 401，重新登录之后看得到已经换好。这台不会连累谁。
-func TestEmailChangeAnswerLostIntegration(t *testing.T) {
+// 验证好了、但回答没收到：手里的令牌都作废了，再交、续期、读账号都是 401，重新登录之后看得到已经验证好。这台不会连累谁。
+func TestEmailVerificationAnswerLostIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{password: freeQuota()})
-	a := e.localAccount("owner", 1)
-	me, next := a.devices[0], e.address("next")
-	e.mustPost(http.StatusNoContent, me, "/auth/email/code", body{"newEmail": next})
-	code := codeIn(t, e.nextLetter(next, "验证新邮箱"))
+	a := e.unverifiedAccount("owner")
+	me := a.devices[0]
+	e.mustPost(http.StatusNoContent, me, "/auth/email/code", body{"newEmail": a.email})
+	code := codeIn(t, e.nextLetter(a.email, "验证邮箱"))
 	e.mustPost(http.StatusOK, me, "/auth/email/confirm", body{"code": code}) // 当作没收到
-	e.nextLetter(a.email, "账号的邮箱已更改")
 	if got := e.post(me, "/auth/email/confirm", body{"code": code}); got.status != http.StatusUnauthorized {
 		t.Errorf("再交一次：%d %s", got.status, got.raw)
 	}
@@ -86,62 +84,52 @@ func TestEmailChangeAnswerLostIntegration(t *testing.T) {
 	if status, _ := e.call(http.MethodGet, "/auth/account", me.access, nil); status != http.StatusUnauthorized {
 		t.Errorf("读账号：%d", status)
 	}
-	in := e.mustLogIn(me.source, next, goodPassword, "")
-	if got := e.overview(visitor{access: in.AccessToken}); got.Email != next || !got.EmailVerified {
+	in := e.mustLogIn(me.source, a.email, goodPassword, "")
+	if got := e.overview(visitor{access: in.AccessToken}); got.Email != a.email || !got.EmailVerified || got.CanChangeEmail {
 		t.Errorf("重新登录之后：%s", got.raw)
 	}
 }
 
-// 新地址是别人的：第一步照样寄，交了码才说被占。没验证过的邮箱不占位子；自己还没验证的，填同一个就是去验证它。
-func TestEmailChangeToOccupiedAddressIntegration(t *testing.T) {
+// 填的地址是别人的：第一步照样寄，交了码才说被占。没验证过的邮箱不占位子。
+func TestEmailVerificationOfOccupiedAddressIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{password: freeQuota()})
-	mine, other, squatter := e.localAccount("mine", 1), e.localAccount("other", 0), e.localAccount("squatter", 1)
+	mine, other, squatter := e.unverifiedAccount("mine"), e.localAccount("other", 0), e.unverifiedAccount("squatter")
 	me := mine.devices[0]
 	e.mustPost(http.StatusNoContent, me, "/auth/email/code", body{"newEmail": other.email})
-	e.refused(http.StatusConflict, "email_taken", me, "/auth/email/confirm", body{"code": codeIn(t, e.nextLetter(other.email, "验证新邮箱"))})
-	if got := e.overview(me); got.Email != mine.email {
-		t.Errorf("没换成的动了邮箱：%s", got.raw)
+	e.refused(http.StatusConflict, "email_taken", me, "/auth/email/confirm", body{"code": codeIn(t, e.nextLetter(other.email, "验证邮箱"))})
+	if got := e.overview(me); got.Email != mine.email || got.EmailVerified {
+		t.Errorf("没做成的动了邮箱：%s", got.raw)
 	}
-
-	free := e.address("free")
-	e.exec("UPDATE users SET email = ?, email_verified = 0 WHERE id = ?", free, userid.UserID(squatter.id))
-	e.mustPost(http.StatusNoContent, me, "/auth/email/code", body{"newEmail": free})
-	if done := e.mustPost(http.StatusOK, me, "/auth/email/confirm", body{"code": codeIn(t, e.nextLetter(free, "验证新邮箱"))}); done.Email != free {
+	e.mustPost(http.StatusNoContent, me, "/auth/email/code", body{"newEmail": squatter.email})
+	if done := e.mustPost(http.StatusOK, me, "/auth/email/confirm", body{"code": codeIn(t, e.nextLetter(squatter.email, "验证邮箱"))}); done.Email != squatter.email {
 		t.Errorf("%s", done.raw)
 	}
-	e.nextLetter(mine.email, "账号的邮箱已更改")
-
 	// 占着位子的那个人自己去验证：已经是别人的了
 	theirs := squatter.devices[0]
-	if got := e.overview(theirs); got.EmailVerified || got.CanChangePassword || !got.CanChangeEmail || got.Email != free {
-		t.Errorf("没验证过的邮箱：%s", got.raw)
-	}
-	own := e.address("own")
-	e.exec("UPDATE users SET email = ? WHERE id = ?", own, userid.UserID(squatter.id))
-	e.mustPost(http.StatusNoContent, theirs, "/auth/email/code", body{"newEmail": own})
-	verified := e.mustPost(http.StatusOK, theirs, "/auth/email/confirm", body{"code": codeIn(t, e.nextLetter(own, "验证新邮箱"))})
-	theirs.access = verified.Session.AccessToken
-	if got := e.overview(theirs); !got.EmailVerified || !got.CanChangePassword {
-		t.Errorf("验证过之后：%s", got.raw)
-	}
+	e.later(2 * time.Minute) // 同一个地址隔一分钟才再寄
+	e.mustPost(http.StatusNoContent, theirs, "/auth/email/code", body{"newEmail": squatter.email})
+	e.refused(http.StatusConflict, "email_taken", theirs, "/auth/email/confirm", body{"code": codeIn(t, e.nextLetter(squatter.email, "验证邮箱"))})
 }
 
-// 换邮箱时别的设备与这一台的另一个标签页都在续期，反复几轮：只剩这一台，别的都不能用。
-func TestEmailChangeWhileRenewingIntegration(t *testing.T) {
+// 验证邮箱时别的设备都在续期，反复几轮：只剩这一台，别的都不能用。
+func TestEmailVerificationWhileRenewingIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{password: freeQuota()})
 	a := e.localAccount("owner", 0)
 	email := a.email
 	for round := range 8 {
-		in := e.mustLogIn(e.source(0), a.username, goodPassword, "")
+		in := e.mustLogIn(e.source(0), email, goodPassword, "")
 		me := visitor{source: e.source(0), lang: "zh", access: in.AccessToken}
-		next := e.address("next" + strings.Repeat("x", round+1))
-		e.mustPost(http.StatusNoContent, me, "/auth/email/code", body{"newEmail": next})
-		code := codeIn(t, e.nextLetter(next, "验证新邮箱"))
 		var wg sync.WaitGroup
 		var mu sync.Mutex
-		var others []string
+		var others, refreshes []string
 		for i := range 3 {
-			refresh := e.mustLogIn(e.source(i+1), a.username, goodPassword, "").RefreshToken
+			refreshes = append(refreshes, e.mustLogIn(e.source(i+1), email, goodPassword, "").RefreshToken)
+		}
+		e.exec("UPDATE users SET email_verified = 0 WHERE id = ?", userid.UserID(a.id))
+		email = e.address("next" + strings.Repeat("x", round)) // 每轮换一个地址：同一个的，寄信有上限
+		e.mustPost(http.StatusNoContent, me, "/auth/email/code", body{"newEmail": email})
+		code := codeIn(t, e.nextLetter(email, "验证邮箱"))
+		for _, refresh := range refreshes {
 			wg.Go(func() {
 				for range 20 {
 					status, raw := e.call(http.MethodPost, "/auth/refresh", "", map[string]string{"refreshToken": refresh})
@@ -160,8 +148,6 @@ func TestEmailChangeWhileRenewingIntegration(t *testing.T) {
 		time.Sleep(time.Duration(round*3) * time.Millisecond)
 		done := e.mustPost(http.StatusOK, me, "/auth/email/confirm", body{"code": code})
 		wg.Wait()
-		e.nextLetter(email, "账号的邮箱已更改")
-		email = next
 		if n := e.liveSessions(a.id); n != 1 || !e.works(done.Session.AccessToken) {
 			t.Fatalf("第 %d 轮：剩下 %d 条会话", round, n)
 		}
@@ -198,7 +184,7 @@ func TestReauthenticationIntegration(t *testing.T) {
 	e.mustRenew("最后拿到的那张", again.refresh)
 
 	// 别人把账号锁住了：登录过的这台照样确认得了，没带凭据的不行
-	e.failUntilLocked(e.source(9), a.username)
+	e.failUntilLocked(e.source(9), a.email)
 	e.refused(http.StatusTooManyRequests, "throttled", visitor{source: me.source, access: me.access}, "/auth/reauth", body{"password": goodPassword})
 	e.mustPost(http.StatusOK, me, "/auth/reauth", body{"password": goodPassword})
 
@@ -241,8 +227,8 @@ func TestAccountOverviewIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{})
 	a := e.localAccount("owner", 1)
 	got := e.overview(a.devices[0])
-	if got.SignInMethod != "password" || got.ReauthMethod != "password" || strings.Contains(got.raw, "provider") || got.Username != a.username || got.Email != a.email ||
-		!got.EmailVerified || !got.CanChangePassword || !got.CanChangeEmail || !got.CanRename || got.RecentAuthFor < 590 || got.RecentAuthFor > 600 {
+	if got.SignInMethod != "password" || got.ReauthMethod != "password" || strings.Contains(got.raw, "provider") || got.Username != e.usernameOf("owner") || got.Email != a.email ||
+		!got.EmailVerified || !got.CanChangePassword || got.CanChangeEmail || !got.CanRename || got.RecentAuthFor < 590 || got.RecentAuthFor > 600 {
 		t.Errorf("%s", got.raw)
 	}
 	shown := map[string]string{"google": "Google", "akasha": ""} // 登录中转是内部的名字，不给人看

@@ -116,7 +116,7 @@ func (r *mysqlRepository) EstablishFederated(ctx context.Context, provider strin
 	if strings.TrimSpace(display) == "" {
 		display = "学习者" // 上游没给任何名字时的兜底 —— 只在建号时用，⛔ 不参与同步
 	}
-	username, err := GenerateFederatedUsername(provider, display, func(name string) (bool, error) {
+	username, err := GenerateUsername(provider, display, func(name string) (bool, error) {
 		return usernameTaken(ctx, r.db, name)
 	})
 	if err != nil {

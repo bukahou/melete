@@ -59,25 +59,25 @@ type Config struct {
 	LimitRegistration sourcelimit.Quota `env:"MELETE_LIMIT_REGISTRATION" envDefault:"30/30"`
 	LimitRecovery     sourcelimit.Quota `env:"MELETE_LIMIT_RECOVERY" envDefault:"30/30"`
 
-	// 发信（SMTP，STARTTLS）。五项要么都配、要么都不配；没配时注册、找回、改密码、换邮箱回「现在发不出邮件」，别的照常
+	// 发信（SMTP，STARTTLS）。五项要么都配、要么都不配；没配时注册、找回、改密码、验证邮箱回「现在发不出邮件」，别的照常
 	SMTPHost     string `env:"MELETE_SMTP_HOST"`
 	SMTPPort     int    `env:"MELETE_SMTP_PORT"`
 	SMTPUsername string `env:"MELETE_SMTP_USERNAME"`
 	SMTPPassword string `env:"MELETE_SMTP_PASSWORD"`
 	// SMTPFrom 发件地址，只写地址；收件人看到的名字固定是 Melete
 	SMTPFrom string `env:"MELETE_SMTP_FROM"`
-	// MailHourlyLimit 注册与换邮箱的信，全站每小时最多寄几封：收信的地址是人随便填的，寄多了退信会连累发信账号。
+	// MailHourlyLimit 注册与验证邮箱的信，全站每小时最多寄几封：收信的地址是人随便填的，寄多了退信会连累发信账号。
 	// 找回与改密码另算，不受它影响
 	MailHourlyLimit int `env:"MELETE_MAIL_HOURLY_LIMIT" envDefault:"60"`
 
-	// Registration 谁能注册用户名 + 密码的账号。只认三个值，写错就起不来 —— ⛔ 不静默变成谁都能注册。
+	// Registration 谁能注册邮箱 + 密码的账号。只认三个值，写错就起不来 —— ⛔ 不静默变成谁都能注册。
 	// 只管密码账号：第三方首次登录建号不看它
 	Registration RegistrationMode `env:"MELETE_REGISTRATION" envDefault:"admin_only"`
 
 	MaxOpenConns int    `env:"MELETE_DB_MAX_CONNS" envDefault:"20"`
 	LogLevel     string `env:"MELETE_LOG_LEVEL" envDefault:"info"`
 
-	// PasswordLogin 用户名 + 密码账号开不开。
+	// PasswordLogin 邮箱 + 密码账号开不开。
 	//
 	// ⭐ 只有这一个开关：API 有自己的公网入口（iOS 直连），「这个环境能不能用密码登录」只能由它决定；
 	//   网页问 GET /auth/options，404 就只显示第三方登录。

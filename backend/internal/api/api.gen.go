@@ -92,76 +92,82 @@ func (e AnswerClaimSource) Valid() bool {
 
 // Defines values for AuthFailureReason.
 const (
-	AccountDisabled      AuthFailureReason = "account_disabled"
-	ActionRequired       AuthFailureReason = "action_required"
-	AdmissionDenied      AuthFailureReason = "admission_denied"
-	ChallengeFailed      AuthFailureReason = "challenge_failed"
-	DeliveryFailed       AuthFailureReason = "delivery_failed"
-	DeliveryUnavailable  AuthFailureReason = "delivery_unavailable"
-	EmailTaken           AuthFailureReason = "email_taken"
-	FlowExpired          AuthFailureReason = "flow_expired"
-	InvalidCode          AuthFailureReason = "invalid_code"
-	InvalidCredentials   AuthFailureReason = "invalid_credentials"
-	InvalidEmail         AuthFailureReason = "invalid_email"
-	InvalidRequest       AuthFailureReason = "invalid_request"
-	InvalidUsername      AuthFailureReason = "invalid_username"
-	LookupUnavailable    AuthFailureReason = "lookup_unavailable"
-	MethodNotAllowed     AuthFailureReason = "method_not_allowed"
-	Misconfigured        AuthFailureReason = "misconfigured"
-	PasswordRejected     AuthFailureReason = "password_rejected"
-	ReauthRequired       AuthFailureReason = "reauth_required"
-	SecondFactorRequired AuthFailureReason = "second_factor_required"
-	Throttled            AuthFailureReason = "throttled"
-	UserNotFound         AuthFailureReason = "user_not_found"
-	UsernameTaken        AuthFailureReason = "username_taken"
+	AuthFailureReasonAccountDisabled      AuthFailureReason = "account_disabled"
+	AuthFailureReasonActionRequired       AuthFailureReason = "action_required"
+	AuthFailureReasonAdmissionDenied      AuthFailureReason = "admission_denied"
+	AuthFailureReasonChallengeFailed      AuthFailureReason = "challenge_failed"
+	AuthFailureReasonDeliveryFailed       AuthFailureReason = "delivery_failed"
+	AuthFailureReasonDeliveryUnavailable  AuthFailureReason = "delivery_unavailable"
+	AuthFailureReasonEmailTaken           AuthFailureReason = "email_taken"
+	AuthFailureReasonEmailUnchangeable    AuthFailureReason = "email_unchangeable"
+	AuthFailureReasonEmailUnverified      AuthFailureReason = "email_unverified"
+	AuthFailureReasonFlowExpired          AuthFailureReason = "flow_expired"
+	AuthFailureReasonInvalidCode          AuthFailureReason = "invalid_code"
+	AuthFailureReasonInvalidCredentials   AuthFailureReason = "invalid_credentials"
+	AuthFailureReasonInvalidEmail         AuthFailureReason = "invalid_email"
+	AuthFailureReasonInvalidRequest       AuthFailureReason = "invalid_request"
+	AuthFailureReasonInvalidUsername      AuthFailureReason = "invalid_username"
+	AuthFailureReasonLookupUnavailable    AuthFailureReason = "lookup_unavailable"
+	AuthFailureReasonMethodNotAllowed     AuthFailureReason = "method_not_allowed"
+	AuthFailureReasonMisconfigured        AuthFailureReason = "misconfigured"
+	AuthFailureReasonPasswordRejected     AuthFailureReason = "password_rejected"
+	AuthFailureReasonReauthRequired       AuthFailureReason = "reauth_required"
+	AuthFailureReasonSecondFactorRequired AuthFailureReason = "second_factor_required"
+	AuthFailureReasonThrottled            AuthFailureReason = "throttled"
+	AuthFailureReasonUserNotFound         AuthFailureReason = "user_not_found"
+	AuthFailureReasonUsernameTaken        AuthFailureReason = "username_taken"
 )
 
 // Valid indicates whether the value is a known member of the AuthFailureReason enum.
 func (e AuthFailureReason) Valid() bool {
 	switch e {
-	case AccountDisabled:
+	case AuthFailureReasonAccountDisabled:
 		return true
-	case ActionRequired:
+	case AuthFailureReasonActionRequired:
 		return true
-	case AdmissionDenied:
+	case AuthFailureReasonAdmissionDenied:
 		return true
-	case ChallengeFailed:
+	case AuthFailureReasonChallengeFailed:
 		return true
-	case DeliveryFailed:
+	case AuthFailureReasonDeliveryFailed:
 		return true
-	case DeliveryUnavailable:
+	case AuthFailureReasonDeliveryUnavailable:
 		return true
-	case EmailTaken:
+	case AuthFailureReasonEmailTaken:
 		return true
-	case FlowExpired:
+	case AuthFailureReasonEmailUnchangeable:
 		return true
-	case InvalidCode:
+	case AuthFailureReasonEmailUnverified:
 		return true
-	case InvalidCredentials:
+	case AuthFailureReasonFlowExpired:
 		return true
-	case InvalidEmail:
+	case AuthFailureReasonInvalidCode:
 		return true
-	case InvalidRequest:
+	case AuthFailureReasonInvalidCredentials:
 		return true
-	case InvalidUsername:
+	case AuthFailureReasonInvalidEmail:
 		return true
-	case LookupUnavailable:
+	case AuthFailureReasonInvalidRequest:
 		return true
-	case MethodNotAllowed:
+	case AuthFailureReasonInvalidUsername:
 		return true
-	case Misconfigured:
+	case AuthFailureReasonLookupUnavailable:
 		return true
-	case PasswordRejected:
+	case AuthFailureReasonMethodNotAllowed:
 		return true
-	case ReauthRequired:
+	case AuthFailureReasonMisconfigured:
 		return true
-	case SecondFactorRequired:
+	case AuthFailureReasonPasswordRejected:
 		return true
-	case Throttled:
+	case AuthFailureReasonReauthRequired:
 		return true
-	case UserNotFound:
+	case AuthFailureReasonSecondFactorRequired:
 		return true
-	case UsernameTaken:
+	case AuthFailureReasonThrottled:
+		return true
+	case AuthFailureReasonUserNotFound:
+		return true
+	case AuthFailureReasonUsernameTaken:
 		return true
 	default:
 		return false
@@ -650,10 +656,12 @@ func (e ScheduleResultState) Valid() bool {
 
 // Defines values for SetupCodeBlock.
 const (
-	SetupCodeBlockAdmin      SetupCodeBlock = "admin"
-	SetupCodeBlockDisabled   SetupCodeBlock = "disabled"
-	SetupCodeBlockSelf       SetupCodeBlock = "self"
-	SetupCodeBlockThirdParty SetupCodeBlock = "third_party"
+	SetupCodeBlockAdmin           SetupCodeBlock = "admin"
+	SetupCodeBlockDisabled        SetupCodeBlock = "disabled"
+	SetupCodeBlockEmailUnverified SetupCodeBlock = "email_unverified"
+	SetupCodeBlockNoEmail         SetupCodeBlock = "no_email"
+	SetupCodeBlockSelf            SetupCodeBlock = "self"
+	SetupCodeBlockThirdParty      SetupCodeBlock = "third_party"
 )
 
 // Valid indicates whether the value is a known member of the SetupCodeBlock enum.
@@ -662,6 +670,10 @@ func (e SetupCodeBlock) Valid() bool {
 	case SetupCodeBlockAdmin:
 		return true
 	case SetupCodeBlockDisabled:
+		return true
+	case SetupCodeBlockEmailUnverified:
+		return true
+	case SetupCodeBlockNoEmail:
 		return true
 	case SetupCodeBlockSelf:
 		return true
@@ -879,17 +891,22 @@ type AccountOptions struct {
 		ResendAfter int `json:"resendAfter"`
 	} `json:"code"`
 
-	// MailAvailable 发不发得出信。发不出时注册、找回、改密码、换邮箱都做不了
+	// MailAvailable 发不发得出信。发不出时注册、找回、改密码、验证邮箱都做不了
 	MailAvailable bool `json:"mailAvailable"`
 
-	// NameMaxLength 名字最多几个字
+	// NameMaxLength 名字最多几个字，一个 Unicode 码点算一个（拼起来的表情是好几个）。中日文、空格、表情都行，可以和别人一样。
+	// 不能有换行、控制字符、改变文字方向的与看不见的字符，也不能只有空白或符号的附加记号。
+	// 存之前去掉首尾空白、换成 NFC，字数按换完的数；不合规则是 400 `invalid_request`
 	NameMaxLength int `json:"nameMaxLength"`
+
+	// NameMinLength 名字最少几个字
+	NameMinLength int `json:"nameMinLength"`
 	Password      struct {
 		MaxLength int `json:"maxLength"`
 		MinLength int `json:"minLength"`
 	} `json:"password"`
 
-	// ReauthWindow 登录或确认过本人之后，多少秒之内换邮箱不用再确认
+	// ReauthWindow 登录或确认过本人之后，多少秒之内验证邮箱不用再确认
 	ReauthWindow int `json:"reauthWindow"`
 
 	// RecoveryLinkExpiresIn 找回信里的链接多少秒过期
@@ -900,7 +917,14 @@ type AccountOptions struct {
 
 	// SetupCodeExpiresIn 管理员给的设定码多少秒过期
 	SetupCodeExpiresIn int `json:"setupCodeExpiresIn"`
-	Username           struct {
+
+	// SignInIdentifiers 登录时能填什么。现在只有 `email`；以后会加，没见过的不理
+	SignInIdentifiers []string `json:"signInIdentifiers"`
+
+	// Username 不再使用：已经没有用户名这一项，名字的规则看 nameMinLength、nameMaxLength。
+	// 给还在用它核对输入的旧客户端留着，照它填的一定合名字的规则；接口自己不再按它核对
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Username struct {
 		MaxLength int `json:"maxLength"`
 		MinLength int `json:"minLength"`
 
@@ -911,36 +935,38 @@ type AccountOptions struct {
 
 // AccountOverview defines model for AccountOverview.
 type AccountOverview struct {
+	// CanChangeEmail 只有邮箱还没验证过的才是 true（去验证，或换一个再验证）；验证过的不能再换
 	CanChangeEmail    bool `json:"canChangeEmail"`
 	CanChangePassword bool `json:"canChangePassword"`
 	CanRename         bool `json:"canRename"`
 
-	// Email 只有用户名 + 密码的账号才有；第三方账号的见 /me/profile
+	// Email 登录用的邮箱。只有邮箱 + 密码的账号才有；第三方账号的见 /me/profile
 	Email *string `json:"email,omitempty"`
 
 	// EmailVerified 没验证过的邮箱不能用来登录、找回与改密码
 	EmailVerified bool `json:"emailVerified"`
 
-	// Name 显示的名字
+	// Name 名字，界面上只显示它
 	Name string `json:"name"`
 
-	// Provider 第三方登录的是哪一家，给程序认的代号，如 google；用户名 + 密码的没有。显示用 providerName
+	// Provider 第三方登录的是哪一家，给程序认的代号，如 google；邮箱 + 密码的没有。显示用 providerName
 	Provider *string `json:"provider,omitempty"`
 
-	// ProviderName 第三方登录的是哪一家，可以直接显示，如 Google。没有给的（不对外的内部名字）写「第三方」；用户名 + 密码的没有
+	// ProviderName 第三方登录的是哪一家，可以直接显示，如 Google。没有给的（不对外的内部名字）写「第三方」；邮箱 + 密码的没有
 	ProviderName *string `json:"providerName,omitempty"`
 
 	// ReauthMethod 要确认本人时怎么确认，取值同 AuthFailure.reauthMethod
 	ReauthMethod string `json:"reauthMethod"`
 
-	// RecentAuthFor 还有多少秒换邮箱不用再确认是本人；0 = 现在就要先确认
+	// RecentAuthFor 还有多少秒验证邮箱不用再确认是本人；0 = 现在就要先确认
 	RecentAuthFor int `json:"recentAuthFor"`
 
-	// SignInMethod 这个账号用什么登录：`password` 用户名 + 密码 · `third_party` 第三方登录。现有的见 SignInMethod；以后会加，
+	// SignInMethod 这个账号用什么登录：`password` 邮箱 + 密码 · `third_party` 第三方登录。现有的见 SignInMethod；以后会加，
 	// 没见过的只显示名字，能做什么照样看下面几个 can…
 	SignInMethod string `json:"signInMethod"`
 
-	// Username 只有用户名 + 密码的账号才有
+	// Username 不再使用。内部的唯一值，⛔ 不显示：新建的账号由服务端生成，不能登录、不能改。只有邮箱 + 密码的账号才有
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Username *string `json:"username,omitempty"`
 }
 
@@ -1014,20 +1040,20 @@ type AdminUser struct {
 	AvatarUrl *string   `json:"avatarUrl,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 
-	// DisplayName 名字（没有则为用户名）。只用于辨认
+	// DisplayName 名字。可能与别人一样，要分得出是谁时连同邮箱一起显示
 	DisplayName string `json:"displayName"`
 
-	// Email 第三方账号的来自上游，只用于辨认；用户名 + 密码的账号见 emailVerified
+	// Email 第三方账号的来自上游，只用于辨认；邮箱 + 密码的账号见 emailVerified
 	Email *string `json:"email,omitempty"`
 
-	// EmailVerified 用户名 + 密码的账号，邮箱确认过是本人的：能用它登录与找回密码。第三方账号总是 false
+	// EmailVerified 邮箱 + 密码的账号，邮箱确认过是本人的：能用它登录与找回密码。第三方账号总是 false
 	EmailVerified bool `json:"emailVerified"`
 
 	// Id 账号 id
 	Id          string     `json:"id"`
 	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
 
-	// PasswordSet 用户名 + 密码的账号设好密码了没有。没设的登不进来，要凭设定码设。第三方账号总是 false
+	// PasswordSet 邮箱 + 密码的账号设好密码了没有。没设的登不进来，要凭设定码设。第三方账号总是 false
 	PasswordSet bool `json:"passwordSet"`
 
 	// ProviderName 第三方登录的是哪一家，可以直接显示，如 Google。不知道的没有
@@ -1039,7 +1065,8 @@ type AdminUser struct {
 	// Tier 普通 · 高级 · admin（P9
 	Tier Tier `json:"tier"`
 
-	// Username 登录名；只有用户名 + 密码的账号才有
+	// Username 不再使用。内部的唯一值，⛔ 不显示，不能登录
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Username *string `json:"username,omitempty"`
 }
 
@@ -1047,7 +1074,10 @@ type AdminUser struct {
 type AdminUserCreated struct {
 	// SetupCode 一次性的设定码，连同要一起告诉本人的两样。⛔ 不缓存、不写日志、不放进网址
 	SetupCode *SetupCode `json:"setupCode,omitempty"`
-	User      AdminUser  `json:"user"`
+
+	// SetupCodeSent 设定码寄出去了
+	SetupCodeSent *SetupCodeSent `json:"setupCodeSent,omitempty"`
+	User          AdminUser      `json:"user"`
 }
 
 // AdminUserDetail defines model for AdminUserDetail.
@@ -1055,11 +1085,19 @@ type AdminUserDetail struct {
 	// ActiveSessions 登着几台设备
 	ActiveSessions int `json:"activeSessions"`
 
+	// CanReturnSetupCode 能不能把设定码交回来：邮箱要验证过
+	CanReturnSetupCode bool `json:"canReturnSetupCode"`
+
+	// CanSendSetupCode 能不能把设定码寄到账号的邮箱
+	CanSendSetupCode bool `json:"canSendSetupCode"`
+
 	// Lockout 现在锁着
 	Lockout *Lockout `json:"lockout,omitempty"`
 
 	// SetupCodeBlocked 为什么不能给这个账号发设定码，能发的没有这一项：`self` 自己的，在「我的」里改 · `admin` 对方是 admin ·
-	// `third_party` 第三方账号没有密码 · `disabled` 对方已停用。现有的见 SetupCodeBlock；以后会加，没见过的照样当作不能发
+	// `third_party` 第三方账号没有密码 · `disabled` 对方已停用 · `no_email` 没有邮箱，设好密码也登录不了 ·
+	// `email_unverified` 邮箱没验证过，而且寄过去也不行（设过密码的，或这个环境不寄信）。
+	// 现有的见 SetupCodeBlock；以后会加，没见过的照样当作不能发
 	SetupCodeBlocked *string   `json:"setupCodeBlocked,omitempty"`
 	User             AdminUser `json:"user"`
 }
@@ -1154,7 +1192,7 @@ type AttemptResult struct {
 	Schedule *ScheduleResult `json:"schedule,omitempty"`
 }
 
-// AuthFailure 登录、注册、找回、改密码、换邮箱没有做成
+// AuthFailure 登录、注册、找回、改密码、验证邮箱没有做成
 type AuthFailure struct {
 	// Message 给人看的说明，按请求的 `Accept-Language` 给：`ja` 是日文，其余都是中文
 	Message string `json:"message"`
@@ -1175,6 +1213,7 @@ type AuthFailure struct {
 
 // AuthFailureReason `AuthFailure.reason` 现有的全部取值，给客户端穷举「各说什么」用。
 // `reason` 本身是普通的字符串，⛔ 不当成封闭的枚举解析：以后会加，旧的客户端不能因此读不出整个回答。
+// `username_taken` 与 `invalid_username` 不再出现，留着不删。
 type AuthFailureReason string
 
 // Bank defines model for Bank.
@@ -1333,10 +1372,14 @@ type Credentials struct {
 
 	// DeviceInfo 设备标识，用于「我的登录设备」
 	DeviceInfo *string `json:"deviceInfo,omitempty"`
-	Password   string  `json:"password"`
 
-	// Username 用户名，或验证过的邮箱
-	Username string `json:"username"`
+	// Email 验证过的邮箱。不写进必填：旧的客户端还在用 username
+	Email    *string `json:"email,omitempty"`
+	Password string  `json:"password"`
+
+	// Username 不再使用，改用 email。照收，只当邮箱认
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Username *string `json:"username,omitempty"`
 }
 
 // CurrentBank defines model for CurrentBank.
@@ -1513,8 +1556,14 @@ type GradeBand struct {
 // LockedUser defines model for LockedUser.
 type LockedUser struct {
 	DisplayName string `json:"displayName"`
-	Id          string `json:"id"`
-	Username    string `json:"username"`
+
+	// Email 名字可能与别人一样，连同它一起显示
+	Email *string `json:"email,omitempty"`
+	Id    string  `json:"id"`
+
+	// Username 不再使用。内部的唯一值，⛔ 不显示
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Username string `json:"username"`
 }
 
 // Lockout 现在锁着
@@ -1541,7 +1590,7 @@ type Lockouts struct {
 		Lockout Lockout `json:"lockout"`
 	} `json:"addresses"`
 
-	// UnknownNames 另有几个登录名锁着、但没有这样的账号。⛔ 只给个数：可能是误填的密码
+	// UnknownNames 另有几个填进邮箱那一格的东西锁着、但没有这样的账号。⛔ 只给个数：可能是误填的密码
 	UnknownNames int `json:"unknownNames"`
 }
 
@@ -1599,16 +1648,21 @@ type MyProfile struct {
 
 // NewAdminUser defines model for NewAdminUser.
 type NewAdminUser struct {
-	Email *string `json:"email,omitempty"`
+	// Email 本人用它登录，建好以后不能改
+	Email string `json:"email"`
 
-	// EmailVerified 管理员确认过这个邮箱属于本人。是的话，本人才能用它登录与找回密码
+	// EmailVerified 管理员确认过这个邮箱属于本人。没确认过的，码只能寄过去（sendByEmail）
 	EmailVerified *bool `json:"emailVerified,omitempty"`
 
-	// Name 显示的名字；不给就用用户名
+	// Name 名字，必填。不写进必填：旧的客户端可能只给 username
 	Name *string `json:"name,omitempty"`
 
-	// Username 登录名，建好以后不能改。规则见 /auth/options
-	Username string `json:"username"`
+	// SendByEmail 把设定码寄到这个邮箱，不交回来
+	SendByEmail *bool `json:"sendByEmail,omitempty"`
+
+	// Username 不再使用，改用 name。照收：没给 name 时当作名字
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Username *string `json:"username,omitempty"`
 }
 
 // Overview defines model for Overview.
@@ -1686,7 +1740,7 @@ type PasswordProblem struct {
 	// Limit too_short 是最少几位，too_long 是最多几位；别的没有
 	Limit *int `json:"limit,omitempty"`
 
-	// Problem `too_short` 太短 · `too_long` 太长 · `common` 太常见 · `same_as_identifier` 和用户名或邮箱相同 ·
+	// Problem `too_short` 太短 · `too_long` 太长 · `common` 太常见 · `same_as_identifier` 和名字或邮箱相同 ·
 	// `invalid_characters` 有不能用的字符 · `same_as_current` 和现在的一样 · `breached` 在别处泄露过
 	Problem string `json:"problem"`
 }
@@ -1951,8 +2005,13 @@ type RefreshRequest struct {
 
 // RegistrationCodeRequest defines model for RegistrationCodeRequest.
 type RegistrationCodeRequest struct {
-	Email    string `json:"email"`
-	Username string `json:"username"`
+	// DisplayName 名字，必填。不写进必填：旧的客户端还在用 username
+	DisplayName *string `json:"displayName,omitempty"`
+	Email       string  `json:"email"`
+
+	// Username 不再使用，改用 displayName。照收，当作名字
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Username *string `json:"username,omitempty"`
 }
 
 // RegistrationRequest defines model for RegistrationRequest.
@@ -1963,13 +2022,20 @@ type RegistrationRequest struct {
 	// DeviceInfo 设备标识，用于「我的登录设备」
 	DeviceInfo *string `json:"deviceInfo,omitempty"`
 
+	// DisplayName 名字，必填，与第一步填的一样。不写进必填：旧的客户端还在用 username
+	DisplayName *string `json:"displayName,omitempty"`
+
 	// Email 与第一步填的一样
 	Email string `json:"email"`
 
-	// Name 显示的名字；不填就用用户名
+	// Name 不再使用，改用 displayName。照收：没给 displayName 时，它先于 username
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Name     *string `json:"name,omitempty"`
 	Password string  `json:"password"`
-	Username string  `json:"username"`
+
+	// Username 不再使用，改用 displayName。照收，当作名字
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Username *string `json:"username,omitempty"`
 }
 
 // RenameRequest defines model for RenameRequest.
@@ -2101,13 +2167,17 @@ type SetupCode struct {
 	// Code 设定码，五个字一组；填的时候空格与大小写不用管
 	Code string `json:"code"`
 
+	// Email 本人设密码时要填的邮箱
+	Email string `json:"email"`
+
 	// ExpiresIn 还有多少秒过期
 	ExpiresIn int `json:"expiresIn"`
 
 	// SetupUrl 本人在哪里设密码
 	SetupUrl string `json:"setupUrl"`
 
-	// Username 本人设密码时要填的登录名
+	// Username 不再使用，值与 email 相同
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Username string `json:"username"`
 }
 
@@ -2120,13 +2190,25 @@ type SetupCodeIssued struct {
 	SetupCode SetupCode `json:"setupCode"`
 
 	// SignedOut 选了 suspectedCompromise 才有
-	SignedOut *struct {
-		// Complete false = 可能还有没退出的，过一会儿再发一次
-		Complete bool `json:"complete"`
+	SignedOut *SetupSignedOut `json:"signedOut,omitempty"`
+}
 
-		// Devices 退出了几台设备
-		Devices int `json:"devices"`
-	} `json:"signedOut,omitempty"`
+// SetupCodeMailed defines model for SetupCodeMailed.
+type SetupCodeMailed struct {
+	// SetupCodeSent 设定码寄出去了
+	SetupCodeSent SetupCodeSent `json:"setupCodeSent"`
+
+	// SignedOut 选了 suspectedCompromise 才有
+	SignedOut *SetupSignedOut `json:"signedOut,omitempty"`
+}
+
+// SetupCodeSent 设定码寄出去了
+type SetupCodeSent struct {
+	// Email 寄到哪里
+	Email string `json:"email"`
+
+	// ExpiresIn 还有多少秒过期
+	ExpiresIn int `json:"expiresIn"`
 }
 
 // SetupPasswordRequest defines model for SetupPasswordRequest.
@@ -2136,9 +2218,18 @@ type SetupPasswordRequest struct {
 	DeviceCredential *string `json:"deviceCredential,omitempty"`
 	DeviceInfo       *string `json:"deviceInfo,omitempty"`
 
-	// Identifier 登录名（用户名，或验证过的邮箱）
+	// Identifier 邮箱：验证过的，或收到设定码的那一个。填别的与码不对是同一个回答
 	Identifier  string `json:"identifier"`
 	NewPassword string `json:"newPassword"`
+}
+
+// SetupSignedOut 选了 suspectedCompromise 才有
+type SetupSignedOut struct {
+	// Complete false = 可能还有没退出的，过一会儿再发一次
+	Complete bool `json:"complete"`
+
+	// Devices 退出了几台设备
+	Devices int `json:"devices"`
 }
 
 // SignInMethod `AccountOverview.signInMethod` 与 `AdminUser.signInMethod` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加
@@ -2380,7 +2471,7 @@ type TakeQuery = int
 // AccountsOff defines model for AccountsOff.
 type AccountsOff = Error
 
-// NotDone 登录、注册、找回、改密码、换邮箱没有做成
+// NotDone 登录、注册、找回、改密码、验证邮箱没有做成
 type NotDone = AuthFailure
 
 // NotFound defines model for NotFound.
@@ -2389,7 +2480,7 @@ type NotFound = Error
 // PasswordIsSet 密码已经设好
 type PasswordIsSet = PasswordSet
 
-// SignInFailed 登录、注册、找回、改密码、换邮箱没有做成
+// SignInFailed 登录、注册、找回、改密码、验证邮箱没有做成
 type SignInFailed = AuthFailure
 
 // accessTokenContextKey is the context key for accessToken security scheme
@@ -2409,6 +2500,8 @@ type ListAdminUsersParams struct {
 
 // IssueSetupCodeJSONBody defines parameters for IssueSetupCode.
 type IssueSetupCodeJSONBody struct {
+	// SendByEmail 寄到账号的邮箱，不交回来
+	SendByEmail         *bool `json:"sendByEmail,omitempty"`
 	SuspectedCompromise *bool `json:"suspectedCompromise,omitempty"`
 }
 
@@ -2633,13 +2726,13 @@ type ServerInterface interface {
 	// 用户列表（含档位、各用什么登录）
 	// (GET /admin/users)
 	ListAdminUsers(w http.ResponseWriter, r *http.Request, params ListAdminUsersParams)
-	// 新建一个用户名 + 密码的账号
+	// 新建一个邮箱 + 密码的账号
 	// (POST /admin/users)
 	CreateAdminUser(w http.ResponseWriter, r *http.Request)
 	// 一个用户
 	// (GET /admin/users/{userId})
 	GetAdminUser(w http.ResponseWriter, r *http.Request, userId string)
-	// 给一个用户名 + 密码的账号发设定码（重置密码）
+	// 给一个邮箱 + 密码的账号发设定码（重置密码）
 	// (POST /admin/users/{userId}/setup-code)
 	IssueSetupCode(w http.ResponseWriter, r *http.Request, userId string)
 	// 升级 / 降级（普通 ⇄ 高级）
@@ -2660,19 +2753,19 @@ type ServerInterface interface {
 	// 改名字
 	// (PATCH /auth/account)
 	RenameAccount(w http.ResponseWriter, r *http.Request)
-	// 换邮箱的第一步：往新地址寄验证码
+	// 验证邮箱的第一步：往地址寄验证码
 	// (POST /auth/email/code)
 	SendEmailChangeCode(w http.ResponseWriter, r *http.Request)
-	// 换邮箱的第二步：交新地址收到的验证码
+	// 验证邮箱的第二步：交那个地址收到的验证码
 	// (POST /auth/email/confirm)
 	ConfirmEmailChange(w http.ResponseWriter, r *http.Request)
 	// 登出（吊销该会话）
 	// (POST /auth/logout)
 	Logout(w http.ResponseWriter, r *http.Request)
-	// 用户名 + 密码账号的规则与开关（不用登录）
+	// 邮箱 + 密码账号的规则与开关（不用登录）
 	// (GET /auth/options)
 	GetAccountOptions(w http.ResponseWriter, r *http.Request)
-	// 用户名（或邮箱）+ 密码登录
+	// 邮箱 + 密码登录
 	// (POST /auth/password)
 	PasswordLogin(w http.ResponseWriter, r *http.Request)
 	// 改密码的第二步：验证码 + 新密码
@@ -2798,7 +2891,7 @@ func (_ Unimplemented) ListAdminUsers(w http.ResponseWriter, r *http.Request, pa
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// 新建一个用户名 + 密码的账号
+// 新建一个邮箱 + 密码的账号
 // (POST /admin/users)
 func (_ Unimplemented) CreateAdminUser(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -2810,7 +2903,7 @@ func (_ Unimplemented) GetAdminUser(w http.ResponseWriter, r *http.Request, user
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// 给一个用户名 + 密码的账号发设定码（重置密码）
+// 给一个邮箱 + 密码的账号发设定码（重置密码）
 // (POST /admin/users/{userId}/setup-code)
 func (_ Unimplemented) IssueSetupCode(w http.ResponseWriter, r *http.Request, userId string) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -2852,13 +2945,13 @@ func (_ Unimplemented) RenameAccount(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// 换邮箱的第一步：往新地址寄验证码
+// 验证邮箱的第一步：往地址寄验证码
 // (POST /auth/email/code)
 func (_ Unimplemented) SendEmailChangeCode(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// 换邮箱的第二步：交新地址收到的验证码
+// 验证邮箱的第二步：交那个地址收到的验证码
 // (POST /auth/email/confirm)
 func (_ Unimplemented) ConfirmEmailChange(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -2870,13 +2963,13 @@ func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// 用户名 + 密码账号的规则与开关（不用登录）
+// 邮箱 + 密码账号的规则与开关（不用登录）
 // (GET /auth/options)
 func (_ Unimplemented) GetAccountOptions(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// 用户名（或邮箱）+ 密码登录
+// 邮箱 + 密码登录
 // (POST /auth/password)
 func (_ Unimplemented) PasswordLogin(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -5295,6 +5388,20 @@ func (response IssueSetupCode200JSONResponse) VisitIssueSetupCodeResponse(w http
 	return err
 }
 
+type IssueSetupCode202JSONResponse SetupCodeMailed
+
+func (response IssueSetupCode202JSONResponse) VisitIssueSetupCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type IssueSetupCode403JSONResponse struct{ NotDoneJSONResponse }
 
 func (response IssueSetupCode403JSONResponse) VisitIssueSetupCodeResponse(w http.ResponseWriter) error {
@@ -5319,6 +5426,20 @@ func (response IssueSetupCode404JSONResponse) VisitIssueSetupCodeResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueSetupCode409JSONResponse AuthFailure
+
+func (response IssueSetupCode409JSONResponse) VisitIssueSetupCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5700,6 +5821,20 @@ func (response SendEmailChangeCode404JSONResponse) VisitSendEmailChangeCodeRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEmailChangeCode409JSONResponse AuthFailure
+
+func (response SendEmailChangeCode409JSONResponse) VisitSendEmailChangeCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7410,13 +7545,13 @@ type StrictServerInterface interface {
 	// 用户列表（含档位、各用什么登录）
 	// (GET /admin/users)
 	ListAdminUsers(ctx context.Context, request ListAdminUsersRequestObject) (ListAdminUsersResponseObject, error)
-	// 新建一个用户名 + 密码的账号
+	// 新建一个邮箱 + 密码的账号
 	// (POST /admin/users)
 	CreateAdminUser(ctx context.Context, request CreateAdminUserRequestObject) (CreateAdminUserResponseObject, error)
 	// 一个用户
 	// (GET /admin/users/{userId})
 	GetAdminUser(ctx context.Context, request GetAdminUserRequestObject) (GetAdminUserResponseObject, error)
-	// 给一个用户名 + 密码的账号发设定码（重置密码）
+	// 给一个邮箱 + 密码的账号发设定码（重置密码）
 	// (POST /admin/users/{userId}/setup-code)
 	IssueSetupCode(ctx context.Context, request IssueSetupCodeRequestObject) (IssueSetupCodeResponseObject, error)
 	// 升级 / 降级（普通 ⇄ 高级）
@@ -7437,19 +7572,19 @@ type StrictServerInterface interface {
 	// 改名字
 	// (PATCH /auth/account)
 	RenameAccount(ctx context.Context, request RenameAccountRequestObject) (RenameAccountResponseObject, error)
-	// 换邮箱的第一步：往新地址寄验证码
+	// 验证邮箱的第一步：往地址寄验证码
 	// (POST /auth/email/code)
 	SendEmailChangeCode(ctx context.Context, request SendEmailChangeCodeRequestObject) (SendEmailChangeCodeResponseObject, error)
-	// 换邮箱的第二步：交新地址收到的验证码
+	// 验证邮箱的第二步：交那个地址收到的验证码
 	// (POST /auth/email/confirm)
 	ConfirmEmailChange(ctx context.Context, request ConfirmEmailChangeRequestObject) (ConfirmEmailChangeResponseObject, error)
 	// 登出（吊销该会话）
 	// (POST /auth/logout)
 	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
-	// 用户名 + 密码账号的规则与开关（不用登录）
+	// 邮箱 + 密码账号的规则与开关（不用登录）
 	// (GET /auth/options)
 	GetAccountOptions(ctx context.Context, request GetAccountOptionsRequestObject) (GetAccountOptionsResponseObject, error)
-	// 用户名（或邮箱）+ 密码登录
+	// 邮箱 + 密码登录
 	// (POST /auth/password)
 	PasswordLogin(ctx context.Context, request PasswordLoginRequestObject) (PasswordLoginResponseObject, error)
 	// 改密码的第二步：验证码 + 新密码

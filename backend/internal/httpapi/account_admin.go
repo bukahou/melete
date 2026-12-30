@@ -15,7 +15,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
-// 管理员管用户名 + 密码的账号：建号、看一个人、发设定码、锁定、发信。
+// 管理员管邮箱 + 密码的账号：建号、看一个人、发设定码、锁定、发信。
 //
 // 不是 admin 与没有这个用户都是 404，⛔ 不暴露「有这个接口」；其余没做成的见 account_failure.go。
 
@@ -25,7 +25,8 @@ func (s *Server) CreateAdminUser(ctx context.Context, req api.CreateAdminUserReq
 		return nil, err
 	}
 	created, err := s.accountAdmin.CreateAccount(ctx, who, accountadmin.NewAccount{
-		Username: req.Body.Username, Name: deref(req.Body.Name), Email: deref(req.Body.Email), EmailVerified: deref(req.Body.EmailVerified),
+		Name: firstGiven(req.Body.Name, req.Body.Username), Email: req.Body.Email,
+		EmailVerified: deref(req.Body.EmailVerified), SendByEmail: deref(req.Body.SendByEmail),
 	})
 	if missing, ok := adminNotFound(ctx, err); ok {
 		return api.CreateAdminUser404JSONResponse{NotFoundJSONResponse: missing}, nil
@@ -34,8 +35,12 @@ func (s *Server) CreateAdminUser(ctx context.Context, req api.CreateAdminUserReq
 		return s.notDone(ctx, "CreateAdminUser", asUnavailable(err), flowAccountCreation), nil
 	}
 	out := api.CreateAdminUser201JSONResponse{User: toAdminUser(created.User)}
-	if created.SetupCode != nil {
-		out.SetupCode = new(toSetupCode(*created.SetupCode))
+	switch code := created.SetupCode; {
+	case code == nil: // 没发出来
+	case code.Sent():
+		out.SetupCodeSent = new(toSetupCodeSent(*code))
+	default:
+		out.SetupCode = new(toSetupCode(*code))
 	}
 	return out, nil
 }
@@ -52,10 +57,8 @@ func (s *Server) GetAdminUser(ctx context.Context, req api.GetAdminUserRequestOb
 	if err != nil {
 		return s.notDone(ctx, "GetAdminUser", asUnavailable(err), flowUserAdmin), nil
 	}
-	out := api.GetAdminUser200JSONResponse{User: toAdminUser(detail.User), ActiveSessions: detail.ActiveSessions}
-	if detail.Blocked != "" {
-		out.SetupCodeBlocked = new(string(detail.Blocked))
-	}
+	out := api.GetAdminUser200JSONResponse{User: toAdminUser(detail.User), ActiveSessions: detail.ActiveSessions,
+		CanReturnSetupCode: detail.SetupCode.CanReturn, CanSendSetupCode: detail.SetupCode.CanSend, SetupCodeBlocked: optional(string(detail.SetupCode.Blocked))}
 	if detail.Lockout != nil {
 		out.Lockout = new(toLockout(*detail.Lockout))
 	}
@@ -67,21 +70,23 @@ func (s *Server) IssueSetupCode(ctx context.Context, req api.IssueSetupCodeReque
 	if err != nil {
 		return nil, err
 	}
-	issued, err := s.accountAdmin.IssueSetupCode(ctx, who, targetUser(req.UserId), deref(req.Body.SuspectedCompromise))
+	issued, err := s.accountAdmin.IssueSetupCode(ctx, who, targetUser(req.UserId), accountadmin.SetupCodeRequest{
+		SuspectedCompromise: deref(req.Body.SuspectedCompromise), SendByEmail: deref(req.Body.SendByEmail),
+	})
 	if missing, ok := adminNotFound(ctx, err); ok {
 		return api.IssueSetupCode404JSONResponse{NotFoundJSONResponse: missing}, nil
 	}
 	if err != nil {
 		return s.notDone(ctx, "IssueSetupCode", asUnavailable(err), flowSetupCode), nil
 	}
-	out := api.IssueSetupCode200JSONResponse{SetupCode: toSetupCode(issued.SetupCode)}
+	var signedOut *api.SetupSignedOut
 	if issued.SignedOut != nil {
-		out.SignedOut = &struct {
-			Complete bool `json:"complete"`
-			Devices  int  `json:"devices"`
-		}{Complete: issued.SignedOut.Complete, Devices: issued.SignedOut.Devices}
+		signedOut = &api.SetupSignedOut{Complete: issued.SignedOut.Complete, Devices: issued.SignedOut.Devices}
 	}
-	return out, nil
+	if issued.Sent() {
+		return api.IssueSetupCode202JSONResponse{SetupCodeSent: toSetupCodeSent(issued.SetupCode), SignedOut: signedOut}, nil
+	}
+	return api.IssueSetupCode200JSONResponse{SetupCode: toSetupCode(issued.SetupCode), SignedOut: signedOut}, nil
 }
 
 func (s *Server) UnlockUser(ctx context.Context, req api.UnlockUserRequestObject) (api.UnlockUserResponseObject, error) {
@@ -117,7 +122,7 @@ func (s *Server) ListLockouts(ctx context.Context, _ api.ListLockoutsRequestObje
 		User    api.LockedUser `json:"user"`
 	}, len(held.Accounts))
 	for i, a := range held.Accounts {
-		out.Accounts[i].User = api.LockedUser{Id: string(a.Account.ID), Username: a.Account.Username, DisplayName: a.Account.DisplayName}
+		out.Accounts[i].User = api.LockedUser{Id: string(a.Account.ID), Email: optional(a.Account.Email), DisplayName: a.Account.DisplayName, Username: a.Account.Username}
 		out.Accounts[i].Lockout = toLockout(a.Lockout)
 	}
 	out.Addresses = make([]struct {
@@ -223,7 +228,11 @@ func toAdminUser(u access.User) api.AdminUser {
 }
 
 func toSetupCode(c accountadmin.SetupCode) api.SetupCode {
-	return api.SetupCode{Username: c.Username, Code: c.Code, SetupUrl: c.SetupURL, ExpiresIn: wholeSeconds(c.ValidFor)}
+	return api.SetupCode{Email: c.Email, Username: c.Email, Code: c.Code, SetupUrl: c.SetupURL, ExpiresIn: wholeSeconds(c.ValidFor)}
+}
+
+func toSetupCodeSent(c accountadmin.SetupCode) api.SetupCodeSent {
+	return api.SetupCodeSent{Email: c.Email, ExpiresIn: wholeSeconds(c.ValidFor)}
 }
 
 func toLockout(l accountadmin.Lockout) api.Lockout {

@@ -292,7 +292,7 @@ func TestLoginWithPasswordChangedMeanwhile(t *testing.T) {
 	w := newWorld()
 	w.step = &localaccount.Step{State: localaccount.StepDone, Done: &localaccount.Authentication{UserID: testAccountID, At: w.now}, Device: "device-text"}
 	// 这里的核对没经过真的存储，没人记下口令 ⇒ 比不上，等于中途换掉了
-	_, err := w.service(t).Login(context.Background(), PasswordLogin{Identifier: "a", Password: "b"})
+	_, err := w.service(t).Login(context.Background(), PasswordLogin{Email: "a", Password: "b"})
 	if localaccount.CodeOf(err) != localaccount.CodeInvalidCredentials || !slices.Contains(w.steps, "收回会话") {
 		t.Errorf("得到 %v，步骤 %v", err, w.steps)
 	}

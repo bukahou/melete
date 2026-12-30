@@ -29,13 +29,13 @@ var japanese = language{
 			showCode: true, foot: ignoreJa,
 		},
 		codeFor(messages.PurposeChangeEmail): {
-			subject: "新しいメールアドレスの確認", heading: "新しいアドレスの確認です",
+			subject: "メールアドレスの確認", heading: "メールアドレスの確認です",
 			lead:     "「マイページ」でこの確認コードを入力すると、これからはこのアドレスでログインします。",
 			showCode: true, foot: ignoreJa,
 		},
 		codeFor(messages.PurposeSetupPassword): {
 			subject: "パスワードを設定してください", heading: "アカウントのパスワードを設定",
-			lead:   "管理者から設定コードが届いています（{valid}）。設定画面でログイン名 {identifier} と設定コードを入力してください。設定コード：{code}",
+			lead:   "管理者から設定コードが届いています（{valid}）。設定画面でメールアドレス {identifier} と設定コードを入力してください。設定コード：{code}",
 			button: "設定画面を開く", buttonPath: setupPath,
 			foot: "心当たりがなければ、管理者にご連絡ください。",
 		},
@@ -57,7 +57,7 @@ var japanese = language{
 		},
 		noticeOf(messages.NoticePasswordSet): {
 			subject: "パスワードを設定しました", heading: "パスワードでログインできます",
-			lead: "これからはログイン名とこのパスワードでログインします。",
+			lead: "これからはこのメールアドレスとパスワードでログインします。",
 			foot: "お心当たりがなければ、すぐに管理者にご連絡ください。",
 		},
 		noticeOf(messages.NoticeSetupIssued): {

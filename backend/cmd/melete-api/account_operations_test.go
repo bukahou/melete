@@ -19,10 +19,14 @@ func TestWithoutMailIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{mailOff: true})
 	a := e.localAccount("owner", 1)
 	v, me := e.visitor(0), a.devices[0]
-	e.refused(http.StatusServiceUnavailable, "delivery_unavailable", v, "/auth/register/code", body{"username": e.tag + "-x", "email": e.address("x")})
+	e.refused(http.StatusServiceUnavailable, "delivery_unavailable", v, "/auth/register/code", body{"displayName": e.tag + "-x", "email": e.address("x")})
 	e.refused(http.StatusServiceUnavailable, "delivery_unavailable", v, "/auth/recovery/code", body{"email": a.email})
 	e.refused(http.StatusServiceUnavailable, "delivery_unavailable", me, "/auth/password/code", nil)
-	e.refused(http.StatusServiceUnavailable, "delivery_unavailable", me, "/auth/email/code", body{"newEmail": e.address("x")})
+	unsettled := e.unverifiedAccount("unsettled").devices[0]
+	e.refused(http.StatusServiceUnavailable, "delivery_unavailable", unsettled, "/auth/email/code", body{"newEmail": e.address("x")})
+	if got := e.overview(unsettled); got.CanChangeEmail {
+		t.Errorf("寄不了信，验证不了：%s", got.raw)
+	}
 	if _, raw := e.call(http.MethodGet, "/auth/options", "", nil); !strings.Contains(string(raw), `"mailAvailable":false`) {
 		t.Errorf("%s", raw)
 	}
@@ -30,7 +34,7 @@ func TestWithoutMailIntegration(t *testing.T) {
 		t.Errorf("%s", got.raw)
 	}
 	e.mustPost(http.StatusOK, me, "/auth/reauth", body{"password": goodPassword})
-	e.mustLogIn(v.source, a.username, goodPassword, "")
+	e.mustLogIn(v.source, a.email, goodPassword, "")
 }
 
 // 规则都取自生效的策略，不用登录就拿得到。
@@ -43,18 +47,20 @@ func TestAccountOptionsIntegration(t *testing.T) {
 			MinLength, MaxLength int
 			Pattern              string
 		}
-		Password                    struct{ MinLength, MaxLength int }
-		Code                        struct{ Length, ExpiresIn, ResendAfter int }
-		NameMaxLength, ReauthWindow int
-		RecoveryLinkExpiresIn       int
-		SetupCodeExpiresIn          int
+		Password                     struct{ MinLength, MaxLength int }
+		Code                         struct{ Length, ExpiresIn, ResendAfter int }
+		NameMinLength, NameMaxLength int
+		ReauthWindow                 int
+		SignInIdentifiers            []string
+		RecoveryLinkExpiresIn        int
+		SetupCodeExpiresIn           int
 	}
 	if err := json.Unmarshal(raw, &got); err != nil || status != http.StatusOK {
 		t.Fatalf("%d %s", status, raw)
 	}
 	if !got.RegistrationOpen || !got.MailAvailable || got.Username.MinLength != 3 || got.Username.MaxLength != 32 || got.Username.Pattern == "" ||
 		got.Password.MinLength != 8 || got.Password.MaxLength != 128 || got.Code.Length != 6 || got.Code.ExpiresIn != 600 || got.Code.ResendAfter != 60 ||
-		got.RecoveryLinkExpiresIn != 86400 || got.SetupCodeExpiresIn != 86400 || got.NameMaxLength != 32 || got.ReauthWindow != 600 {
+		got.RecoveryLinkExpiresIn != 86400 || got.SetupCodeExpiresIn != 86400 || got.NameMinLength != 1 || got.NameMaxLength != 32 || got.ReauthWindow != 600 || !slices.Equal(got.SignInIdentifiers, []string{"email"}) {
 		t.Errorf("%s", raw)
 	}
 }
@@ -92,7 +98,7 @@ func TestSignedInFlowsNeedLoginIntegration(t *testing.T) {
 	}
 }
 
-// 注册的信被刷满时，找回照样寄得出，换邮箱（同一份名额）寄不出。
+// 注册的信被刷满时，找回照样寄得出，验证邮箱（同一份名额）寄不出。
 func TestRegistrationFloodLeavesRecoveryAloneIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{mailHourlyLimit: 5})
 	// 全站那一份是所有用例共用的，只有本包的用例寄信，且一个一个跑：从 0 开始数
@@ -103,13 +109,14 @@ func TestRegistrationFloodLeavesRecoveryAloneIntegration(t *testing.T) {
 	t.Cleanup(reset)
 	a := e.localAccount("owner", 1)
 	for i := range 5 {
-		e.mustPost(http.StatusNoContent, e.visitor(i), "/auth/register/code", body{"username": e.tag + "-flood", "email": e.address("flood" + strings.Repeat("x", i))})
+		e.mustPost(http.StatusNoContent, e.visitor(i), "/auth/register/code", body{"displayName": e.tag + "-flood", "email": e.address("flood" + strings.Repeat("x", i))})
 		e.mail.Next()
 	}
-	if got := e.refused(http.StatusTooManyRequests, "throttled", e.visitor(20), "/auth/register/code", body{"username": e.tag + "-flood", "email": e.address("one-more")}); got.RetryAfter < 60 || got.RetryAfter > 3600 {
+	if got := e.refused(http.StatusTooManyRequests, "throttled", e.visitor(20), "/auth/register/code", body{"displayName": e.tag + "-flood", "email": e.address("one-more")}); got.RetryAfter < 60 || got.RetryAfter > 3600 {
 		t.Errorf("要说得出还要等多久：%s", got.raw)
 	}
-	e.refused(http.StatusTooManyRequests, "throttled", a.devices[0], "/auth/email/code", body{"newEmail": e.address("next")})
+	unsettled := e.unverifiedAccount("unsettled")
+	e.refused(http.StatusTooManyRequests, "throttled", unsettled.devices[0], "/auth/email/code", body{"newEmail": unsettled.email})
 	for i := range 7 { // 比注册那一份的上限多
 		email := e.localAccount("forgot"+strings.Repeat("x", i), 0).email
 		e.mustPost(http.StatusNoContent, e.visitor(30+i), "/auth/recovery/code", body{"email": email})
@@ -130,7 +137,7 @@ func TestAccountFlowsRateLimitIntegration(t *testing.T) {
 	for _, path := range []string{"/auth/register", "/auth/recovery/complete"} {
 		statuses := []int{}
 		for range 3 {
-			statuses = append(statuses, e.post(e.visitor(0), path, body{"username": e.tag, "newPassword": "x", "password": "x"}).status)
+			statuses = append(statuses, e.post(e.visitor(0), path, body{"displayName": e.tag, "newPassword": "x", "password": "x"}).status)
 		}
 		if statuses[0] == http.StatusTooManyRequests || statuses[2] != http.StatusTooManyRequests {
 			t.Errorf("%s：%v", path, statuses)
@@ -172,7 +179,7 @@ func TestShutdownWaitsForMailIntegration(t *testing.T) {
 	}
 }
 
-// 走完注册、找回、改密码、换邮箱、确认本人，日志里搜不到口令、验证码、链接、令牌、设备凭据、邮箱。
+// 走完注册、找回、改密码、验证邮箱、确认本人，日志里搜不到口令、验证码、链接、令牌、设备凭据、邮箱。
 func TestAccountFlowLogsHoldNoSecretsIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{password: freeQuota()})
 	v := e.visitor(0)
@@ -183,12 +190,12 @@ func TestAccountFlowLogsHoldNoSecretsIntegration(t *testing.T) {
 			secrets[label+"的设备凭据"] = r.Session.Device.Credential
 		}
 	}
-	username, email, next := e.tag+"-logs", e.address("logs"), e.address("logs-next")
+	name, email, next := e.tag+"-logs", e.address("logs"), e.address("logs-next")
 	secrets["邮箱"], secrets["新邮箱"] = email, next
 
-	e.mustPost(http.StatusNoContent, v, "/auth/register/code", body{"username": username, "email": email})
+	e.mustPost(http.StatusNoContent, v, "/auth/register/code", body{"displayName": name, "email": email})
 	secrets["注册的验证码"] = codeIn(t, e.nextLetter(email, "注册验证码"))
-	registered := e.mustPost(http.StatusOK, v, "/auth/register", body{"username": username, "email": email, "code": secrets["注册的验证码"], "password": goodPassword})
+	registered := e.mustPost(http.StatusOK, v, "/auth/register", body{"displayName": name, "email": email, "code": secrets["注册的验证码"], "password": goodPassword})
 	keep("注册", registered)
 	secrets["找回的验证码"], secrets["找回的链接"] = e.askRecovery(v, email)
 	recovered := e.mustPost(http.StatusOK, v, "/auth/recovery/complete", body{"link": secrets["找回的链接"], "newPassword": newPassword})
@@ -199,11 +206,11 @@ func TestAccountFlowLogsHoldNoSecretsIntegration(t *testing.T) {
 	confirmed := e.mustPost(http.StatusOK, me, "/auth/reauth", body{"password": newPassword})
 	keep("确认本人", confirmed)
 	me.access = confirmed.Session.AccessToken
+	e.exec("UPDATE users SET email_verified = 0 WHERE id = ?", userid.UserID(registered.Session.AccountID)) // 当作还没验证过
 	e.mustPost(http.StatusNoContent, me, "/auth/email/code", body{"newEmail": next})
-	secrets["换邮箱的验证码"] = codeIn(t, e.nextLetter(next, "验证新邮箱"))
-	moved := e.mustPost(http.StatusOK, me, "/auth/email/confirm", body{"code": secrets["换邮箱的验证码"]})
-	e.nextLetter(email, "账号的邮箱已更改")
-	keep("换邮箱", moved)
+	secrets["验证邮箱的验证码"] = codeIn(t, e.nextLetter(next, "验证邮箱"))
+	moved := e.mustPost(http.StatusOK, me, "/auth/email/confirm", body{"code": secrets["验证邮箱的验证码"]})
+	keep("验证邮箱", moved)
 	me.access = moved.Session.AccessToken
 	secrets["改密码的验证码"] = e.askPasswordChange(me, next)
 	changed := e.mustPost(http.StatusOK, me, "/auth/password/change", body{"code": secrets["改密码的验证码"], "newPassword": newPassword + "-2"})

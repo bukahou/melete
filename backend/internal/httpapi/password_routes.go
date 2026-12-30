@@ -1,6 +1,6 @@
 package httpapi
 
-// 用户名 + 密码账号这一族的地址（相对 API 根路径）。
+// 邮箱 + 密码账号这一族的地址（相对 API 根路径）。
 const (
 	// PasswordLoginPath 密码登录
 	PasswordLoginPath = "/auth/password"
@@ -19,7 +19,7 @@ const (
 	emailConfirmPath       = "/auth/email/confirm"
 )
 
-// PasswordRoutes 是「用户名 + 密码账号」这个功能的全部端点（相对 API 根路径）——
+// PasswordRoutes 是「邮箱 + 密码账号」这个功能的全部端点（相对 API 根路径）——
 // MELETE_API_PASSWORD_LOGIN 没打开时它们一律 404（见 cmd/melete-api）。
 //
 // ⚠️ 清单的老毛病是「新端点忘了登记 ⇒ 开关关不住它」。password_routes_test.go 因此要求契约里 /auth/ 下的【每一个】端点
@@ -37,7 +37,7 @@ func PublicPasswordRoutes() []string {
 	}
 }
 
-// AccountAdminRoutes 管理员管用户名 + 密码账号的端点，也归同一个开关。写法见 httpauth.HideRoutes。
+// AccountAdminRoutes 管理员管邮箱 + 密码账号的端点，也归同一个开关。写法见 httpauth.HideRoutes。
 //
 // 列表（GET /admin/users）与档位（PUT …/tier）不在内：第三方账号也用得着，开关关着时照常。
 // ⚠️ 契约里 /admin/ 下新加的端点不归类，password_routes_test.go 会变红。

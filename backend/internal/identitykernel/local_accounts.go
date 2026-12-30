@@ -25,11 +25,11 @@ const (
 	deviceKeyLabel = "melete/devices"
 	// operatorName 内核自带文字的信（本站没写的种类）里的署名
 	operatorName = "Melete"
-	// reauthWindow 换邮箱要这条会话在多久之内认证过
+	// reauthWindow 验证邮箱、管理员的写操作要这条会话在多久之内认证过
 	reauthWindow = 10 * time.Minute
 )
 
-// LocalStore 本地账号的用户表（account.LocalStore）。⛔ 只能看得见用户名 + 密码的账号。
+// LocalStore 本地账号的用户表（account.LocalStore）。⛔ 只能看得见邮箱 + 密码的账号。
 type LocalStore interface {
 	localaccount.UserReader
 	localaccount.IdentifierStore
@@ -53,9 +53,9 @@ type LocalConfig struct {
 	Breach localaccount.BreachChecker
 	// Registration 谁能注册：开放、只有管理员能建号、关闭
 	Registration localaccount.RegistrationMode
-	// Mail 发信；nil = 没配：注册、找回、改密码、换邮箱回「现在发不出邮件」，别的照常
+	// Mail 发信；nil = 没配：注册、找回、改密码、验证邮箱回「现在发不出邮件」，别的照常
 	Mail localaccount.MessageSender
-	// MailHourlyLimit 注册与换邮箱的信全站每小时最多几封，必须大于 0（找回与改密码另算，见 mailQuota）
+	// MailHourlyLimit 注册与验证邮箱的信全站每小时最多几封，必须大于 0（找回与改密码另算，见 mailQuota）
 	MailHourlyLimit int
 	// SiteURL 网站的地址，不带末尾的 /。找回信里的链接指向它
 	SiteURL string
@@ -117,12 +117,12 @@ func NewLocalAccounts(cfg LocalConfig) (*LocalAccounts, error) {
 		Policy: localaccount.Policy{
 			// 没写的都用内核的缺省：账号连错 10 次、一个来源合计错 50 次之后锁住，锁着时口令对了也不放行；
 			// 发信另有每个地址、每个来源的上限
-			Identifiers:      []localaccount.IdentifierKind{localaccount.IdentifierUsername, localaccount.IdentifierEmail},
-			UsernameRequired: true,
-			Registration:     cfg.Registration,
-			ReauthWindow:     reauthWindow,
-			Send:             localaccount.SendPolicy{Global: quota.window()},
-			Password:         localaccount.PasswordPolicy{Breach: cfg.Breach, HashConcurrency: hashConcurrency},
+			// ⭐ 登录、找回、凭设定码设密码都只认邮箱。没有用户名这一项：users.username 由存储自己生成（account.LocalStore）
+			Identifiers:  []localaccount.IdentifierKind{localaccount.IdentifierEmail},
+			Registration: cfg.Registration,
+			ReauthWindow: reauthWindow,
+			Send:         localaccount.SendPolicy{Global: quota.window()},
+			Password:     localaccount.PasswordPolicy{Breach: cfg.Breach, HashConcurrency: hashConcurrency},
 		},
 		Keys: localaccount.KeyRing{
 			Codes:   localaccount.KeySet{Current: cfg.CodeKey},
