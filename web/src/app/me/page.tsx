@@ -20,7 +20,7 @@ export async function generateMetadata() {
  * 我的（2026-10-09 用户裁定，P9 #31）：管「这个账号」—— 资料 · 档位 · 登录方式 · 能看的题库 · 登录设备 · 登出。
  * 「设置」只管「这个应用的偏好」（题库 / 语言 / 外观）。
  *
- * ⭐ 第三方账号的资料来自上游、每次登录同步，这里 ⛔ 不能改；用户名 + 密码的账号在「登录方式」那一段改名字、密码、邮箱。
+ * ⭐ 第三方账号的资料来自上游、每次登录同步，这里 ⛔ 不能改；邮箱 + 密码的账号在「登录方式」那一段改名字、密码、邮箱。
  * ⭐ 登出只在这里（这一页唯一的实底按钮）—— 侧栏图标与设置页底部的登出已去掉，同一件事只留一个地方。
  * ⚠️ 登出只登出 Melete。再登录时能不能换一个账号，取决于上游的授权页给不给选。
  */
@@ -29,7 +29,7 @@ const NOTICE: Record<string, { key: string; tone: "ok" | "warn" }> = {
   fail: { key: "noticeFail", tone: "warn" },
 };
 
-/** 「登录方式」那一段：off = 这个环境没开用户名 + 密码的账号，整段不出现，资料照旧注明来自第三方。 */
+/** 「登录方式」那一段：off = 这个环境没开邮箱 + 密码的账号，整段不出现，资料照旧注明来自第三方。 */
 type SignInMethod = { state: "on"; account: AccountOverview; options: AccountOptions } | { state: "off" | "failed" };
 
 async function loadSignInMethod(): Promise<SignInMethod> {

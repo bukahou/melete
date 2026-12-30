@@ -51,7 +51,7 @@ func TestMailQuotaShares(t *testing.T) {
 		}
 		ctx := context.Background()
 		if got := allowed(ctx); got != tc.wantAny {
-			t.Errorf("配 %d：注册与换邮箱放行 %d 封，期望 %d", tc.anyAddress, got, tc.wantAny)
+			t.Errorf("配 %d：注册与验证邮箱放行 %d 封，期望 %d", tc.anyAddress, got, tc.wantAny)
 		}
 		if got := allowed(WithMailShare(ctx, OwnAddressMail)); got != tc.wantOwn {
 			t.Errorf("配 %d：注册刷满之后，找回放行 %d 封，期望 %d", tc.anyAddress, got, tc.wantOwn)

@@ -37,7 +37,7 @@ export default async function AdminUserPage({ params, searchParams }: { params: 
             <span className="truncate text-[1.05rem] font-semibold">{user.displayName}</span>
             <TierPill tier={user.tier} label={t(`tier_${user.tier}`)} />
           </p>
-          {contact && <p className="truncate text-[0.82rem] text-muted">{contact}</p>}
+          {contact && <p className="text-[0.82rem] text-muted [overflow-wrap:anywhere]">{contact}</p>}
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[0.74rem] text-muted">
             <span className="inline-flex items-center gap-1.5"><SignInMethod user={user} full /> ·</span>
             <span>{t("user.devices", { n: detail.activeSessions })} · {user.lastLoginAt ? t("lastLogin", { when: timeAgo(user.lastLoginAt, locale) }) : t("neverLogin")}</span>

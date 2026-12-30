@@ -1,6 +1,9 @@
-// Package accountadmin 管理员管用户名 + 密码的账号：建号、发设定码（重置密码）、解开登录锁定、看发信好不好。
+// Package accountadmin 管理员管邮箱 + 密码的账号：建号、发设定码（重置密码）、解开登录锁定、看发信好不好。
 //
-// 管理员不经手密码：他只转交一次性的设定码，由本人凭「登录名 + 码」自己设。
+// 管理员不经手密码：设定码由他转交、或寄到本人的邮箱，由本人凭「邮箱 + 码」自己设。
+//
+// ⭐ 登录只认验证过的邮箱。邮箱没确认过是本人的账号，码只能寄过去（本人凭寄到的码设好密码，邮箱就算验证过），
+// ⛔ 不交回给管理员：交回来的话，本人设好密码也登录不了（setupCodeRoute）。
 //
 // ⭐ 拿到设定码的人就能登录那个账号，所以动手之前比别的管理操作多两道：
 //   - 动手的人不久前认证过（他的登录被偷走时，光有令牌做不了）；
@@ -46,7 +49,7 @@ type Directory interface {
 // SelfService 与账号自己能做的事共用的两条规则（credentials.Service 满足）。
 type SelfService interface {
 	RequireRecent(ctx context.Context, who credentials.Caller) error
-	CheckNewAccount(ctx context.Context, username, name string) error
+	CheckNewAccount(ctx context.Context, name, email string) (tidiedName string, err error)
 }
 
 // SessionList 一个人登着哪些设备（session.Store 满足）。
@@ -114,41 +117,74 @@ const (
 	BlockedAdmin      SetupCodeBlock = "admin"       // 能重置一个 admin，就等于能变成他
 	BlockedThirdParty SetupCodeBlock = "third_party" // 没有密码
 	BlockedDisabled   SetupCodeBlock = "disabled"    // 发了也登不进
+	BlockedNoEmail    SetupCodeBlock = "no_email"    // 登录只认邮箱，设好密码也登不进
+	// BlockedEmailUnverified 邮箱没验证过，寄过去也不行：设过密码的，重置的码内核只寄到验证过的地址；或这个环境不寄信
+	BlockedEmailUnverified SetupCodeBlock = "email_unverified"
 )
 
 // AllSetupCodeBlocks 全部取值，契约里列着同一份。
 func AllSetupCodeBlocks() []SetupCodeBlock {
-	return []SetupCodeBlock{BlockedSelf, BlockedAdmin, BlockedThirdParty, BlockedDisabled}
+	return []SetupCodeBlock{BlockedSelf, BlockedAdmin, BlockedThirdParty, BlockedDisabled, BlockedNoEmail, BlockedEmailUnverified}
 }
 
-// setupCodeBlock 只在这里判断：发之前拦，显示时也按它说明原因。
-func setupCodeBlock(operator string, target access.User) SetupCodeBlock {
+// SetupCodeRoute 给一个账号发设定码，码能怎么交到本人手里；两样都不行时 Blocked 说为什么。
+type SetupCodeRoute struct {
+	Blocked SetupCodeBlock
+	// CanReturn 交回给管理员转交；CanSend 寄到账号的邮箱
+	CanReturn, CanSend bool
+}
+
+// setupCodeRoute 只在这里判断：发之前拦，显示时也按它。
+func (s *Service) setupCodeRoute(operator string, target access.User) SetupCodeRoute {
+	verified := target.SignIn.EmailVerified
 	switch {
 	case string(target.ID) == operator:
-		return BlockedSelf
+		return SetupCodeRoute{Blocked: BlockedSelf}
 	case target.Tier == access.TierAdmin:
-		return BlockedAdmin
+		return SetupCodeRoute{Blocked: BlockedAdmin}
 	case target.SignIn.Kind != account.KindLocal:
-		return BlockedThirdParty
+		return SetupCodeRoute{Blocked: BlockedThirdParty}
 	case !target.SignIn.Active:
-		return BlockedDisabled
+		return SetupCodeRoute{Blocked: BlockedDisabled}
+	case target.Email == "":
+		return SetupCodeRoute{Blocked: BlockedNoEmail}
+	case !verified && (target.SignIn.PasswordSet || !s.MailConfigured):
+		return SetupCodeRoute{Blocked: BlockedEmailUnverified}
 	default:
-		return ""
+		return SetupCodeRoute{CanReturn: verified, CanSend: s.MailConfigured}
 	}
 }
 
-func (b SetupCodeBlock) refusal() error {
-	if b == BlockedDisabled {
+// CodeEmailUnverified 邮箱没确认过是本人的，设定码不能这样交。内核没有这条规则，码是本应用的。
+const CodeEmailUnverified localaccount.Code = "email_unverified"
+
+var errEmailUnverified = localaccount.NewError(CodeEmailUnverified, "邮箱没确认过是本人的，设定码只能寄过去")
+
+var errNoMail = localaccount.NewError(localaccount.CodeDeliveryUnavailable, "没有配置发信")
+
+// refusal 要这样发时为什么不行；nil = 行。
+func (r SetupCodeRoute) refusal(send bool) error {
+	switch {
+	case r.Blocked == BlockedDisabled:
 		return localaccount.NewError(localaccount.CodeAccountDisabled, "账号已停用")
+	case r.Blocked == BlockedEmailUnverified:
+		return errEmailUnverified
+	case r.Blocked != "":
+		return localaccount.NewError(localaccount.CodeMethodNotAllowed, "不能给这个账号发设定码: "+string(r.Blocked))
+	case send && !r.CanSend:
+		return errNoMail
+	case !send && !r.CanReturn:
+		return errEmailUnverified
+	default:
+		return nil
 	}
-	return localaccount.NewError(localaccount.CodeMethodNotAllowed, "不能给这个账号发设定码: "+string(b))
 }
 
 // UserDetail 管理页上的一个人。
 type UserDetail struct {
 	User           access.User
 	ActiveSessions int
-	Blocked        SetupCodeBlock
+	SetupCode      SetupCodeRoute
 	// Lockout nil = 没锁着
 	Lockout *Lockout
 }
@@ -166,7 +202,7 @@ func (s *Service) InspectUser(ctx context.Context, operator credentials.Caller, 
 	if err != nil {
 		return UserDetail{}, err
 	}
-	out := UserDetail{User: user, ActiveSessions: len(sessions), Blocked: setupCodeBlock(operator.UserID, user)}
+	out := UserDetail{User: user, ActiveSessions: len(sessions), SetupCode: s.setupCodeRoute(operator.UserID, user)}
 	held, err := s.heldCounters(ctx, target)
 	if err != nil {
 		return UserDetail{}, err
@@ -181,16 +217,24 @@ func (s *Service) InspectUser(ctx context.Context, operator credentials.Caller, 
 
 // NewAccount 管理员新建的账号。
 type NewAccount struct {
-	Username, Name, Email string
-	// EmailVerified 管理员确认过这个邮箱属于本人
+	Name, Email string
+	// EmailVerified 管理员确认过这个邮箱属于本人；没确认过的，设定码只能寄过去
 	EmailVerified bool
+	// SendByEmail 设定码寄到这个邮箱，不交回来
+	SendByEmail bool
 }
 
-// SetupCode 一次性的设定码，连同要一起告诉本人的两样。
+// SetupCode 一次性的设定码。
 type SetupCode struct {
-	Username, Code, SetupURL string
-	ValidFor                 time.Duration
+	// Email 本人设密码时要填的邮箱；寄出去的就是寄到了那里
+	Email    string
+	ValidFor time.Duration
+	// Code、SetupURL 要一起告诉本人的两样；寄出去的是空的：⛔ 码只在信里
+	Code, SetupURL string
 }
+
+// Sent 码寄出去了，没有交回来。
+func (c SetupCode) Sent() bool { return c.Code == "" }
 
 // AccountCreated 建好的账号。
 type AccountCreated struct {
@@ -199,19 +243,23 @@ type AccountCreated struct {
 	SetupCode *SetupCode
 }
 
-// CreateAccount 建一个用户名 + 密码的账号，并发出它的设定码。
+// CreateAccount 建一个邮箱 + 密码的账号，并发出它的设定码。码没法交到本人手里的，先拒绝，不留下一个登录不了的账号。
 func (s *Service) CreateAccount(ctx context.Context, operator credentials.Caller, in NewAccount) (AccountCreated, error) {
 	if err := s.requireRecentAdmin(ctx, operator); err != nil {
 		return AccountCreated{}, err
 	}
-	in.Username, in.Name, in.Email = strings.TrimSpace(in.Username), strings.TrimSpace(in.Name), strings.TrimSpace(in.Email)
-	if err := s.Self.CheckNewAccount(ctx, in.Username, in.Name); err != nil {
+	in.Email = strings.TrimSpace(in.Email)
+	name, err := s.Self.CheckNewAccount(ctx, in.Name, in.Email)
+	if err != nil {
+		return AccountCreated{}, err
+	}
+	if err := (SetupCodeRoute{CanReturn: in.EmailVerified, CanSend: s.MailConfigured}).refusal(in.SendByEmail); err != nil {
 		return AccountCreated{}, err
 	}
 	// 从这里起不随请求取消：管理员这时关掉页面，也不留下一个建了一半的账号
 	ctx, cancel := s.asOperator(ctx, operator)
 	defer cancel()
-	id, err := s.Kernel.CreateAccount(ctx, localaccount.AdminCreate{Username: in.Username, Email: in.Email, EmailVerified: in.EmailVerified, Name: in.Name})
+	id, err := s.Kernel.CreateAccount(ctx, localaccount.AdminCreate{Email: in.Email, EmailVerified: in.EmailVerified, Name: name})
 	if err != nil {
 		return AccountCreated{}, err
 	}
@@ -220,8 +268,8 @@ func (s *Service) CreateAccount(ctx context.Context, operator credentials.Caller
 		return AccountCreated{}, fmt.Errorf("读刚建好的账号: %w", err)
 	}
 	out := AccountCreated{User: user}
-	// 码没发出来不算建号失败：账号已经在了，说成失败的话，会有人用同一个用户名再建一次
-	if issued, err := s.issue(ctx, user, false); err != nil {
+	// 码没发出来不算建号失败：账号已经在了，说成失败的话，会有人用同一个邮箱再建一次
+	if issued, err := s.issue(ctx, user, SetupCodeRequest{SendByEmail: in.SendByEmail}); err != nil {
 		s.Log.WarnContext(ctx, "账号建好了，但设定码没发出来，要再发一次", "user_id", string(id), "err", err)
 	} else {
 		out.SetupCode = &issued.SetupCode
@@ -242,11 +290,17 @@ type SignedOut struct {
 	Complete bool
 }
 
+// SetupCodeRequest 怎么发。
+type SetupCodeRequest struct {
+	// SuspectedCompromise 怀疑密码被别人知道了：现在的密码马上作废，全部设备退出。不选的话，现在的密码在码被用掉之前仍然有效 ——
+	// 知道它的人自己改一次密码，这个码就用不了了
+	SuspectedCompromise bool
+	// SendByEmail 寄到账号的邮箱，不交回来
+	SendByEmail bool
+}
+
 // IssueSetupCode 给一个账号发设定码；设过密码的就是重置。之前发过、还没用的作废。
-//
-// suspectedCompromise 怀疑密码被别人知道了：现在的密码马上作废，全部设备退出。不选的话，现在的密码在码被用掉之前仍然有效 ——
-// 知道它的人自己改一次密码，这个码就用不了了。
-func (s *Service) IssueSetupCode(ctx context.Context, operator credentials.Caller, target userid.UserID, suspectedCompromise bool) (SetupCodeIssued, error) {
+func (s *Service) IssueSetupCode(ctx context.Context, operator credentials.Caller, target userid.UserID, how SetupCodeRequest) (SetupCodeIssued, error) {
 	if err := s.requireRecentAdmin(ctx, operator); err != nil {
 		return SetupCodeIssued{}, err
 	}
@@ -254,26 +308,31 @@ func (s *Service) IssueSetupCode(ctx context.Context, operator credentials.Calle
 	if err != nil {
 		return SetupCodeIssued{}, err
 	}
-	if block := setupCodeBlock(operator.UserID, user); block != "" {
-		return SetupCodeIssued{}, block.refusal()
+	if err := s.setupCodeRoute(operator.UserID, user).refusal(how.SendByEmail); err != nil {
+		return SetupCodeIssued{}, err
 	}
 	ctx, cancel := s.asOperator(ctx, operator)
 	defer cancel()
-	return s.issue(ctx, user, suspectedCompromise)
+	return s.issue(ctx, user, how)
 }
 
-func (s *Service) issue(ctx context.Context, user access.User, suspectedCompromise bool) (SetupCodeIssued, error) {
-	code, err := s.Kernel.IssueSetupCode(ctx, localaccount.SetupRequest{
+func (s *Service) issue(ctx context.Context, user access.User, how SetupCodeRequest) (SetupCodeIssued, error) {
+	req := localaccount.SetupRequest{
 		UserID: kernel.UserID(user.ID), Reason: localaccount.SetupInvite, // 设过密码的，内核按重置处理
-		Delivery: localaccount.SetupReturn, RevokeNow: suspectedCompromise,
-	})
+		Delivery: localaccount.SetupReturn, RevokeNow: how.SuspectedCompromise,
+	}
+	if how.SendByEmail {
+		req.Delivery = localaccount.SetupSend
+	}
+	code, err := s.Kernel.IssueSetupCode(ctx, req)
 	if err != nil {
 		return SetupCodeIssued{}, err
 	}
-	out := SetupCodeIssued{SetupCode: SetupCode{
-		Username: code.Identifier, Code: letters.SpacedCode(code.Code), SetupURL: letters.SetupURL(s.SiteURL), ValidFor: code.ExpiresAt.Sub(s.Clock()),
-	}}
-	if suspectedCompromise {
+	out := SetupCodeIssued{SetupCode: SetupCode{Email: code.Identifier, ValidFor: code.ExpiresAt.Sub(s.Clock())}}
+	if !how.SendByEmail {
+		out.Code, out.SetupURL = letters.SpacedCode(code.Code), letters.SetupURL(s.SiteURL)
+	}
+	if how.SuspectedCompromise {
 		// 内核已经踢过一遍，但没踢成时只发事件、不报错。再踢一次（没有副作用），才说得准是不是真的都退出了
 		more, err := s.Kernel.RevokeSessions(ctx, kernel.UserID(user.ID), "setup_revoke_now")
 		if err != nil {

@@ -22,6 +22,7 @@ import (
 
 	"github.com/bukahou/melete/backend/internal/accountadmin"
 	"github.com/bukahou/melete/backend/internal/api"
+	"github.com/bukahou/melete/backend/internal/credentials"
 	"github.com/bukahou/melete/backend/internal/httplocale"
 )
 
@@ -45,9 +46,14 @@ func answerIn(t *testing.T, locale string, err error, flow accountFlow) (*httpte
 	return w, body, logs.String()
 }
 
-// 内核的每一个错误码，在每一种流程里都有自己的状态码、说法与原因码；已登录的接口不回 401；内部的错误文字不出去、只进日志。
+// allCodes 会给的全部原因码：内核的，与本应用自己的两种。
+func allCodes() []localaccount.Code {
+	return append(localaccount.AllCodes(), credentials.CodeEmailUnchangeable, accountadmin.CodeEmailUnverified)
+}
+
+// 每一个错误码，在每一种流程里都有自己的状态码、说法与原因码；已登录的接口不回 401；内部的错误文字不出去、只进日志。
 func TestEveryKernelCodeHasAnAnswer(t *testing.T) {
-	for _, code := range localaccount.AllCodes() {
+	for _, code := range allCodes() {
 		rule, ok := failureRules[code]
 		if !ok {
 			t.Errorf("%s 没有写怎么回答", code)
@@ -73,8 +79,8 @@ func TestEveryKernelCodeHasAnAnswer(t *testing.T) {
 			}
 		}
 	}
-	if len(failureRules) != len(localaccount.AllCodes()) {
-		t.Errorf("写了 %d 种，内核有 %d 种", len(failureRules), len(localaccount.AllCodes()))
+	if len(failureRules) != len(allCodes()) {
+		t.Errorf("写了 %d 种，会给的有 %d 种", len(failureRules), len(allCodes()))
 	}
 	if w, _, _ := answer(t, localaccount.NewError(localaccount.CodeInvalidCredentials, ""), flowSignIn); w.Code != http.StatusUnauthorized {
 		t.Errorf("对照：没登录的接口，口令不对是 401，得到 %d", w.Code)
@@ -86,7 +92,7 @@ var kana = regexp.MustCompile(`[\p{Hiragana}\p{Katakana}]`)
 
 // 每个原因码在每种流程里，中日两种都有话说、而且真的是那种语言；没说语言、说的那种没有写的，都给中文。
 func TestEveryAnswerSpeaksBothLanguages(t *testing.T) {
-	for _, code := range localaccount.AllCodes() {
+	for _, code := range allCodes() {
 		for _, flow := range allAccountFlows {
 			said := map[string]string{}
 			for _, locale := range []string{"", "zh", "en", "ja"} {
@@ -149,19 +155,20 @@ func TestJapaneseMatchesTheWebPage(t *testing.T) {
 	general := map[localaccount.Code]string{
 		localaccount.CodeInvalidCredentials: "failures.credentials", localaccount.CodeAccountDisabled: "failures.disabled",
 		localaccount.CodeAdmissionDenied: "failures.registrationClosed", localaccount.CodeInvalidCode: "failures.code",
-		localaccount.CodeUsernameTaken: "failures.usernameTaken", localaccount.CodeEmailTaken: "failures.emailTakenByOther",
+		localaccount.CodeEmailTaken:       "failures.emailTakenByOther",
 		localaccount.CodePasswordRejected: "problems.unknown", localaccount.CodeInvalidEmail: "failures.email",
 		localaccount.CodeMethodNotAllowed: "failures.notAllowed", localaccount.CodeActionRequired: "failures.actionRequired",
 		localaccount.CodeDeliveryUnavailable: "failures.mail", localaccount.CodeLookupUnavailable: "failures.unavailable",
-		localaccount.CodeMisconfigured: "failures.unavailable",
+		localaccount.CodeMisconfigured:    "failures.unavailable",
+		credentials.CodeEmailUnchangeable: "failures.emailUnchangeable", accountadmin.CodeEmailUnverified: "failures.emailUnverified",
 	}
 	onlyHere := []localaccount.Code{
-		localaccount.CodeInvalidUsername,                            // 网页接着说「看下面的条件」
+		localaccount.CodeUsernameTaken, localaccount.CodeInvalidUsername, // 不再给
 		localaccount.CodeThrottled, localaccount.CodeReauthRequired, // 下面单独对
 		localaccount.CodeInvalidRequest, localaccount.CodeFlowExpired, localaccount.CodeSecondFactorRequired, localaccount.CodeChallengeFailed,
 		localaccount.CodeUserNotFound, localaccount.CodeDeliveryFailed, // 网页说笼统的一句
 	}
-	for _, code := range localaccount.AllCodes() {
+	for _, code := range allCodes() {
 		path, same := general[code]
 		if same == slices.Contains(onlyHere, code) {
 			t.Errorf("%s 要么与网页对得上、要么说明为什么没有", code)
@@ -177,7 +184,7 @@ func TestJapaneseMatchesTheWebPage(t *testing.T) {
 	}{
 		{flowRegistration, localaccount.CodeEmailTaken, "failures.emailTaken"}, {flowRegistration, localaccount.CodeInvalidRequest, "failures.name"},
 		{flowRename, localaccount.CodeInvalidRequest, "failures.name"}, {flowSetup, localaccount.CodeInvalidCode, "failures.setupCode"},
-		{flowReauth, localaccount.CodeInvalidCredentials, "failures.password"}, {flowEmailChange, localaccount.CodeInvalidRequest, "failures.sameEmail"},
+		{flowReauth, localaccount.CodeInvalidCredentials, "failures.password"},
 		{flowAccountCreation, localaccount.CodeMethodNotAllowed, "failures.creationClosed"},
 	} {
 		if got := flowPhrases[c.flow][c.code].ja; got != onPage(c.path) {
@@ -235,7 +242,7 @@ func enumOf(t *testing.T, contract, schema string) []string {
 func TestContractListsEveryValue(t *testing.T) {
 	contract := contractText(t)
 	var codes, blocks []string
-	for _, code := range localaccount.AllCodes() {
+	for _, code := range allCodes() {
 		codes = append(codes, string(code))
 	}
 	for _, block := range accountadmin.AllSetupCodeBlocks() {
@@ -349,13 +356,13 @@ func TestEveryPasswordProblemIsNamed(t *testing.T) {
 	_, body, _ := answer(t, &localaccount.Error{Code: localaccount.CodePasswordRejected, Problems: []localaccount.PasswordProblem{
 		{Problem: localaccount.ProblemTooShort, Params: map[string]int{"min": 8}}, {Problem: localaccount.ProblemSameAsIdentifier},
 	}}, flowRegistration)
-	if body["message"] != "新密码太短，至少 8 位，不能和用户名或邮箱相同" {
+	if body["message"] != "新密码太短，至少 8 位，不能和名字或邮箱相同" {
 		t.Errorf("两条都要说：%v", body["message"])
 	}
 	_, body, _ = answerIn(t, "ja", &localaccount.Error{Code: localaccount.CodePasswordRejected, Problems: []localaccount.PasswordProblem{
 		{Problem: localaccount.ProblemTooShort, Params: map[string]int{"min": 8}}, {Problem: localaccount.ProblemSameAsIdentifier},
 	}}, flowRegistration)
-	if body["message"] != "このパスワードは使えません。短すぎます。8 文字以上にしてください。ユーザー名やメールアドレスと同じものは使えません" {
+	if body["message"] != "このパスワードは使えません。短すぎます。8 文字以上にしてください。名前やメールアドレスと同じものは使えません" {
 		t.Errorf("日文两条都要说：%v", body["message"])
 	}
 	if _, body, _ := answer(t, localaccount.NewError(localaccount.CodeInvalidCode, ""), flowRecovery); body["problems"] != nil || body["reauthMethod"] != nil {

@@ -18,7 +18,7 @@ import { leaveForSignIn } from "./signInMessage";
 export type AccountPanel = "name" | "email" | "password";
 
 /**
- * 「我的」里的登录方式。密码账号四行（用户名、名字、邮箱、密码），第三方账号一行加说明。
+ * 「我的」里的登录方式。密码账号三行（名字、邮箱、密码），第三方账号一行加说明。
  *
  * ⭐ 能做什么一律照接口给的（canRename、canChangeEmail、canChangePassword），⛔ 这里不自己判断；
  *   做不了的说一句为什么。改的时候就地展开，一次只开一个。
@@ -68,18 +68,16 @@ export function AccountSection({ account, thirdPartyEmail, options, initialPanel
     );
   }
 
-  const username = account.username ?? "";
   const email = account.email ?? "";
   const action = (panel: AccountPanel, allowed: boolean, label: string) => (allowed ? {
     label, expanded: open === panel, onClick: () => show(panel), ref: (el: HTMLButtonElement | null) => { openers.current[panel] = el; },
   } : undefined);
-  const emailAction = !email ? "mine.addEmail" : account.emailVerified ? "mine.changeEmail" : "mine.verifyEmail";
+  const emailAction = email ? "mine.verifyEmail" : "mine.addEmail";
   // 改不了密码与邮箱时说为什么；邮箱没验证的，去验证的按钮就在上面一行
   const blocked = !options.mailAvailable ? "mine.noMail" : !account.canChangePassword ? (email ? "mine.verifyFirst" : "mine.addFirst") : null;
   return (
     <Section icon={<KeyRound size={15} />} title={t("mine.title")}>
       <ul>
-        <Row label={t("username")} value={username} />
         <Row label={t("name")} value={account.name} action={action("name", account.canRename, t("mine.rename"))} />
         <Row label={t("email")} value={email || t("mine.noEmail")} badge={email && !account.emailVerified ? t("mine.unverified") : undefined}
              action={action("email", account.canChangeEmail, t(emailAction))} />
@@ -91,9 +89,9 @@ export function AccountSection({ account, thirdPartyEmail, options, initialPanel
         {open === "name" && <NamePanel name={account.name} maxLength={options.nameMaxLength} onCancel={hide} onDone={() => finish(t("mine.renamed"))} />}
         {open === "email" && (
           <EmailPanel account={account} options={options} onCancel={hide}
-                      onDone={({ signedIn }) => (signedIn ? finish(t(email && !account.emailVerified ? "mine.emailVerified" : "mine.emailChanged")) : leaveForSignIn("emailChanged", "/me"))} />
+                      onDone={({ signedIn }) => (signedIn ? finish(t("mine.emailVerified")) : leaveForSignIn("emailChanged", "/me"))} />
         )}
-        {open === "password" && <PasswordPanel username={username} email={email} options={options} onCancel={hide} />}
+        {open === "password" && <PasswordPanel email={email} options={options} onCancel={hide} />}
       </div>
     </Section>
   );

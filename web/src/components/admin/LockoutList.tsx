@@ -18,7 +18,7 @@ export function LockoutList({ lockouts, me, options }: { lockouts: Lockouts; me:
   const t = useTranslations("admin.locks");
   const router = useRouter();
   const form = useAccountForm({ returnTo: "/admin" });
-  const { guard, dialog } = useReauth({ username: me.username ?? "", windowSeconds: options.reauthWindow, toDo: "manage", returnTo: "/admin" });
+  const { guard, dialog } = useReauth({ email: me.email ?? "", windowSeconds: options.reauthWindow, toDo: "manage", returnTo: "/admin" });
   const [done, setDone] = useState(false);
   const { accounts, addresses, unknownNames } = lockouts;
   const nothing = accounts.length + addresses.length + unknownNames === 0;
@@ -54,7 +54,7 @@ export function LockoutList({ lockouts, me, options }: { lockouts: Lockouts; me:
       <ul>
         {accounts.map(({ user, lockout }) => row(user.id, (
           <Link href={`/admin/users/${user.id}`} className="hover:underline">{user.displayName}</Link>
-        ), t("account", { username: user.username }), lockout.lockedUntil, unlock("/auth/admin/unlock", { userId: user.id })))}
+        ), t("account", { email: user.email ?? "" }), lockout.lockedUntil, unlock("/auth/admin/unlock", { userId: user.id })))}
         {addresses.map(({ address, lockout }) => row(address, <span className="font-mono text-[0.86rem]">{address}</span>, t("address"), lockout.lockedUntil,
           unlock("/auth/admin/unlock-address", { address })))}
       </ul>

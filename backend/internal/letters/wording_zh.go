@@ -29,13 +29,13 @@ var chinese = language{
 			showCode: true, foot: ignoreZh,
 		},
 		codeFor(messages.PurposeChangeEmail): {
-			subject: "验证新邮箱", heading: "确认一下这个新邮箱",
+			subject: "验证邮箱", heading: "确认一下这个邮箱",
 			lead:     "在「我的」里填上这个验证码，以后就用这个地址登录和收信。",
 			showCode: true, foot: ignoreZh,
 		},
 		codeFor(messages.PurposeSetupPassword): {
 			subject: "给你的账号设密码", heading: "给你的账号设一个密码",
-			lead:   "管理员给你发了设定码，{valid}。打开设定页面，填上登录名 {identifier} 和设定码。设定码：{code}",
+			lead:   "管理员给你发了设定码，{valid}。打开设定页面，填上邮箱 {identifier} 和设定码。设定码：{code}",
 			button: "打开设定页面", buttonPath: setupPath,
 			foot: "没想到会收到这封信？请联系管理员。",
 		},
@@ -57,7 +57,7 @@ var chinese = language{
 		},
 		noticeOf(messages.NoticePasswordSet): {
 			subject: "密码已设好", heading: "可以用密码登录了",
-			lead: "以后用登录名和这个密码登录。",
+			lead: "以后用这个邮箱和密码登录。",
 			foot: "不是你设的？请马上联系管理员。",
 		},
 		noticeOf(messages.NoticeSetupIssued): {

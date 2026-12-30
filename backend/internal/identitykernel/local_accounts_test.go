@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -91,8 +92,8 @@ func TestLocalPolicy(t *testing.T) {
 	if p.Registration != localaccount.RegistrationOpen || p.RequireVerifiedEmail || p.ReauthWindow != 10*time.Minute {
 		t.Errorf("注册 %q、必须验邮箱 %v、近期认证 %v", p.Registration, p.RequireVerifiedEmail, p.ReauthWindow)
 	}
-	if p.Username.MinLength != 3 || p.Username.MaxLength != 32 || p.Username.AllowUnicode || p.Codes.TTL != 10*time.Minute {
-		t.Errorf("用户名 %+v、验证码 %v", p.Username, p.Codes.TTL)
+	if !slices.Equal(p.Identifiers, []localaccount.IdentifierKind{localaccount.IdentifierEmail}) || p.UsernameRequired || p.Codes.TTL != 10*time.Minute {
+		t.Errorf("登录只认邮箱、没有用户名这一项：%v %v；验证码 %v", p.Identifiers, p.UsernameRequired, p.Codes.TTL)
 	}
 }
 

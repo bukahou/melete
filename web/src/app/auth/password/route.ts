@@ -14,11 +14,11 @@ import { commitSignIn, logAuth, safeReturnPath, type TokenPair } from "@/lib/ses
  */
 export async function POST(req: Request) {
   const scripted = req.headers.get("content-type")?.includes("json") ?? false;
-  const fields = scripted ? await textFields(req, "username", "password") : null;
+  const fields = scripted ? await textFields(req, "email", "password") : null;
   const form = fields ? null : await req.formData();
-  const username = fields?.username ?? String(form?.get("username") ?? "");
+  const email = fields?.email ?? String(form?.get("email") ?? "");
   const password = fields?.password ?? String(form?.get("password") ?? "");
-  const answer = await callAsGuest(req.headers, "/auth/password", { username, password, ...(await thisDevice(req.headers)) });
+  const answer = await callAsGuest(req.headers, "/auth/password", { email, password, ...(await thisDevice(req.headers)) });
   if (answer.status === 404) return new NextResponse(null, { status: 404 });
 
   const signedIn = answer.status === 200;

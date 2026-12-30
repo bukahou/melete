@@ -15,7 +15,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
-// 注册、找回、凭设定码设密码、改密码、换邮箱这几条流程的测试共用的东西：全部经对外的接口，信经真的 SMTP 到收信端。
+// 注册、找回、凭设定码设密码、改密码、验证邮箱这几条流程的测试共用的东西：全部经对外的接口，信经真的 SMTP 到收信端。
 
 // visitor 一台设备：从哪来、用什么语言、登录着没有、存着的设备凭据。
 type visitor struct {
@@ -128,6 +128,9 @@ func (e *loginEnv) visitor(n int) visitor { return visitor{source: e.source(n), 
 
 func (e *loginEnv) address(label string) string { return e.tag + "-" + label + "@example.test" }
 
+// usernameOf 直接写进库的账号，内部的唯一值是这个：⛔ 不能用来登录。
+func (e *loginEnv) usernameOf(label string) string { return e.tag + "-" + label }
+
 var (
 	sixDigits  = regexp.MustCompile(`(?m)^    (\d{6})$`)
 	linkInMail = regexp.MustCompile(`https://web\.example\.test/auth/recovery#token=(\S+)`)
@@ -178,7 +181,7 @@ func (e *loginEnv) later(d time.Duration) {
 		seconds, seconds, "%"+e.tag+"%", "%"+e.network()+"%")
 	// 登录过的设备申请找回的那几份，键里只有账号编号
 	var ids [][]byte
-	if err := e.db.Select(&ids, "SELECT id FROM users WHERE username LIKE ?", e.tag+"%"); err != nil {
+	if err := e.db.Select(&ids, "SELECT id FROM users WHERE "+mineOnly, e.mine()...); err != nil {
 		e.t.Fatal(err)
 	}
 	for _, raw := range ids {
@@ -192,21 +195,28 @@ func (e *loginEnv) later(d time.Duration) {
 
 // localAccount 一个有密码、有验证过的邮箱的账号，已经在 devices 台设备上登录。
 type localAccount struct {
-	id, username, email string
-	devices             []visitor
-	refresh             []string
+	id, email string
+	devices   []visitor
+	refresh   []string
 }
 
 func (e *loginEnv) localAccount(label string, devices int) localAccount {
 	e.t.Helper()
-	username, id := e.seedPasswordAccount(label, goodPassword)
-	a := localAccount{id: id, username: username, email: e.address(label)}
-	e.exec("UPDATE users SET email = ?, email_verified = 1 WHERE id = ?", a.email, userid.UserID(id))
+	email, id := e.seedPasswordAccount(label, goodPassword)
+	a := localAccount{id: id, email: email}
 	for i := range devices {
-		in := e.mustLogIn(e.source(100+i), username, goodPassword, "")
+		in := e.mustLogIn(e.source(100+i), email, goodPassword, "")
 		a.devices = append(a.devices, visitor{source: e.source(100 + i), lang: "zh", access: in.AccessToken, device: in.Device.Credential})
 		a.refresh = append(a.refresh, in.RefreshToken)
 	}
+	return a
+}
+
+// unverifiedAccount 登录着、邮箱却还没验证过的账号：现在的流程建不出来，以前建的才会这样。
+func (e *loginEnv) unverifiedAccount(label string) localAccount {
+	e.t.Helper()
+	a := e.localAccount(label, 2)
+	e.exec("UPDATE users SET email_verified = 0 WHERE id = ?", userid.UserID(a.id))
 	return a
 }
 

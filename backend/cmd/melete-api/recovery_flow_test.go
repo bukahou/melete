@@ -58,7 +58,7 @@ func TestRecoveryIntegration(t *testing.T) {
 		}
 
 		// 密码不合格、没交密码（只是打开了页面）都不用掉它
-		for password, want := range map[string]string{"": "too_short", "password123": "common", a.username: "same_as_identifier"} {
+		for password, want := range map[string]string{"": "too_short", "password123": "common", a.email: "same_as_identifier"} {
 			if got := e.refused(http.StatusBadRequest, "password_rejected", v, "/auth/recovery/complete", proof(password)); len(got.Problems) == 0 || got.Problems[0].Problem != want {
 				t.Errorf("%q：%s", password, got.raw)
 			}
@@ -86,10 +86,10 @@ func TestRecoveryIntegration(t *testing.T) {
 			t.Errorf("刚登录的被踢掉了，或留下了别的会话（%d 条）", e.liveSessions(a.id))
 		}
 		e.mustRenew("刚登录的这台", in.refresh)
-		if got := e.passwordLogin(v.source, a.username, goodPassword, ""); got.status != http.StatusUnauthorized {
+		if got := e.passwordLogin(v.source, a.email, goodPassword, ""); got.status != http.StatusUnauthorized {
 			t.Errorf("旧密码还能用：%d", got.status)
 		}
-		e.mustLogIn(v.source, a.username, newPassword, "")
+		e.mustLogIn(v.source, a.email, newPassword, "")
 
 		// 用过一次、密码改过之后：这一封的与更早那一封的都作废
 		for label, stale := range map[string]body{
@@ -102,7 +102,7 @@ func TestRecoveryIntegration(t *testing.T) {
 				t.Errorf("%s：%d %s", label, got.status, got.raw)
 			}
 		}
-		e.mustLogIn(v.source, a.username, newPassword, "")
+		e.mustLogIn(v.source, a.email, newPassword, "")
 	}
 	e.mail.NoMore(100 * time.Millisecond)
 }
@@ -178,7 +178,7 @@ func TestRecoveryCodeExpiresIntegration(t *testing.T) {
 	e.refused(http.StatusBadRequest, "invalid_code", e.visitor(0), "/auth/recovery/complete", body{"email": a.email, "code": code, "newPassword": newPassword})
 	expire("recover_password_link")
 	e.refused(http.StatusBadRequest, "invalid_code", e.visitor(0), "/auth/recovery/complete", body{"link": link, "newPassword": newPassword})
-	e.mustLogIn(e.source(1), a.username, goodPassword, "") // 密码没动
+	e.mustLogIn(e.source(1), a.email, goodPassword, "") // 密码没动
 }
 
 // ============ 凭设定码设密码 ============
@@ -193,11 +193,11 @@ func (e *loginEnv) setupCode(id kernel.UserID, reason localaccount.SetupReason, 
 	return issued.Code
 }
 
-// 管理员新建的账号、管理员发起的重置：凭登录名与设定码设密码，设好直接登录。没开放注册时也能用。
+// 管理员新建的账号、管理员发起的重置：凭邮箱与设定码设密码，设好直接登录。没开放注册时也能用。
 func TestSetupPasswordIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{registration: "admin_only"})
 	v := e.visitor(0)
-	id, err := e.app.local.Admin.CreateAccount(context.Background(), localaccount.AdminCreate{Username: e.tag + "-made", Email: e.address("made"), EmailVerified: true, Name: "小明"})
+	id, err := e.app.local.Admin.CreateAccount(context.Background(), localaccount.AdminCreate{Email: e.address("made"), EmailVerified: true, Name: "小明"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,20 +205,20 @@ func TestSetupPasswordIntegration(t *testing.T) {
 	fields := func(identifier, code, password string) body {
 		return body{"identifier": identifier, "code": code, "newPassword": password}
 	}
-	e.refused(http.StatusBadRequest, "password_rejected", v, "/auth/setup-password", fields(e.tag+"-made", code, "short"))
-	for label, wrong := range map[string]body{"码不对": fields(e.tag+"-made", "WRONG"+code[5:], goodPassword), "登录名不对": fields(e.tag+"-nobody", code, goodPassword)} {
-		if got := e.refused(http.StatusBadRequest, "invalid_code", v, "/auth/setup-password", wrong); !strings.Contains(got.Message, "登录名或设定码") {
+	e.refused(http.StatusBadRequest, "password_rejected", v, "/auth/setup-password", fields(e.address("made"), code, "short"))
+	for label, wrong := range map[string]body{"码不对": fields(e.address("made"), "WRONG"+code[5:], goodPassword), "邮箱不对": fields(e.address("nobody"), code, goodPassword), "填的是名字": fields("小明", code, goodPassword)} {
+		if got := e.refused(http.StatusBadRequest, "invalid_code", v, "/auth/setup-password", wrong); !strings.Contains(got.Message, "邮箱或设定码") {
 			t.Errorf("%s：%s", label, got.raw)
 		}
 	}
 	// 照着纸抄的：带空格、小写
-	done := e.mustPost(http.StatusOK, v, "/auth/setup-password", fields(e.tag+"-made", strings.ToLower(code[:5]+" "+code[5:]), goodPassword))
+	done := e.mustPost(http.StatusOK, v, "/auth/setup-password", fields(e.address("made"), strings.ToLower(code[:5]+" "+code[5:]), goodPassword))
 	if done.Session == nil || done.Session.Display != "小明" || done.Session.Device.Credential == "" {
 		t.Fatalf("%s", done.raw)
 	}
 	first := e.verified(done.in())
 	e.nextLetter(e.address("made"), "密码已设好")
-	e.refused(http.StatusBadRequest, "invalid_code", v, "/auth/setup-password", fields(e.tag+"-made", code, newPassword))
+	e.refused(http.StatusBadRequest, "invalid_code", v, "/auth/setup-password", fields(e.address("made"), code, newPassword))
 
 	// 重置：交回的码、寄到邮箱的码各一次，寄的用收件人的语言；设好之后别的设备退出
 	reset := e.setupCode(id, localaccount.SetupReset, localaccount.SetupReturn, "ja")
@@ -231,8 +231,8 @@ func TestSetupPasswordIntegration(t *testing.T) {
 	for lang, subject := range map[string]string{"zh-CN": "给你的账号设密码", "ja": "パスワードを設定してください"} {
 		e.setupCode(id, localaccount.SetupReset, localaccount.SetupSend, lang)
 		letter := e.nextLetter(e.address("made"), subject)
-		if !strings.Contains(letter.Text, e.tag+"-made") || !strings.Contains(letter.Text, "https://web.example.test/auth/setup") {
-			t.Errorf("设定信里要有登录名与设定页面的地址：%s", letter.Text)
+		if !strings.Contains(letter.Text, e.address("made")) || !strings.Contains(letter.Text, "https://web.example.test/auth/setup") {
+			t.Errorf("设定信里要有填哪个邮箱与设定页面的地址：%s", letter.Text)
 		}
 		e.later(24 * time.Hour)
 	}
@@ -281,10 +281,10 @@ func TestPasswordChangeIntegration(t *testing.T) {
 		if got := e.post(me, "/auth/password/change", body{"code": code, "newPassword": newPassword}); got.status != http.StatusUnauthorized {
 			t.Errorf("再交一次：%d %s", got.status, got.raw)
 		}
-		if got := e.passwordLogin(me.source, a.username, goodPassword, ""); got.status != http.StatusUnauthorized {
+		if got := e.passwordLogin(me.source, a.email, goodPassword, ""); got.status != http.StatusUnauthorized {
 			t.Errorf("旧密码还能用：%d", got.status)
 		}
-		again := e.verified(e.mustLogIn(me.source, a.username, newPassword, done.Device.Credential).in())
+		again := e.verified(e.mustLogIn(me.source, a.email, newPassword, done.Device.Credential).in())
 		for _, stale := range a.refresh {
 			e.mustNotRenew("另一个标签页拿旧令牌来", stale)
 		}
@@ -319,7 +319,7 @@ func TestPasswordSetWhileOthersRenewIntegration(t *testing.T) {
 	a := e.localAccount("owner", 0)
 	current := goodPassword
 	for round := range 12 {
-		mine := e.mustLogIn(e.source(0), a.username, current, "")
+		mine := e.mustLogIn(e.source(0), a.email, current, "")
 		me := visitor{source: e.source(0), lang: "zh", access: mine.AccessToken}
 		recovering := round%2 == 0
 		var code string
@@ -338,7 +338,7 @@ func TestPasswordSetWhileOthersRenewIntegration(t *testing.T) {
 			issued = append(issued, access)
 		}
 		for i := range 3 {
-			device := e.mustLogIn(e.source(i+1), a.username, current, "").in()
+			device := e.mustLogIn(e.source(i+1), a.email, current, "").in()
 			keep(device.access)
 			wg.Go(func() {
 				for {
@@ -361,7 +361,7 @@ func TestPasswordSetWhileOthersRenewIntegration(t *testing.T) {
 		old := current
 		wg.Go(func() {
 			time.Sleep(time.Duration(round*8) * time.Millisecond)
-			if late := e.passwordLogin(e.source(5), a.username, old, ""); late.status == http.StatusOK {
+			if late := e.passwordLogin(e.source(5), a.email, old, ""); late.status == http.StatusOK {
 				keep(late.AccessToken)
 			}
 		})

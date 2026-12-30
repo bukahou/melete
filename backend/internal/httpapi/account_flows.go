@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/bukahou/akasha/pkg/idp/localaccount"
@@ -14,7 +15,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/httpauth"
 )
 
-// 用户名 + 密码账号自己能做的事：注册、找回、凭设定码设密码、改密码、换邮箱、确认是本人、改名字。
+// 邮箱 + 密码账号自己能做的事：注册、找回、凭设定码设密码、改密码、验证邮箱、确认是本人、改名字。
 // 没做成的各种回答见 account_failure.go。
 
 // GetAccountOptions 页面要的规则与开关，不用登录。
@@ -22,10 +23,10 @@ func (s *Server) GetAccountOptions(context.Context, api.GetAccountOptionsRequest
 	rules := s.credentials.Rules()
 	out := api.GetAccountOptions200JSONResponse{
 		RegistrationOpen: rules.RegistrationOpen, MailAvailable: rules.MailAvailable,
-		NameMaxLength: rules.NameMaxLength, ReauthWindow: wholeSeconds(rules.ReauthWindow),
+		SignInIdentifiers: rules.SignInIdentifiers, NameMinLength: rules.NameMinLength, NameMaxLength: rules.NameMaxLength, ReauthWindow: wholeSeconds(rules.ReauthWindow),
 		RecoveryLinkExpiresIn: wholeSeconds(rules.LinkTTL), SetupCodeExpiresIn: wholeSeconds(rules.SetupCodeTTL),
 	}
-	out.Username.MinLength, out.Username.MaxLength, out.Username.Pattern = rules.UsernameMinLength, rules.UsernameMaxLength, rules.UsernamePattern
+	out.Username.MinLength, out.Username.MaxLength, out.Username.Pattern = rules.LegacyUsernameMinLength, rules.LegacyUsernameMaxLength, rules.LegacyUsernamePattern
 	out.Password.MinLength, out.Password.MaxLength = rules.PasswordMinLength, rules.PasswordMaxLength
 	out.Code.Length, out.Code.ExpiresIn, out.Code.ResendAfter = rules.CodeLength, wholeSeconds(rules.CodeTTL), wholeSeconds(rules.ResendAfter)
 	return out, nil
@@ -34,7 +35,7 @@ func (s *Server) GetAccountOptions(context.Context, api.GetAccountOptionsRequest
 // ============ 不用登录 ============
 
 func (s *Server) SendRegistrationCode(ctx context.Context, req api.SendRegistrationCodeRequestObject) (api.SendRegistrationCodeResponseObject, error) {
-	if err := s.credentials.SendRegistrationCode(ctx, req.Body.Username, req.Body.Email); err != nil {
+	if err := s.credentials.SendRegistrationCode(ctx, firstGiven(req.Body.DisplayName, req.Body.Username), req.Body.Email); err != nil {
 		return s.notDone(ctx, "SendRegistrationCode", err, flowRegistration), nil
 	}
 	return api.SendRegistrationCode204Response{}, nil
@@ -42,7 +43,8 @@ func (s *Server) SendRegistrationCode(ctx context.Context, req api.SendRegistrat
 
 func (s *Server) Register(ctx context.Context, req api.RegisterRequestObject) (api.RegisterResponseObject, error) {
 	done, err := s.credentials.Register(ctx, credentials.Registration{
-		Username: req.Body.Username, Email: req.Body.Email, Code: req.Body.Code, Password: req.Body.Password, Name: deref(req.Body.Name),
+		Name:  firstGiven(req.Body.DisplayName, req.Body.Name, req.Body.Username),
+		Email: req.Body.Email, Code: req.Body.Code, Password: req.Body.Password,
 		Device: deviceOf(ctx, req.Body.DeviceCredential, req.Body.DeviceInfo),
 	})
 	if err != nil {
@@ -224,6 +226,16 @@ func toDeviceCredential(device localaccount.DeviceCredentials) *api.DeviceCreden
 
 // wholeSeconds 给客户端的都是「还有多少秒」，不给时刻：客户端的钟不准也不受影响。
 func wholeSeconds(d time.Duration) int { return int(d / time.Second) }
+
+// firstGiven 同一格的新旧几个字段里，第一个填了的：新的在前，旧的客户端只给得出后面的。
+func firstGiven(fields ...*string) string {
+	for _, field := range fields {
+		if text := deref(field); strings.TrimSpace(text) != "" {
+			return text
+		}
+	}
+	return ""
+}
 
 func optional(text string) *string {
 	if text == "" {

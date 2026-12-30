@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("admin"))("create.title") };
 }
 
-/** 新建账号。不是 admin、这个环境没开用户名 + 密码的账号 ⇒ 404；门在后端，这里只是不画一张交了也没用的表单。 */
+/** 新建账号。不是 admin、这个环境没开邮箱 + 密码的账号 ⇒ 404；门在后端，这里只是不画一张交了也没用的表单。 */
 export default async function NewAccountPage({ searchParams }: { searchParams: Promise<{ confirm?: string }> }) {
   const [{ confirm }, t, access, availability] = await Promise.all([searchParams, getTranslations("admin"), getMyAccess(), getAccountAvailability()]);
   if (access.tier !== "admin" || availability.state !== "on") notFound();

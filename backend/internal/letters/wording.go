@@ -7,7 +7,7 @@ import (
 
 // wording 一种信在一种语言里的文字。写了哪几样，信里就有哪几样；从上到下的次序由版式定。
 //
-// lead 里可以写三个占位：{valid} 多久之内有效，{identifier} 登录名，{code} 设定码。
+// lead 里可以写三个占位：{valid} 多久之内有效，{identifier} 登录用的邮箱，{code} 设定码。
 type wording struct {
 	subject string
 	heading string

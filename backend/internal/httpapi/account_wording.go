@@ -11,7 +11,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/letters"
 )
 
-// 用户名 + 密码账号这一族的回答里给人看的说明，中日各一份。用哪种由请求的 Accept-Language 定，与信是同一个规则。
+// 邮箱 + 密码账号这一族的回答里给人看的说明，中日各一份。用哪种由请求的 Accept-Language 定，与信是同一个规则。
 //
 // 日文与网页上同一件事的说法一致（web/src/messages/ja.json 的 account.failures 与 account.problems），有测试逐条对。
 
@@ -33,7 +33,7 @@ var (
 	temporarilyUnavailable = phrase{"服务暂时不可用，请稍后再试", "サービスを一時的に利用できません。しばらくしてからお試しください"}
 	signInEnded            = phrase{"登录已经失效，请重新登录", "ログインが無効になりました。もう一度ログインしてください"}
 	unfinishedSignIn       = phrase{"登录还差一步没有完成", "ログインがまだ完了していません"}
-	invalidName            = phrase{"名字太长，或里面有不能用的字符", "名前が長すぎるか、使えない文字が含まれています"}
+	invalidName            = phrase{"名字是空的、太长，或里面有不能用的字符", "名前が空か、長すぎるか、使えない文字が含まれています"}
 	noSuchThing            = phrase{"不存在", "見つかりません"}
 	noSuchUser             = phrase{"用户不存在", "ユーザーが見つかりません"}
 )
@@ -47,10 +47,9 @@ var flowPhrases = map[accountFlow]map[localaccount.Code]phrase{
 		},
 	},
 	flowRecoveryLink: {localaccount.CodeInvalidCode: {"链接已经失效，请重新申请", "このリンクは使えません。もう一度メールを送ってください"}},
-	flowSetup:        {localaccount.CodeInvalidCode: {"登录名或设定码不对，或设定码已过期", "ログイン名か設定コードが違うか、コードの期限が切れています"}},
+	flowSetup:        {localaccount.CodeInvalidCode: {"邮箱或设定码不对，或设定码已过期", "メールアドレスか設定コードが違うか、コードの期限が切れています"}},
 	flowRename:       {localaccount.CodeInvalidRequest: invalidName},
 	flowReauth:       {localaccount.CodeInvalidCredentials: {"密码不对", "パスワードが違います"}},
-	flowEmailChange:  {localaccount.CodeInvalidRequest: {"和现在的邮箱一样", "今のメールアドレスと同じです"}},
 	flowAccountCreation: {
 		localaccount.CodeInvalidRequest:   invalidName,
 		localaccount.CodeMethodNotAllowed: {"这个环境不许新建账号", "この環境ではアカウントを作成できません"},
@@ -71,7 +70,7 @@ var problemPhrases = map[string]phrase{
 	localaccount.ProblemTooShort:          {"太短，至少 %d 位", "短すぎます。%d 文字以上にしてください"},
 	localaccount.ProblemTooLong:           {"太长，最多 %d 位", "長すぎます。%d 文字以内にしてください"},
 	localaccount.ProblemCommon:            {"太常见了，换一个", "よく使われるパスワードです。別のものにしてください"},
-	localaccount.ProblemSameAsIdentifier:  {"不能和用户名或邮箱相同", "ユーザー名やメールアドレスと同じものは使えません"},
+	localaccount.ProblemSameAsIdentifier:  {"不能和名字或邮箱相同", "名前やメールアドレスと同じものは使えません"},
 	localaccount.ProblemInvalidCharacters: {"里有不能用的字符", "使えない文字が含まれています"},
 	localaccount.ProblemSameAsCurrent:     {"不能和现在的一样", "今のパスワードと同じです。別のものにしてください"},
 	localaccount.ProblemBreached:          {"在别处泄露过，换一个", "他で漏えいしたパスワードです。別のものにしてください"},

@@ -1,7 +1,7 @@
-// Package credentials 用户名 + 密码账号自己能做的事：注册、找回、凭设定码设密码、改密码、换邮箱、确认是本人、改名字。
+// Package credentials 邮箱 + 密码账号自己能做的事：注册、找回、凭设定码设密码、改密码、验证邮箱、确认是本人、改名字。
 //
 // 规则（验证码、谁算本人、口令合不合格、通知谁、踢掉哪些登录）都在身份内核；这里做它明说归应用的几件事：
-// 用户名对两种账号查重、挡住第三方账号、验证码寄到哪、认证时刻存在哪，以及做完之后这台设备的登录。
+// 名字的规则、验证过的邮箱不能再换、挡住第三方账号、验证码寄到哪、认证时刻存在哪，以及做完之后这台设备的登录。
 package credentials
 
 import (
@@ -19,11 +19,11 @@ import (
 	"github.com/bukahou/melete/backend/internal/session"
 )
 
-// LocalAccounts 用户名 + 密码账号的存储（account.LocalStore 满足）。第三方账号它看不见，只有 UsernameTaken 两种都查。
+// LocalAccounts 邮箱 + 密码账号的存储（account.LocalStore 满足）。第三方账号它看不见。
 type LocalAccounts interface {
 	localaccount.UserReader
 	LoadPassword(ctx context.Context, id kernel.UserID) (localaccount.PasswordRecord, error)
-	UsernameTaken(ctx context.Context, username string) (bool, error)
+	EmailOnFile(ctx context.Context, email string) (bool, error)
 }
 
 // SignIns 登录与会话（auth.Service 满足）。
@@ -108,7 +108,7 @@ func (s *Service) localUser(ctx context.Context, userID string) (*kernel.User, e
 		return nil, unavailable("读账号", err)
 	}
 	if user == nil {
-		return nil, localaccount.NewError(localaccount.CodeMethodNotAllowed, "不是用户名 + 密码的账号")
+		return nil, localaccount.NewError(localaccount.CodeMethodNotAllowed, "不是邮箱 + 密码的账号")
 	}
 	return user, nil
 }

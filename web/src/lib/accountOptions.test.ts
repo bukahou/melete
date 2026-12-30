@@ -5,7 +5,7 @@ vi.mock("next/headers", () => ({ cookies: async () => new Map(), headers: async 
 
 const OPTIONS = { registrationOpen: true, mailAvailable: false };
 
-describe("用户名 + 密码的账号开没开", () => {
+describe("邮箱 + 密码的账号开没开", () => {
   const api = vi.fn<typeof fetch>();
   /** 每个用例一份新的模块：它记着上一次问到的 */
   const load = async () => { vi.resetModules(); return (await import("./accountOptions")).getAccountAvailability; };

@@ -18,5 +18,5 @@ export function SignInMethod({ user, full = false }: { user: AdminUser; full?: b
   return <span className="inline-flex items-center gap-1.5">{user.providerName === "Google" && <GoogleMark />}{user.providerName}</span>;
 }
 
-/** 名字下面那一行：登录名与邮箱；没有的不写。 */
-export const contactOf = (user: AdminUser): string => [user.username, user.email].filter(Boolean).join(" · ");
+/** 名字下面那一行：邮箱。名字可能与别人一样，靠它分得出是谁。 */
+export const contactOf = (user: AdminUser): string => user.email ?? "";

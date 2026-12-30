@@ -36,7 +36,7 @@ describe("接口给的、页面要按值判断的几样", () => {
 });
 
 describe("做到一半接口说登录已经失效", () => {
-  it("改密码、换邮箱上一次没等到回答的，说可能已经做成了；别的照常说登录失效", () => {
+  it("改密码、验证邮箱上一次没等到回答的，说可能已经做成了；别的照常说登录失效", () => {
     expect(messageWhenSignedOut("changePassword", true)).toBe("passwordMaybeChanged");
     expect(messageWhenSignedOut("changeEmail", true)).toBe("emailMaybeChanged");
     for (const flow of ACCOUNT_FLOWS) {

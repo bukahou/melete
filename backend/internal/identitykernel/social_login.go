@@ -170,7 +170,7 @@ func usernameOf(_ context.Context, id kernel.UpstreamIdentity, taken func(string
 	if id.Name == "" && id.ProfileIncomplete {
 		return "", kernel.ErrProfileUnavailable
 	}
-	return account.GenerateFederatedUsername(id.Provider, id.Name, taken)
+	return account.GenerateUsername(id.Provider, id.Name, taken)
 }
 
 // afterSignIn 内核核对完、账号可用之后：建会话，把令牌交给客户端。

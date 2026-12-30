@@ -7,7 +7,7 @@ import { authPages } from "@/lib/authPages";
 import { AccountForm } from "./AccountForm";
 import { AuthCard } from "./AuthCard";
 import { Button } from "./buttons";
-import { PasswordField, TextField } from "./fields";
+import { NewPasswordFields, TextField } from "./fields";
 import { PasswordDone, usePasswordDone } from "./PasswordDone";
 import { useAccountForm } from "./useAccountForm";
 
@@ -17,16 +17,16 @@ export function SetupForm({ options }: { options: AccountOptions }) {
   const form = useAccountForm({ focusOnAlert: "code", figures: { hours: Math.round(options.setupCodeExpiresIn / 3600) } });
   const { busy, submit, post, errorsOf } = form;
   const { outcome, finish } = usePasswordDone("/");
-  const setUp = submit("setup", ["username", "code", "password"], async ({ username, code, password }) =>
-    finish(await post<PasswordSetResult>("/auth/setup/complete", { username, code, password })));
+  const setUp = submit("setup", ["email", "code", "password", "passwordAgain"], async ({ email, code, password }) =>
+    finish(await post<PasswordSetResult>("/auth/setup/complete", { email, code, password })));
 
   if (outcome) return <PasswordDone outcome={outcome} returnTo="/" />;
   return (
     <AuthCard title={t("setup.title")} back={{ href: authPages.password("/"), label: t("backToSignIn") }}>
       <AccountForm of={form} onSubmit={setUp}>
-        <TextField name="username" label={t("setup.loginName")} autoComplete="username" autoCapitalize="none" spellCheck={false} tip={t("setup.loginNameTip")} errors={errorsOf("username")} />
+        <TextField name="email" type="email" label={t("email")} autoComplete="username" autoCapitalize="none" spellCheck={false} tip={t("setup.emailTip")} errors={errorsOf("email")} />
         <TextField name="code" label={t("setup.code")} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} tip={t("setup.codeTip")} errors={errorsOf("code")} />
-        <PasswordField name="password" label={t("choosePassword")} kind="new" tip={t("passwordTip", { min: options.password.minLength })} errors={errorsOf("password")} />
+        <NewPasswordFields of={form} label={t("choosePassword")} again={t("passwordAgain")} tip={t("passwordTip", { min: options.password.minLength })} />
         <Button type="submit" disabled={busy}>{t("setup.submit")}</Button>
       </AccountForm>
     </AuthCard>

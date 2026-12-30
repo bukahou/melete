@@ -1,8 +1,8 @@
-// Package auth 是登录与会话的入口：两种登录（用户名 + 密码、第三方）核对完身份之后都在这里建会话、签访问令牌，
+// Package auth 是登录与会话的入口：两种登录（邮箱 + 密码、第三方）核对完身份之后都在这里建会话、签访问令牌，
 // 续期、登出、每个请求核对令牌也在这里。
 //
 // 「能不能登录」不在这里判：密码由身份内核核对（localaccount，含锁定与设备凭据），第三方由上游与内核核对。
-// 会话是本应用自己的，两种账号同一套 —— 内核的会话只认用户名 + 密码的账号。
+// 会话是本应用自己的，两种账号同一套 —— 内核的会话只认邮箱 + 密码的账号。
 package auth
 
 import (
@@ -122,8 +122,8 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (Claims, error) 
 
 // PasswordLogin 一次密码登录交上来的东西。
 type PasswordLogin struct {
-	// Identifier 用户名或邮箱，原文
-	Identifier, Password string
+	// Email 原文；不是邮箱的与密码不对同一个回答
+	Email, Password string
 	// Device 这台设备存着的凭据，没有就空着
 	Device               localaccount.DeviceCredentials
 	DeviceInfo, ClientIP string
@@ -132,7 +132,7 @@ type PasswordLogin struct {
 // Login 密码登录。没成功时返回身份内核的错误（带错误码），由接口层换成对外的回答。
 func (s *Service) Login(ctx context.Context, in PasswordLogin) (*Pair, error) {
 	watched, checked := account.WatchPassword(ctx)
-	step, err := s.passwords.WithPassword(watched, localaccount.PasswordSignIn{Identifier: in.Identifier, Password: in.Password, Device: in.Device})
+	step, err := s.passwords.WithPassword(watched, localaccount.PasswordSignIn{Identifier: in.Email, Password: in.Password, Device: in.Device})
 	if err != nil {
 		return nil, err
 	}

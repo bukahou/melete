@@ -26,7 +26,7 @@ type page struct {
 
 type button struct{ Label, URL string }
 
-// run 一段话里样子相同的一截。Style：空 = 普通，strong = 登录名，mono = 设定码。
+// run 一段话里样子相同的一截。Style：空 = 普通，strong = 登录用的邮箱，mono = 设定码。
 type run struct{ Style, Text string }
 
 func (c *Composer) page(l language, w wording, m messages.Message) page {

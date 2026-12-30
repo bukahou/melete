@@ -60,21 +60,24 @@ describe("账号的操作：浏览器 → 网页 → 接口", () => {
     it("建号：勾了才说确认过；设定码交给页面，不许缓存、不进日志", async () => {
       signIn();
       replies = { "/admin/users": () => [201, { user: { id: "u1" }, setupCode: { code: "SECRET-CODE" } }] };
-      const res = await ask(createAccount, { username: "aoi", email: "aoi@example.test", emailVerified: "yes", tier: "admin" });
+      const res = await ask(createAccount, { name: "葵", email: "aoi@example.test", handOver: "return", tier: "admin" });
       expect(res.status).toBe(200);
       expect(res.headers.get("cache-control")).toBe("no-store");
       expect(await res.json()).toEqual({ user: { id: "u1" }, setupCode: { code: "SECRET-CODE" } });
-      expect(sent[0].body).toEqual({ username: "aoi", email: "aoi@example.test", emailVerified: true });
+      expect(sent[0].body).toEqual({ name: "葵", email: "aoi@example.test", emailVerified: true, sendByEmail: false });
       expect(sent[0].headers.get("authorization")).toMatch(/^Bearer /);
       expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain("SECRET-CODE");
-      await ask(createAccount, { username: "aoi", emailVerified: "" });
-      expect(sent[1].body).toEqual({ username: "aoi", emailVerified: false });
+      // 没说怎么交、说得不成样子的都寄过去：⛔ 不能替管理员确认这是本人的邮箱
+      for (const handOver of ["send", "", "RETURN"]) {
+        await ask(createAccount, { name: "葵", email: "aoi@example.test", handOver });
+        expect(sent.at(-1)!.body, handOver).toEqual({ name: "葵", email: "aoi@example.test", emailVerified: false, sendByEmail: true });
+      }
     });
 
     it("要先确认本人的，把怎么确认带给页面", async () => {
       signIn();
       replies = { "/admin/users": () => [403, { message: "x", reason: "reauth_required", reauthMethod: "third_party" }] };
-      const res = await ask(createAccount, { username: "aoi" });
+      const res = await ask(createAccount, { name: "葵", email: "aoi@example.test" });
       expect([res.status, await res.json()]).toEqual([403, { reason: "reauth_required", reauthMethod: "third_party" }]);
     });
 
@@ -84,10 +87,12 @@ describe("账号的操作：浏览器 → 网页 → 接口", () => {
         "/admin/users/u1/setup-code": () => [200, { setupCode: {} }], "/admin/users/u1/unlock": () => [200, { unlocked: true }],
         "/admin/lockouts/addresses/unlock": () => [200, { unlocked: true }],
       };
-      for (const suspected of ["yes", ""]) expect((await ask(issueCode, { userId: "u1", suspected })).status).toBe(200);
+      for (const [suspected, handOver] of [["yes", "return"], ["", "send"], ["", ""]]) expect((await ask(issueCode, { userId: "u1", suspected, handOver })).status).toBe(200);
       expect((await ask(unlockUser, { userId: "u1" })).status).toBe(200);
       expect((await ask(unlockAddress, { address: "203.0.113.7" })).status).toBe(200);
-      expect(sent.map((s) => s.body)).toEqual([{ suspectedCompromise: true }, { suspectedCompromise: false }, {}, { address: "203.0.113.7" }]);
+      expect(sent.map((s) => s.body)).toEqual([
+        { suspectedCompromise: true, sendByEmail: false }, { suspectedCompromise: false, sendByEmail: true }, { suspectedCompromise: false, sendByEmail: false }, {}, { address: "203.0.113.7" },
+      ]);
       await ask(unlockUser, { userId: "u1/../../x?y=1" });
       expect(sent.at(-1)?.path).toBe("/admin/users/u1%2F..%2F..%2Fx%3Fy%3D1/unlock");
     });
@@ -100,15 +105,15 @@ describe("账号的操作：浏览器 → 网页 → 接口", () => {
         "/auth/register": () => [200, { session: pairOf("r"), passwordBreached: true }],
         "/auth/setup-password": () => [200, { passwordBreached: false }],
       };
-      const done = await ask(register, { username: "u", email: "e", code: "c", password: " p ", isAdmin: true }, { "user-agent": "UA" });
+      const done = await ask(register, { name: "名", email: "e", code: "c", password: " p ", isAdmin: true }, { "user-agent": "UA" });
       expect([done.status, await done.json(), done.headers.get("cache-control")]).toEqual([200, { signedIn: true, passwordBreached: true }, "no-store"]);
       expect(written(done)).toMatchObject({ melete_rt: "refresh-r", "__Host-melete_device": "device-r" });
       // 只转要的那几格，密码前后的空格原样
-      expect(sent[0].body).toEqual({ username: "u", email: "e", code: "c", password: " p ", deviceInfo: "UA", deviceCredential: "device-0" });
+      expect(sent[0].body).toEqual({ displayName: "名", email: "e", code: "c", password: " p ", deviceInfo: "UA", deviceCredential: "device-0" });
 
-      const notSignedIn = await ask(setUp, { username: "u", code: "K7", password: "p" });
+      const notSignedIn = await ask(setUp, { email: "e", code: "K7", password: "p" });
       expect([await notSignedIn.json(), written(notSignedIn)]).toEqual([{ signedIn: false, passwordBreached: false }, {}]);
-      expect(sent[1].body).toMatchObject({ identifier: "u", code: "K7", newPassword: "p" });
+      expect(sent[1].body).toMatchObject({ identifier: "e", code: "K7", newPassword: "p" });
     });
 
     it("找回只交一种凭据：有链接就不带验证码", async () => {
@@ -209,7 +214,7 @@ describe("账号的操作：浏览器 → 网页 → 接口", () => {
       expect(sent.map((s) => s.path)).toEqual(["/auth/reauth"]);
     });
 
-    it("换邮箱：留着这台的登录；接口没给新令牌的，说清要重新登录", async () => {
+    it("验证邮箱：留着这台的登录；接口没给新令牌的，说清要重新登录", async () => {
       signIn();
       replies = { "/auth/email/confirm": () => [200, { email: "new@example.test", session: pairOf(`moved-${id}`) }] };
       const kept = await ask(changeEmail, { code: "c" });

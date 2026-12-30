@@ -2,6 +2,8 @@
 
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
+import { passwordsDiffer, type FieldName } from "@/lib/accountFailure";
+import type { AccountFormState } from "./useAccountForm";
 
 /**
  * 表单的一格：标签、输入框、出错的话、说明。
@@ -30,15 +32,39 @@ export function TextField({ name, label, tip, errors, look = "text", ...input }:
   );
 }
 
+/**
+ * 设新密码的两格：密码、再输一次。注册、找回、凭设定码、改密码都用它。
+ *
+ * ⭐ 两次不一样当场就说：离开第二格时说，改对了马上收起来；没离开就提交的由 useAccountForm 拦下。
+ */
+export function NewPasswordFields({ of: { errorsOf }, label, again, tip }: {
+  of: Pick<AccountFormState, "errorsOf">; label: string; again: string; tip: React.ReactNode;
+}) {
+  const t = useTranslations("account");
+  const [differs, setDiffers] = useState(false);
+  const compare = ({ form }: HTMLInputElement) => {
+    const read = (name: FieldName) => String(form ? (new FormData(form).get(name) ?? "") : "");
+    return passwordsDiffer(read("password"), read("passwordAgain"));
+  };
+  return (
+    // 改第一格也可能把两次改成一样的，所以听的是整块
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5" onInput={(e) => { if (differs) setDiffers(compare(e.target as HTMLInputElement)); }}>
+      <PasswordField name="password" label={label} kind="new" tip={tip} errors={errorsOf("password")} />
+      <PasswordField name="passwordAgain" label={again} kind="new" errors={differs ? [t("failures.passwordMismatch")] : errorsOf("passwordAgain")}
+                     onBlur={(e) => setDiffers(compare(e.currentTarget))} />
+    </div>
+  );
+}
+
 /** 密码。右边可以切换看不看得见；⛔ 切换不改变交上去的东西。 */
-export function PasswordField({ name, label, tip, errors, kind, defaultValue }: Omit<FieldProps, "look"> & { kind: "current" | "new" }) {
+export function PasswordField({ name, label, tip, errors, kind, defaultValue, onBlur }: Omit<FieldProps, "look"> & { kind: "current" | "new" } & Pick<React.ComponentProps<"input">, "onBlur">) {
   const t = useTranslations("account");
   const [shown, setShown] = useState(false);
   return (
     <Frame label={label} tip={tip} errors={errors}>
       {(aria) => (
         <>
-          <input {...aria} name={name} type={shown ? "text" : "password"} defaultValue={defaultValue}
+          <input {...aria} name={name} type={shown ? "text" : "password"} defaultValue={defaultValue} onBlur={onBlur}
                  autoComplete={kind === "new" ? "new-password" : "current-password"} autoCapitalize="none" spellCheck={false}
                  className={`${INPUT} text-base md:text-[0.94rem]`} />
           <button type="button" onClick={() => setShown(!shown)} aria-pressed={shown} aria-label={t("showPassword")}
@@ -70,7 +96,7 @@ function Frame({ label, tip, errors, children }: {
   );
 }
 
-/** 密码管理器靠它知道这个密码是哪个账号的；人看不见。 */
-export function AccountHint({ username }: { username: string }) {
-  return <input type="text" autoComplete="username" value={username} readOnly hidden />;
+/** 密码管理器靠它知道这个密码是哪个账号的（登录用的邮箱）；人看不见。 */
+export function AccountHint({ email }: { email: string }) {
+  return <input type="text" autoComplete="username" value={email} readOnly hidden />;
 }

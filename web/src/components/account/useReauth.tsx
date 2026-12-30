@@ -11,8 +11,8 @@ import { GoogleMark } from "./GoogleMark";
 import { useAccountForm } from "./useAccountForm";
 
 interface Options {
-  /** 密码管理器靠它知道是哪个账号的密码；第三方账号没有 */
-  username: string;
+  /** 登录用的邮箱：密码管理器靠它知道是哪个账号的密码；第三方账号没有 */
+  email: string;
   windowSeconds: number;
   /** 确认完接着做什么，小窗里说的话不同 */
   toDo: "changeEmail" | "manage";
@@ -51,7 +51,7 @@ export function useReauth(options: Options) {
   return { ask, guard, dialog: asking && <ReauthDialog method={asking.method} {...options} onClose={close} /> };
 }
 
-function ReauthDialog({ method, username, windowSeconds, toDo, returnTo = "/me", onClose }: Options & { method: ReauthMethod; onClose: (confirmed: boolean) => void }) {
+function ReauthDialog({ method, email, windowSeconds, toDo, returnTo = "/me", onClose }: Options & { method: ReauthMethod; onClose: (confirmed: boolean) => void }) {
   const t = useTranslations("account");
   const dialog = useRef<HTMLDialogElement>(null);
   // showModal：焦点关在小窗里、Esc 能关、后面的内容点不到，都由浏览器管
@@ -85,7 +85,7 @@ function ReauthDialog({ method, username, windowSeconds, toDo, returnTo = "/me",
           <p className="mt-3 text-[0.88rem] leading-relaxed">{t(toDo === "manage" ? "reauth.manageBody" : "reauth.body", { minutes })}</p>
           <div className="mt-3.5">
             <AccountForm of={form} onSubmit={confirm}>
-              <AccountHint username={username} />
+              <AccountHint email={email} />
               <PasswordField name="password" label={t("password")} kind="current" errors={errorsOf("password")} />
               <SubmitOrCancel busy={busy} submit={t("reauth.confirm")} onCancel={() => onClose(false)} />
             </AccountForm>

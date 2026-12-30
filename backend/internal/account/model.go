@@ -4,7 +4,7 @@ import "time"
 
 // Account 是一个学习者账号，只带 melete 自己用得到的字段。
 //
-// 用户名 + 密码与第三方登录两种账号都在 users 表里，由 kind 区分；学习记录挂在账号编号上，与怎么登录无关。
+// 邮箱 + 密码与第三方登录两种账号都在 users 表里，由 kind 区分；学习记录挂在账号编号上，与怎么登录无关。
 type Account struct {
 	// ID canonical UUID 文本。⚠️ 与库里的 BINARY(16) 之间的转换只能走
 	// userid.Encode / DecodeID —— 编解码只有一处。
@@ -31,7 +31,7 @@ const (
 // 建号的地方漏写时，结果是登不进来，而不是被当成某一种。
 const (
 	KindUnknown    = 0
-	KindLocal      = 1 // 用户名 + 密码
+	KindLocal      = 1 // 邮箱 + 密码
 	KindThirdParty = 2 // 经第三方登录建的
 )
 

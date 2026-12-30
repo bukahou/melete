@@ -110,7 +110,7 @@ func TestPublicPasswordRoutesMatchContract(t *testing.T) {
 	}
 }
 
-// 契约里 /admin/ 下的每一个端点也要归类：归用户名 + 密码账号的开关管（关着时 404），或者两种账号都用得着、一直开着。
+// 契约里 /admin/ 下的每一个端点也要归类：归邮箱 + 密码账号的开关管（关着时 404），或者两种账号都用得着、一直开着。
 func TestEveryAdminRouteIsClassified(t *testing.T) {
 	always := map[string]bool{"GET /admin/users": true, "PUT /admin/users/{userId}/tier": true}
 	switched := map[string]bool{}

@@ -1,4 +1,4 @@
-// Package session 是登录会话：一台设备登录一次一条，续期令牌每次续期都换。两种账号（用户名 + 密码、第三方）同一套。
+// Package session 是登录会话：一台设备登录一次一条，续期令牌每次续期都换。两种账号（邮箱 + 密码、第三方）同一套。
 //
 // 存储里只有续期令牌的哈希，明文只在建会话与续期的返回值里出现一次。
 package session
@@ -34,7 +34,7 @@ const ReuseGrace = 60 * time.Second
 type Origin struct {
 	// AuthenticatedAt 核对身份的时刻；零值 = 不知道（加这一列之前建的会话）
 	AuthenticatedAt time.Time
-	// Upstream 经哪个上游登录；空 = 用户名 + 密码
+	// Upstream 经哪个上游登录；空 = 邮箱 + 密码
 	Upstream string
 }
 

@@ -10,7 +10,7 @@ import { AccountForm } from "./AccountForm";
 import { AuthCard } from "./AuthCard";
 import { Button, ButtonLink, TextButton } from "./buttons";
 import { CodeField, ResendHint, codeLengthProblem } from "./codeStep";
-import { AccountHint, PasswordField, TextField } from "./fields";
+import { AccountHint, NewPasswordFields, TextField } from "./fields";
 import { PasswordDone, usePasswordDone } from "./PasswordDone";
 import { keepPendingMail, readPendingMail } from "./pendingMail";
 import { takeRecoveryToken } from "./recoveryLink";
@@ -69,7 +69,7 @@ export function RecoveryFlow({ options, returnTo }: { options: AccountOptions; r
     return sent;
   };
   const askForMail = submit("recoveryCode", ["email"], async ({ email: typed }) => {
-    // 接口对任何地址都是同一个回答；多半是填成了用户名的，在这里就说
+    // 接口对任何地址都是同一个回答；填的不是邮箱的，在这里就说
     if (!typed.includes("@")) return say({ field: "email", lines: [{ key: "failures.email" }] });
     await mailCode(typed);
     setCodeKept(false);
@@ -88,14 +88,14 @@ export function RecoveryFlow({ options, returnTo }: { options: AccountOptions; r
     keepPendingMail("recovery", null);
     return finish(result);
   };
-  const completeByCode = submit("recovery", ["code", "password"], async ({ code: typed, password }) => {
+  const completeByCode = submit("recovery", ["code", "password", "passwordAgain"], async ({ code: typed, password }) => {
     const code = readEmailCode(typed);
     const problem = codeLengthProblem(code, options.code.length);
     if (problem) return say(problem);
     setCodeKept(true);
     return done(await post<PasswordSetResult>("/auth/recovery/complete", { email, code, password }));
   });
-  const completeByLink = submit("recoveryLink", ["password"], async ({ password }) => {
+  const completeByLink = submit("recoveryLink", ["password", "passwordAgain"], async ({ password }) => {
     try {
       return done(await post<PasswordSetResult>("/auth/recovery/complete", { link, password }));
     } catch (error) {
@@ -110,10 +110,9 @@ export function RecoveryFlow({ options, returnTo }: { options: AccountOptions; r
   if (outcome) return <PasswordDone outcome={outcome} returnTo={returnTo} />;
 
   const back = { href: authPages.password(returnTo), label: t("backToSignIn") };
-  const passwordErrors = errorsOf("password");
   const newPassword = (
-    <PasswordField name="password" label={t("newPassword")} kind="new" errors={passwordErrors}
-                   tip={step === "code" && codeKept && passwordErrors ? t("codeStillGood") : t("passwordTip", { min: options.password.minLength })} />
+    <NewPasswordFields of={form} label={t("newPassword")} again={t("newPasswordAgain")}
+                       tip={step === "code" && codeKept && errorsOf("password") ? t("codeStillGood") : t("passwordTip", { min: options.password.minLength })} />
   );
   switch (step) {
     case "link":
@@ -139,7 +138,7 @@ export function RecoveryFlow({ options, returnTo }: { options: AccountOptions; r
         <AuthCard title={t("recovery.codeTitle")} back={back}>
           <p className="text-[0.88rem] leading-relaxed [overflow-wrap:anywhere]">{t.rich("recovery.codeBody", { email, b: (c) => <b className="font-semibold">{c}</b> })}</p>
           <AccountForm key="code" of={form} onSubmit={completeByCode}>
-            <AccountHint username={email} />
+            <AccountHint email={email} />
             <CodeField errors={errorsOf("code")} />
             {newPassword}
             <Button type="submit" disabled={busy}>{t("recovery.submit")}</Button>

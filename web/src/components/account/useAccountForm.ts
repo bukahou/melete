@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AccountRequestError, postAccount, type AccountRoute } from "@/lib/accountClient";
-import { explainFailure, type AccountFlow, type Explanation, type FieldName, type Line } from "@/lib/accountFailure";
+import { PASSWORD_MISMATCH, explainFailure, passwordsDiffer, type AccountFlow, type Explanation, type FieldName, type Line } from "@/lib/accountFailure";
 import { leaveForSignIn, messageWhenSignedOut } from "./signInMessage";
 
 /** true = 就要离开这一页了，按钮保持「提交中」直到页面换走 */
@@ -82,17 +82,18 @@ export function useAccountForm({ initial = null, focusOnAlert, figures, returnTo
     const data = new FormData(form.current);
     const read = (field: FieldName) => String(data.get(field) ?? "");
     const values: FormValues = {
-      username: read("username").trim(), email: read("email").trim(), code: read("code").trim(), name: read("name").trim(),
-      password: read("password"), // 前后的空格也是密码的一部分
+      email: read("email").trim(), code: read("code").trim(), name: read("name").trim(),
+      password: read("password"), passwordAgain: read("passwordAgain"), // 前后的空格也是密码的一部分
     };
     const missing = required.find((field) => !values[field]);
     if (missing) return setProblem({ field: missing, lines: [{ key: "failures.empty" }] });
+    if (required.includes("passwordAgain") && passwordsDiffer(values.password, values.passwordAgain)) return setProblem(PASSWORD_MISMATCH);
     void run(flow, () => work(values));
   };
 
   const sentence = (line: Line) => t(line.key, { ...figures, ...line.values });
   const lines = problem?.lines.map(sentence) ?? [];
-  // 要说的那一格不在这一步的画面上（如第 2 步才发现用户名被占），就说在最上面
+  // 要说的那一格不在这一步的画面上（如第 2 步才发现名字不行），就说在最上面
   const shownIn = problem?.field && form.current?.elements.namedItem(problem.field) ? problem.field : undefined;
   return {
     form, busy, run, submit,

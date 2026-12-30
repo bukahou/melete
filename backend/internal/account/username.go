@@ -14,33 +14,35 @@ import (
 
 var usernameCleaner = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
 
-// GenerateFederatedUsername 给第三方账号造一个 username。两条登录路共用这一份规则。
+// localUsernamePrefix 邮箱 + 密码的账号，名字里没有能用的字符时，用户名从它起。
+const localUsernamePrefix = "local"
+
+// GenerateUsername 给新账号造一个 username：内部的唯一值，不显示、不能登录。三条建号的路（两种第三方登录、注册）共用这一份规则。
 //
-// users.username 是 NOT NULL，而上游给的显示名可能是中文 —— 清洗后会变成空串，
-// 兜底用上游的名字加 "_user"，被占了再加随机后缀。
-// ⛔ 不用上游编号派生：那是身份信息，不该出现在一个会被展示的字段里；
-// ⛔ 也不用邮箱 @ 前面那段：用户名别人看得到，等于把邮箱露出一半。
-func GenerateFederatedUsername(provider, display string, taken func(username string) (bool, error)) (string, error) {
+// users.username 是 NOT NULL，而显示名可能是中文 —— 清洗后会变成空串，兜底用 source（哪个上游，或 local）加 "_user"，
+// 被占了再加随机后缀。
+// ⛔ 不用上游编号、也不用邮箱 @ 前面那段派生：这一列不加防护，等于把它们另存了一份。
+func GenerateUsername(source, display string, taken func(username string) (bool, error)) (string, error) {
 	base := usernameCleaner.ReplaceAllString(display, "")
 	if len(base) > 32 {
 		base = base[:32]
 	}
 	if base == "" {
-		base = provider + "_user"
+		base = source + "_user"
 	}
 	if used, err := taken(base); err != nil {
 		return "", err
 	} else if !used {
 		return base, nil
 	}
-	// ⚠️ 只试 3 次就放弃：撞 3 次说明要么基名极其常见、要么有人在刷，
-	// ⛔ 无限重试会把一次登录变成一个可被拖住的循环。
+	// 后缀 8 位：名字是中日文的都从同一个词起，位数少了，人一多就每次都撞。
+	// ⚠️ 只试 3 次就放弃，⛔ 无限重试会把一次登录变成一个可被拖住的循环。
 	for range 3 {
-		n, err := rand.Int(rand.Reader, big.NewInt(10000))
+		n, err := rand.Int(rand.Reader, big.NewInt(100_000_000))
 		if err != nil {
 			return "", fmt.Errorf("生成用户名后缀: %w", err)
 		}
-		candidate := fmt.Sprintf("%s_%04d", base, n.Int64())
+		candidate := fmt.Sprintf("%s_%08d", base, n.Int64())
 		if used, err := taken(candidate); err != nil {
 			return "", err
 		} else if !used {

@@ -11,11 +11,11 @@ import {
 import { takeTurn } from "./tokenTurns";
 
 /**
- * 浏览器 → 这里 → 接口：账号的各种操作（登录、注册、找回、设定密码、改密码、换邮箱……）。
+ * 浏览器 → 这里 → 接口：账号的各种操作（登录、注册、找回、设定密码、改密码、验证邮箱……）。
  *
  * ⭐ 令牌与设备凭据只到这里为止，写进 httpOnly cookie；交给页面的只有「做成了没有」。
  * ⭐ 没做成的只转原因码与数，⛔ 不转 message：页面按原因码说自己的话（lib/accountFailure.ts）。
- * ⛔ 这里不记日志里会带上内容的东西：邮箱、用户名、验证码、链接里的随机串都不记。
+ * ⛔ 这里不记日志里会带上内容的东西：邮箱、名字、验证码、链接里的随机串都不记。
  */
 export interface ApiAnswer {
   status: number;
@@ -52,7 +52,7 @@ export type MemberAnswer = { signedOut: true } | { signedOut: false; answer: Api
 /**
  * 用现在的登录调一次。访问令牌快过期、或已经不算数时先续期再调。
  *
- * ⭐ 整件事都在 takeTurn 里：确认本人、换邮箱会当场换掉续期令牌，别的标签页这时来续期要等它做完。
+ * ⭐ 整件事都在 takeTurn 里：确认本人、验证邮箱会当场换掉续期令牌，别的标签页这时来续期要等它做完。
  */
 export async function callAsMember(visitor: Headers, path: string, body: unknown, method: AuthApiRequest["method"] = "POST"): Promise<MemberAnswer> {
   const access = await readAccessToken();
@@ -77,7 +77,7 @@ export async function callAsMember(visitor: Headers, path: string, body: unknown
       accessToken = renewal.pair.accessToken;
     }
     let answer = await callWith(accessToken);
-    // 令牌没到期就不算数了（别处改过密码、换过邮箱）。401 = 什么都没做，续期之后再来一次是安全的
+    // 令牌没到期就不算数了（别处改过密码、验证过邮箱）。401 = 什么都没做，续期之后再来一次是安全的
     if (answer.status === 401) {
       const renewal = await renew();
       if (!renewal.pair) return renewal.rejected ? { signedOut: true } : { signedOut: false, answer: NO_ANSWER, renewed: held };

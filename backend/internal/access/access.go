@@ -93,7 +93,7 @@ var (
 type User struct {
 	ID          userid.UserID
 	DisplayName string
-	Email       string // 第三方账号的来自上游；用户名 + 密码的账号只有 ListUsers、FindUser 才带
+	Email       string // 第三方账号的来自上游；邮箱 + 密码的账号只有 ListUsers、FindUser 才带
 	AvatarURL   string
 	Tier        Tier
 	CreatedAt   time.Time
@@ -107,7 +107,7 @@ type SignIn struct {
 	Kind int
 	// Provider 第三方账号经哪个上游登录，如 "google"、"akasha"；不知道的是空串
 	Provider string
-	// Username、EmailVerified、PasswordSet 只有用户名 + 密码的账号才有意义。EmailVerified：确认过是本人的邮箱
+	// Username 内部的唯一值，只给还在读它的旧客户端。它与 EmailVerified、PasswordSet 只有邮箱 + 密码的账号才有意义。EmailVerified：确认过是本人的邮箱
 	Username                   string
 	EmailVerified, PasswordSet bool
 	// Active 能不能登录：没停用

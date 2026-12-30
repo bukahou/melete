@@ -53,7 +53,8 @@ func TestAccountCountersIntegration(t *testing.T) {
 
 	const threshold = 10
 	want := map[string]userid.UserID{
-		tag + "-local": local, "\x00fold:" + tag + "-LOCAL": local, tag + "-OK@example.test": local,
+		tag + "-ok@example.test": local, "\x00fold:" + tag + "-ok@example.test": local, tag + "-OK@example.test": local,
+		tag + "-local":               "", // 内部的用户名登录不了，拿它连着试的锁不住谁
 		tag + "-unsure@example.test": "", // 没验证过的邮箱登录不了，不算他的
 		tag + "-google":              "", // 第三方账号不能用密码登录
 		tag + "\xff\xfe\x80":         "", // 不是合法的文字
@@ -67,6 +68,7 @@ func TestAccountCountersIntegration(t *testing.T) {
 		seed(key, threshold, now)
 	}
 	seed("\x00device:"+tag, 20, now) // 一台设备，不是人
+	seed("\x00user:"+tag, 20, now)   // 没有邮箱的账号，登录不了
 	seed("\x00sha256:"+tag, 20, now) // 认不出是谁
 	seed(tag+"-few", threshold-1, now)
 	seed(tag+"-old", 20, now.Add(-2*time.Hour))
@@ -86,7 +88,7 @@ func TestAccountCountersIntegration(t *testing.T) {
 			continue // 别的包的测试同时在用这张表
 		}
 		seen++
-		if (c.Owner == nil) != (owner == "") || c.Owner != nil && (c.Owner.ID != owner || c.Owner.Username != tag+"-local") {
+		if (c.Owner == nil) != (owner == "") || c.Owner != nil && (c.Owner.ID != owner || (c.Owner.Username != tag+"-local" || c.Owner.Email != tag+"-ok@example.test")) {
 			t.Errorf("%q 对上了 %+v，期望 %q", c.Key, c.Owner, owner)
 		}
 		if c.State.Count != threshold || !c.State.DecayFrom.Equal(now) {

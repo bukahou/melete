@@ -7,7 +7,7 @@ import { logAuth } from "./session";
 export type AccountOptions = components["schemas"]["AccountOptions"];
 
 /**
- * 用户名 + 密码的账号在这个环境里开不开。
+ * 邮箱 + 密码的账号在这个环境里开不开。
  *   on       开着
  *   off      没开（接口回 404）
  *   unknown  问不到，也从来没问到过

@@ -37,9 +37,9 @@ type Server struct {
 	access access.Service
 	// auth 是登录与会话的唯一入口
 	auth *auth.Service
-	// credentials 用户名 + 密码账号自己能做的事
+	// credentials 邮箱 + 密码账号自己能做的事
 	credentials *credentials.Service
-	// accountAdmin 管理员管用户名 + 密码的账号
+	// accountAdmin 管理员管邮箱 + 密码的账号
 	accountAdmin *accountadmin.Service
 	log          *slog.Logger
 }
@@ -274,7 +274,7 @@ func (s *Server) RemoveBookmark(ctx context.Context, req api.RemoveBookmarkReque
 // PasswordLogin 密码登录。没成功的各种回答见 account_failure.go。
 func (s *Server) PasswordLogin(ctx context.Context, req api.PasswordLoginRequestObject) (api.PasswordLoginResponseObject, error) {
 	pair, err := s.auth.Login(ctx, auth.PasswordLogin{
-		Identifier: req.Body.Username, Password: req.Body.Password,
+		Email: firstGiven(req.Body.Email, req.Body.Username), Password: req.Body.Password,
 		Device:     localaccount.DeviceCredentials(deref(req.Body.DeviceCredential)),
 		DeviceInfo: deref(req.Body.DeviceInfo), ClientIP: clientsource.AddressFrom(ctx),
 	})

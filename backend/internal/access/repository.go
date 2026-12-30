@@ -79,7 +79,7 @@ func (s *service) requireAdmin(ctx context.Context, q sqlx.QueryerContext, actor
 	return nil
 }
 
-// userColumns：一个用户在界面上的样子。显示名没有就用用户名；邮箱 / 头像来自上游，没有为空串。
+// userColumns：一个用户在界面上的样子。显示名没有就用内部的用户名（只有没给过名字的第三方账号会这样）；邮箱 / 头像来自上游，没有为空串。
 const userColumns = `id, COALESCE(display_name, username) AS display_name,
 	COALESCE(upstream_email, '') AS email, COALESCE(avatar_url, '') AS avatar_url, created_at, last_login_at`
 

@@ -73,7 +73,7 @@ type loginOptions struct {
 	registration config.RegistrationMode
 	// mailOff 没配发信
 	mailOff bool
-	// mailHourlyLimit 注册与换邮箱的信每小时几封；0 = 大到碰不到（计数是全站的，几个用例、几次运行共用一份）
+	// mailHourlyLimit 注册与验证邮箱的信每小时几封；0 = 大到碰不到（计数是全站的，几个用例、几次运行共用一份）
 	mailHourlyLimit int
 	// breached 这个密码在别处泄露过
 	breached string
@@ -218,11 +218,16 @@ func (e *loginEnv) fakeGoogle(opts loginOptions) upstreamFactory {
 	}
 }
 
-// deleteRows 只删本用例建的：用户名与上游编号都带着它的标记。
+// mineOnly 本用例建的账号；mine 是它的参数。⚠️ 名字是中文的，内部的用户名里没有本用例的标记，邮箱里一定有。
+const mineOnly = "(username LIKE ? OR email LIKE ?)"
+
+func (e *loginEnv) mine() []any { return []any{e.tag + "%", e.tag + "%"} }
+
+// deleteRows 只删本用例建的：用户名（或邮箱）与上游编号都带着它的标记。
 func (e *loginEnv) deleteRows() {
-	mine := "SELECT id FROM users WHERE username LIKE ?"
+	mine := "SELECT id FROM users WHERE " + mineOnly
 	var ids [][]byte
-	_ = e.db.Select(&ids, mine, e.tag+"%")
+	_ = e.db.Select(&ids, mine, e.mine()...)
 	for _, raw := range ids {
 		if id, err := userid.Decode(raw); err == nil {
 			_, _ = e.db.Exec("DELETE FROM idp_local_epochs WHERE epoch_key = ?", id)
@@ -234,12 +239,12 @@ func (e *loginEnv) deleteRows() {
 	_, _ = e.db.Exec("DELETE FROM idp_local_counters WHERE counter_key LIKE ? OR counter_key LIKE ?", "%"+e.tag+"%", "%"+e.network()+"%")
 	_, _ = e.db.Exec("DELETE FROM mail_deliveries WHERE sent_at >= ?", e.started) // 没有别的记号：本用例跑的这段时间里记下的
 	for _, table := range []string{"user_sessions", "attempt", "card", "user_permissions"} {
-		_, _ = e.db.Exec("DELETE FROM "+table+" WHERE user_id IN ("+mine+")", e.tag+"%")
+		_, _ = e.db.Exec("DELETE FROM "+table+" WHERE user_id IN ("+mine+")", e.mine()...)
 	}
 	for _, table := range []string{"identities", "upstream_identities"} {
 		_, _ = e.db.Exec("DELETE FROM "+table+" WHERE subject LIKE ?", e.tag+"%")
 	}
-	_, _ = e.db.Exec("DELETE FROM users WHERE username LIKE ?", e.tag+"%")
+	_, _ = e.db.Exec("DELETE FROM users WHERE "+mineOnly, e.mine()...)
 }
 
 // person 上游那边的一个人。⭐ 邮箱 @ 前面那段与显示名不同：用户名取自哪一个看得出来。
@@ -260,7 +265,7 @@ func (e *loginEnv) count(query string, args ...any) int {
 }
 
 func (e *loginEnv) accounts() int {
-	return e.count("SELECT COUNT(*) FROM users WHERE username LIKE ?", e.tag+"%")
+	return e.count("SELECT COUNT(*) FROM users WHERE "+mineOnly, e.mine()...)
 }
 
 // ============ 浏览器 ============

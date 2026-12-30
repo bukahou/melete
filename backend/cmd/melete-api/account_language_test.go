@@ -14,10 +14,10 @@ func TestFailuresFollowTheRequestLanguageIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{password: freeQuota()})
 	a := e.localAccount("owner", 1)
 	in := a.devices[0]
-	wrong := body{"username": a.username, "password": "wrong-password"}
+	wrong := body{"email": a.email, "password": "wrong-password"}
 	for lang, want := range map[string]string{
-		"ja": "ユーザー名またはパスワードが違います", "ja-JP,ja;q=0.9,zh;q=0.8": "ユーザー名またはパスワードが違います",
-		"zh": "用户名或密码错误", "": "用户名或密码错误", "ko": "用户名或密码错误", "en-US": "用户名或密码错误", "zh-TW, ja;q=0.5": "用户名或密码错误",
+		"ja": "メールアドレスまたはパスワードが違います", "ja-JP,ja;q=0.9,zh;q=0.8": "メールアドレスまたはパスワードが違います",
+		"zh": "邮箱或密码错误", "": "邮箱或密码错误", "ko": "邮箱或密码错误", "en-US": "邮箱或密码错误", "zh-TW, ja;q=0.5": "邮箱或密码错误",
 	} {
 		if got := e.refused(http.StatusUnauthorized, "invalid_credentials", visitor{source: e.source(1), lang: lang}, "/auth/password", wrong); got.Message != want {
 			t.Errorf("%q：%s", lang, got.Message)
@@ -35,16 +35,16 @@ func TestFailuresFollowTheRequestLanguageIntegration(t *testing.T) {
 	}{
 		{http.StatusBadRequest, "invalid_code", "確認コードが違うか、期限が切れています", ja, "/auth/recovery/complete", body{"email": a.email, "code": "000000", "newPassword": goodPassword + "-2"}},
 		{http.StatusBadRequest, "invalid_code", "このリンクは使えません。もう一度メールを送ってください", ja, "/auth/recovery/complete", body{"link": "nope", "newPassword": goodPassword + "-2"}},
-		{http.StatusBadRequest, "invalid_code", "ログイン名か設定コードが違うか、コードの期限が切れています", ja, "/auth/setup-password", body{"identifier": a.username, "code": "nope", "newPassword": goodPassword + "-2"}},
-		{http.StatusConflict, "username_taken", "このユーザー名はすでに使われています", ja, "/auth/register/code", body{"username": a.username, "email": e.address("new")}},
+		{http.StatusBadRequest, "invalid_code", "メールアドレスか設定コードが違うか、コードの期限が切れています", ja, "/auth/setup-password", body{"identifier": a.email, "code": "nope", "newPassword": goodPassword + "-2"}},
+		{http.StatusBadRequest, "invalid_request", "名前が空か、長すぎるか、使えない文字が含まれています", ja, "/auth/register/code", body{"displayName": "a\nb", "email": e.address("new")}},
 		{http.StatusForbidden, "invalid_credentials", "パスワードが違います", member, "/auth/reauth", body{"password": "wrong-password"}},
-		{http.StatusBadRequest, "invalid_request", "今のメールアドレスと同じです", member, "/auth/email/code", body{"newEmail": a.email}},
+		{http.StatusConflict, "email_unchangeable", "確認済みのメールアドレスは変更できません", member, "/auth/email/code", body{"newEmail": a.email}},
 	} {
 		if got := e.refused(c.status, c.reason, c.who, c.path, c.payload); got.Message != c.want {
 			t.Errorf("%s：%s", c.path, got.Message)
 		}
 	}
-	short := e.refused(http.StatusBadRequest, "password_rejected", ja, "/auth/setup-password", body{"identifier": a.username, "code": "nope", "newPassword": "x"})
+	short := e.refused(http.StatusBadRequest, "password_rejected", ja, "/auth/setup-password", body{"identifier": a.email, "code": "nope", "newPassword": "x"})
 	if !strings.HasPrefix(short.Message, "このパスワードは使えません。短すぎます。") || len(short.Problems) == 0 {
 		t.Errorf("%s", short.raw)
 	}
@@ -65,8 +65,8 @@ func TestRateLimitAnswerFollowsTheRequestLanguageIntegration(t *testing.T) {
 	e := newLoginEnv(t, loginOptions{password: sourcelimit.Quota{PerMinute: 1, Burst: 1}})
 	for i, c := range [][2]string{{"ja", "試行回数が多すぎます。しばらくしてからもう一度お試しください"}, {"zh", "试得太多了，过几分钟再试"}, {"", "试得太多了，过几分钟再试"}} {
 		who := visitor{source: e.source(i), lang: c[0]}
-		e.post(who, "/auth/password", body{"username": "nobody-" + e.tag, "password": "x"})
-		got := e.refused(http.StatusTooManyRequests, "throttled", who, "/auth/password", body{"username": "nobody-" + e.tag, "password": "x"})
+		e.post(who, "/auth/password", body{"email": "nobody-" + e.tag, "password": "x"})
+		got := e.refused(http.StatusTooManyRequests, "throttled", who, "/auth/password", body{"email": "nobody-" + e.tag, "password": "x"})
 		if got.Message != c[1] || got.RetryAfter < 1 {
 			t.Errorf("%q：%s", c[0], got.raw)
 		}

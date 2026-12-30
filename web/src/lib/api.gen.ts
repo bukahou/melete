@@ -14,14 +14,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 用户名（或邮箱）+ 密码登录
-         * @description `username` 填用户名或验证过的邮箱。
+         * 邮箱 + 密码登录
+         * @description ⭐ 登录只认验证过的邮箱，填在 `email`。名字（以前的用户名）只用来显示，不能登录。
+         *     旧的 `username` 照收，也只当邮箱认；两个都给时看 `email`。填的不是邮箱，与密码不对是同一个回答。
          *
          *     没成功时按 `reason` 判断，⛔ 不比对 `message` 的文字：
          *
          *     | 状态 | reason | 什么时候 |
          *     |---|---|---|
-         *     | 401 | `invalid_credentials` | 用户名不存在、密码不对、这个账号没有密码 —— 分不出是哪一种 |
+         *     | 401 | `invalid_credentials` | 没有这个邮箱、邮箱没验证过、密码不对、这个账号没有密码 —— 分不出是哪一种 |
          *     | 429 | `throttled` | 错得太多被暂时锁住（**密码对了也不放行**），或这个来源登录得太频繁。`retryAfter` 是还要等多少秒，另带 `Retry-After` 头 |
          *     | 403 | `account_disabled` | 密码对了，但账号已停用 |
          *     | 409 | `action_required` | 密码对了，但要先做完别的事（如改密码），现在还没有做它的地方 |
@@ -30,7 +31,7 @@ export interface paths {
          *     没见过的 `reason` 直接显示 `message`。
          *
          *     **登录过的设备**：成功时的 `device` 要存在这台设备上（网页放 httpOnly cookie，App 放系统钥匙串），
-         *     下次登录随 `deviceCredential` 原样带上。有了它，别人拿这个用户名连着输错，锁不住本人这台设备。
+         *     下次登录随 `deviceCredential` 原样带上。有了它，别人拿这个邮箱连着输错，锁不住本人这台设备。
          *     每次登录成功都换新的，照存、盖掉旧的；没给就不要动原来的；**登出时不要删**。
          *     它不能代替密码，但与密码同级对待：不写日志、不放进网址。
          */
@@ -49,9 +50,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 用户名 + 密码账号的规则与开关（不用登录）
+         * 邮箱 + 密码账号的规则与开关（不用登录）
          * @description 登录、注册、设密码的页面照它提示与决定显示什么，⛔ 不在前端另写一份。
-         *     本环境没有打开用户名 + 密码账号时，本接口与这一族的其他接口（/auth/password、/auth/register…、/auth/recovery…、/auth/setup-password、
+         *     本环境没有打开邮箱 + 密码账号时，本接口与这一族的其他接口（/auth/password、/auth/register…、/auth/recovery…、/auth/setup-password、
          *     /auth/account、/auth/reauth、/auth/email…）都是 404：客户端据此只显示第三方登录。
          *     更早的服务端没有本接口，对不认识的地址回 401。⛔ 不要拿这个 401 去续期或登出：客户端把 404 与 401 都当成「没有打开」。
          */
@@ -77,11 +78,13 @@ export interface paths {
          * 注册的第一步：往邮箱寄验证码
          * @description | 状态 | reason | 什么时候 |
          *     |---|---|---|
-         *     | 400 | `invalid_username` · `invalid_email` | 不合规则 |
+         *     | 400 | `invalid_request` | 没有名字，或名字不合规则（见 /auth/options 的 `nameMaxLength`） |
+         *     | 400 | `invalid_email` | 邮箱地址不正确 |
          *     | 403 | `admission_denied` | 现在不开放注册 |
-         *     | 409 | `username_taken` | 用户名有人用了（没有寄信，换一个马上能再来） |
          *     | 429 | `throttled` | 太频繁；`retryAfter` 秒之后再试 |
          *     | 503 | `delivery_unavailable` | 现在发不出邮件 |
+         *
+         *     名字可以和别人一样。旧的 `username` 照收，当作名字；两个都给时看 `displayName`。
          *
          *     **204 不代表这个邮箱能注册**：它已经有账号时照样是 204，改为给邮箱的主人寄一封提醒。页面一律说「已发送」。
          */
@@ -107,14 +110,14 @@ export interface paths {
          *     |---|---|---|
          *     | 400 | `password_rejected` | 密码不合规则，见 `problems`。**验证码没有用掉**，换个密码再交 |
          *     | 400 | `invalid_code` | 验证码不对、过期或用过了 |
-         *     | 400 | `invalid_username` · `invalid_email` | 不合规则 |
-         *     | 400 | `invalid_request` | 名字不合规则 |
+         *     | 400 | `invalid_request` | 没有名字，或名字不合规则 |
+         *     | 400 | `invalid_email` | 邮箱地址不正确 |
          *     | 403 | `admission_denied` | 现在不开放注册 |
-         *     | 409 | `username_taken` · `email_taken` | 有人用了 |
+         *     | 409 | `email_taken` | 这个邮箱已经有账号了 |
          *     | 429 | `throttled` | 试得太多 |
          *     | 503 | `lookup_unavailable` | 暂时不可用 |
          *
-         *     验证码只能用一次。**做成了、但回答没收到**的，再交一次会得到 `username_taken` 或 `invalid_code`：
+         *     验证码只能用一次。**做成了、但回答没收到**的，再交一次会得到 `invalid_code`：
          *     这一步交过的，页面要另说一句「可能已经注册好了，用刚才的密码登录试试」。
          */
         post: operations["register"];
@@ -197,7 +200,9 @@ export interface paths {
          * @description 管理员新建的账号第一次设密码、或管理员发起的重置。设好之后其他设备全部退出，这台直接登录。
          *     设定码里的空格、连字符与大小写都不计较。信里的按钮指向网页 `/auth/setup`。
          *
-         *     没做成的原因同 /auth/recovery/complete；`invalid_code` 是登录名或设定码不对、或过期了，分不出是哪一种。
+         *     码是寄到邮箱的，设好之后那个邮箱就算验证过。
+         *
+         *     没做成的原因同 /auth/recovery/complete；`invalid_code` 是邮箱或设定码不对、或过期了，分不出是哪一种。
          */
         post: operations["setupPassword"];
         delete?: never;
@@ -222,8 +227,8 @@ export interface paths {
         head?: never;
         /**
          * 改名字
-         * @description 只有用户名 + 密码的账号能改（第三方账号是 403 `method_not_allowed`）；用户名不能改。
-         *     400 `invalid_request`：要 1 到 `nameMaxLength` 个字，不能有换行。前后的空白会去掉。
+         * @description 只有邮箱 + 密码的账号能改（第三方账号是 403 `method_not_allowed`）。随时能改，可以和别人一样。
+         *     400 `invalid_request`：名字不合规则，见 /auth/options 的 `nameMaxLength`。
          */
         patch: operations["renameAccount"];
         trace?: never;
@@ -315,15 +320,16 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 换邮箱的第一步：往新地址寄验证码
-         * @description 现在的邮箱还没验证过的，填同一个地址就是去验证它。
+         * 验证邮箱的第一步：往地址寄验证码
+         * @description ⭐ 邮箱验证过就不能再换：409 `email_unchangeable`，两步都是，`GET /auth/account` 的 `canChangeEmail` 也是 false。
+         *     还没验证过的才走得通：填同一个地址就是去验证它，填别的就改成那个。
          *
          *     | 状态 | reason | 什么时候 |
          *     |---|---|---|
          *     | 400 | `invalid_email` | 地址不正确 |
-         *     | 400 | `invalid_request` | 和现在的邮箱一样 |
          *     | 403 | `reauth_required` | 登录有一段时间了，先确认是本人（怎么确认看 `reauthMethod`），再来一次 |
          *     | 403 | `method_not_allowed` | 第三方账号 |
+         *     | 409 | `email_unchangeable` | 现在的邮箱验证过了，不能再换 |
          *     | 429 | `throttled` | 太频繁 |
          *     | 503 | `delivery_unavailable` · `lookup_unavailable` | 发不出邮件，或暂时不可用 |
          */
@@ -344,14 +350,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 换邮箱的第二步：交新地址收到的验证码
-         * @description 换好之后其他设备都退出，这台换一套新的令牌（之前那张 refresh 作废，要立刻存下新的），并给旧地址寄一封通知。
+         * 验证邮箱的第二步：交那个地址收到的验证码
+         * @description 做成之后其他设备都退出，这台换一套新的令牌（之前那张 refresh 作废，要立刻存下新的）。
          *
          *     | 状态 | reason | 什么时候 |
          *     |---|---|---|
          *     | 400 | `invalid_code` | 验证码不对、过期或用过了 |
          *     | 403 | `method_not_allowed` | 第三方账号 |
          *     | 409 | `email_taken` | 这个邮箱已经是别的账号的 |
+         *     | 409 | `email_unchangeable` | 现在的邮箱验证过了，不能再换 |
          *     | 503 | `lookup_unavailable` | 暂时不可用 |
          *
          *     **做成了、但回答没收到**的，再交一次多半是 401：手里的 access 与 refresh 都已经作废，/auth/account 也读不了。这一步交过的，页面要说
@@ -478,7 +485,7 @@ export interface paths {
          *     所以续期一次只发一个，没收到回答的马上重试，⛔ 不要留到下次打开时。
          *
          *     - 网页登录回来的 `ticket`（见 /auth/oidc/start）只能换一次，没有这段时间；
-         *     - 确认本人、换邮箱时换下的那张马上作废，拿它来只是 401，不影响别的设备。
+         *     - 确认本人、验证邮箱时换下的那张马上作废，拿它来只是 401，不影响别的设备。
          */
         post: operations["refreshToken"];
         delete?: never;
@@ -665,25 +672,36 @@ export interface paths {
         get: operations["listAdminUsers"];
         put?: never;
         /**
-         * 新建一个用户名 + 密码的账号
-         * @description 管理员不经手密码：建好之后交回一个一次性的设定码，由本人在 /auth/setup-password 自己设。
+         * 新建一个邮箱 + 密码的账号
+         * @description 管理员不经手密码：建好之后发一个一次性的设定码，由本人在 /auth/setup-password 自己设。
+         *
+         *     ⭐ 登录只认验证过的邮箱，所以 `email` 必填，而且码怎么交到本人手里要看邮箱确认过没有：
+         *
+         *     | `emailVerified` | `sendByEmail` | |
+         *     |---|---|---|
+         *     | true（管理员确认过是本人的） | false | 码在 `setupCode` 里交回来，由管理员转交 |
+         *     | true | true | 码寄到那个邮箱，回答里有 `setupCodeSent`、没有 `setupCode` |
+         *     | false | true | 同上；本人凭寄到的码设好密码，邮箱就算验证过 |
+         *     | false | false | 409 `email_unverified`，什么都没建：码交回来的话，本人设好密码也登录不了 |
          *
          *     这条会话要不久前认证过，不够近时回 403 `reauth_required`，`reauthMethod` 说怎么确认：
          *     `password` = 调 /auth/reauth；`third_party` = 再走一次第三方登录，换上新的登录再来。
          *
-         *     ⭐ 201 而没有 `setupCode` = 账号建好了，只是设定码没发出来，再调一次 /admin/users/{userId}/setup-code。⛔ 不要当成没建成。
-         *     **做成了、但回答没收到**的，再交一次会得到 `username_taken`：这一步交过的，页面要说「可能已经建好了」，去列表里看。
+         *     ⭐ 201 而 `setupCode` 与 `setupCodeSent` 都没有 = 账号建好了，只是设定码没发出来，再调一次 /admin/users/{userId}/setup-code。⛔ 不要当成没建成。
+         *     **做成了、但回答没收到**的，再交一次会得到 `email_taken`：这一步交过的，页面要说「可能已经建好了」，去列表里看。
          *
          *     | 状态 | reason | 什么时候 |
          *     |---|---|---|
-         *     | 400 | `invalid_username` `invalid_email` | 不合规则（见 /auth/options） |
-         *     | 400 | `invalid_request` | 名字太长或有不能用的字符 |
+         *     | 400 | `invalid_email` | 没有邮箱，或地址不正确 |
+         *     | 400 | `invalid_request` | 没有名字，或名字不合规则（见 /auth/options） |
          *     | 403 | `reauth_required` | 见上 |
          *     | 403 | `method_not_allowed` | 这个环境不许建号 |
-         *     | 409 | `username_taken` `email_taken` | 已经有人用了 |
+         *     | 409 | `email_taken` | 已经有账号填着这个邮箱，验证过没有都算 |
+         *     | 409 | `email_unverified` | 见上 |
+         *     | 503 | `delivery_unavailable` | 要寄信，而这个环境发不出 |
          *     | 503 | `lookup_unavailable` | 暂时不可用 |
          *
-         *     ⛔ 非 admin 一律 404。没开用户名 + 密码账号的环境里，除了列表与档位，/admin/ 下的都是 404。
+         *     ⛔ 非 admin 一律 404。没开邮箱 + 密码账号的环境里，除了列表与档位，/admin/ 下的都是 404。
          */
         post: operations["createAdminUser"];
         delete?: never;
@@ -722,19 +740,27 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 给一个用户名 + 密码的账号发设定码（重置密码）
-         * @description 还没设过密码的是重新发，设过的是重置。之前发过、还没用的作废。码只在这个回答里出现一次，不能缓存；回答没收到的再发一次。
+         * 给一个邮箱 + 密码的账号发设定码（重置密码）
+         * @description 还没设过密码的是重新发，设过的是重置。之前发过、还没用的作废。
+         *
+         *     缺省把码交回来（200）：只在这个回答里出现一次，不能缓存；回答没收到的再发一次。
+         *     `sendByEmail` 是 true 时改为寄到账号的邮箱（202），回答里没有码。哪一种做得了，看 GET /admin/users/{userId} 的
+         *     `canReturnSetupCode` 与 `canSendSetupCode`：邮箱没验证过的只能寄。
          *
          *     `suspectedCompromise`：怀疑密码被别人知道了。现在的密码马上作废，全部设备退出。
          *     不选的话，现在的密码在设好新的之前还能用；知道它的人自己先改一次，这个码就用不了了。
+         *
+         *     寄不出去时什么都没改，现在的密码与登录照旧。
          *
          *     ⭐ 拿到码的人就能登录那个账号，所以自己、别的 admin、第三方账号都发不了，而且这条会话要不久前认证过（见 POST /admin/users）。
          *
          *     | 状态 | reason | 什么时候 |
          *     |---|---|---|
          *     | 403 | `reauth_required` | 要先确认是本人 |
-         *     | 403 | `method_not_allowed` | 自己、别的 admin、第三方账号（各是哪一种见 GET /admin/users/{userId}） |
+         *     | 403 | `method_not_allowed` | 自己、别的 admin、第三方账号、没有邮箱的（各是哪一种见 GET /admin/users/{userId}） |
          *     | 403 | `account_disabled` | 对方已停用 |
+         *     | 409 | `email_unverified` | 邮箱没验证过：码只能寄过去；设过密码的、或这个环境不寄信的，寄也不行 |
+         *     | 503 | `delivery_unavailable` · `delivery_failed` | 发不出邮件，或没寄出去 |
          *     | 503 | `lookup_unavailable` | 暂时不可用 |
          *
          *     ⛔ 非 admin 一律 404；没有这个用户也是 404。
@@ -1577,8 +1603,13 @@ export interface components {
             source: "bank_label" | "community_vote" | "ai_verdict" | "user_note";
         };
         Credentials: {
-            /** @description 用户名，或验证过的邮箱 */
-            username: string;
+            /** @description 验证过的邮箱。不写进必填：旧的客户端还在用 username */
+            email?: string;
+            /**
+             * @deprecated
+             * @description 不再使用，改用 email。照收，只当邮箱认
+             */
+            username?: string;
             /** Format: password */
             password: string;
             /** @description 设备标识，用于「我的登录设备」 */
@@ -1632,7 +1663,7 @@ export interface components {
             /** @description 还有多少秒过期 */
             expiresIn: number;
         };
-        /** @description 登录、注册、找回、改密码、换邮箱没有做成 */
+        /** @description 登录、注册、找回、改密码、验证邮箱没有做成 */
         AuthFailure: {
             /** @description 给人看的说明，按请求的 `Accept-Language` 给：`ja` 是日文，其余都是中文 */
             message: string;
@@ -1651,9 +1682,10 @@ export interface components {
         /**
          * @description `AuthFailure.reason` 现有的全部取值，给客户端穷举「各说什么」用。
          *     `reason` 本身是普通的字符串，⛔ 不当成封闭的枚举解析：以后会加，旧的客户端不能因此读不出整个回答。
+         *     `username_taken` 与 `invalid_username` 不再出现，留着不删。
          * @enum {string}
          */
-        AuthFailureReason: "invalid_credentials" | "throttled" | "account_disabled" | "admission_denied" | "invalid_code" | "username_taken" | "email_taken" | "password_rejected" | "invalid_request" | "invalid_username" | "invalid_email" | "reauth_required" | "flow_expired" | "method_not_allowed" | "action_required" | "second_factor_required" | "challenge_failed" | "user_not_found" | "delivery_unavailable" | "delivery_failed" | "lookup_unavailable" | "misconfigured";
+        AuthFailureReason: "invalid_credentials" | "throttled" | "account_disabled" | "admission_denied" | "invalid_code" | "username_taken" | "email_taken" | "password_rejected" | "invalid_request" | "invalid_username" | "invalid_email" | "reauth_required" | "flow_expired" | "method_not_allowed" | "action_required" | "second_factor_required" | "challenge_failed" | "user_not_found" | "delivery_unavailable" | "delivery_failed" | "lookup_unavailable" | "misconfigured" | "email_unchangeable" | "email_unverified";
         /**
          * @description `PasswordProblem.problem` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加
          * @enum {string}
@@ -1661,7 +1693,7 @@ export interface components {
         PasswordProblemKind: "too_short" | "too_long" | "common" | "same_as_identifier" | "invalid_characters" | "same_as_current" | "breached";
         PasswordProblem: {
             /**
-             * @description `too_short` 太短 · `too_long` 太长 · `common` 太常见 · `same_as_identifier` 和用户名或邮箱相同 ·
+             * @description `too_short` 太短 · `too_long` 太长 · `common` 太常见 · `same_as_identifier` 和名字或邮箱相同 ·
              *     `invalid_characters` 有不能用的字符 · `same_as_current` 和现在的一样 · `breached` 在别处泄露过
              */
             problem: string;
@@ -1681,8 +1713,15 @@ export interface components {
         AccountOptions: {
             /** @description 现在能不能自己注册 */
             registrationOpen: boolean;
-            /** @description 发不发得出信。发不出时注册、找回、改密码、换邮箱都做不了 */
+            /** @description 发不发得出信。发不出时注册、找回、改密码、验证邮箱都做不了 */
             mailAvailable: boolean;
+            /** @description 登录时能填什么。现在只有 `email`；以后会加，没见过的不理 */
+            signInIdentifiers: string[];
+            /**
+             * @deprecated
+             * @description 不再使用：已经没有用户名这一项，名字的规则看 nameMinLength、nameMaxLength。
+             *     给还在用它核对输入的旧客户端留着，照它填的一定合名字的规则；接口自己不再按它核对
+             */
             username: {
                 minLength: number;
                 maxLength: number;
@@ -1705,23 +1744,44 @@ export interface components {
             recoveryLinkExpiresIn: number;
             /** @description 管理员给的设定码多少秒过期 */
             setupCodeExpiresIn: number;
-            /** @description 名字最多几个字 */
+            /** @description 名字最少几个字 */
+            nameMinLength: number;
+            /**
+             * @description 名字最多几个字，一个 Unicode 码点算一个（拼起来的表情是好几个）。中日文、空格、表情都行，可以和别人一样。
+             *     不能有换行、控制字符、改变文字方向的与看不见的字符，也不能只有空白或符号的附加记号。
+             *     存之前去掉首尾空白、换成 NFC，字数按换完的数；不合规则是 400 `invalid_request`
+             */
             nameMaxLength: number;
-            /** @description 登录或确认过本人之后，多少秒之内换邮箱不用再确认 */
+            /** @description 登录或确认过本人之后，多少秒之内验证邮箱不用再确认 */
             reauthWindow: number;
         };
         RegistrationCodeRequest: {
-            username: string;
+            /** @description 名字，必填。不写进必填：旧的客户端还在用 username */
+            displayName?: string;
+            /**
+             * @deprecated
+             * @description 不再使用，改用 displayName。照收，当作名字
+             */
+            username?: string;
             email: string;
         };
         RegistrationRequest: {
-            username: string;
+            /** @description 名字，必填，与第一步填的一样。不写进必填：旧的客户端还在用 username */
+            displayName?: string;
+            /**
+             * @deprecated
+             * @description 不再使用，改用 displayName。照收，当作名字
+             */
+            username?: string;
             /** @description 与第一步填的一样 */
             email: string;
             code: string;
             /** Format: password */
             password: string;
-            /** @description 显示的名字；不填就用用户名 */
+            /**
+             * @deprecated
+             * @description 不再使用，改用 displayName。照收：没给 displayName 时，它先于 username
+             */
             name?: string;
             /** @description 设备标识，用于「我的登录设备」 */
             deviceInfo?: string;
@@ -1743,7 +1803,7 @@ export interface components {
             deviceCredential?: string;
         };
         SetupPasswordRequest: {
-            /** @description 登录名（用户名，或验证过的邮箱） */
+            /** @description 邮箱：验证过的，或收到设定码的那一个。填别的与码不对是同一个回答 */
             identifier: string;
             /** @description 设定码 */
             code: string;
@@ -1803,26 +1863,30 @@ export interface components {
         };
         AccountOverview: {
             /**
-             * @description 这个账号用什么登录：`password` 用户名 + 密码 · `third_party` 第三方登录。现有的见 SignInMethod；以后会加，
+             * @description 这个账号用什么登录：`password` 邮箱 + 密码 · `third_party` 第三方登录。现有的见 SignInMethod；以后会加，
              *     没见过的只显示名字，能做什么照样看下面几个 can…
              */
             signInMethod: string;
-            /** @description 第三方登录的是哪一家，给程序认的代号，如 google；用户名 + 密码的没有。显示用 providerName */
+            /** @description 第三方登录的是哪一家，给程序认的代号，如 google；邮箱 + 密码的没有。显示用 providerName */
             provider?: string;
-            /** @description 第三方登录的是哪一家，可以直接显示，如 Google。没有给的（不对外的内部名字）写「第三方」；用户名 + 密码的没有 */
+            /** @description 第三方登录的是哪一家，可以直接显示，如 Google。没有给的（不对外的内部名字）写「第三方」；邮箱 + 密码的没有 */
             providerName?: string;
-            /** @description 显示的名字 */
+            /** @description 名字，界面上只显示它 */
             name: string;
-            /** @description 只有用户名 + 密码的账号才有 */
+            /**
+             * @deprecated
+             * @description 不再使用。内部的唯一值，⛔ 不显示：新建的账号由服务端生成，不能登录、不能改。只有邮箱 + 密码的账号才有
+             */
             username?: string;
-            /** @description 只有用户名 + 密码的账号才有；第三方账号的见 /me/profile */
+            /** @description 登录用的邮箱。只有邮箱 + 密码的账号才有；第三方账号的见 /me/profile */
             email?: string;
             /** @description 没验证过的邮箱不能用来登录、找回与改密码 */
             emailVerified: boolean;
             canChangePassword: boolean;
+            /** @description 只有邮箱还没验证过的才是 true（去验证，或换一个再验证）；验证过的不能再换 */
             canChangeEmail: boolean;
             canRename: boolean;
-            /** @description 还有多少秒换邮箱不用再确认是本人；0 = 现在就要先确认 */
+            /** @description 还有多少秒验证邮箱不用再确认是本人；0 = 现在就要先确认 */
             recentAuthFor: number;
             /** @description 要确认本人时怎么确认，取值同 AuthFailure.reauthMethod */
             reauthMethod: string;
@@ -1871,9 +1935,9 @@ export interface components {
         AdminUser: {
             /** @description 账号 id */
             id: string;
-            /** @description 名字（没有则为用户名）。只用于辨认 */
+            /** @description 名字。可能与别人一样，要分得出是谁时连同邮箱一起显示 */
             displayName: string;
-            /** @description 第三方账号的来自上游，只用于辨认；用户名 + 密码的账号见 emailVerified */
+            /** @description 第三方账号的来自上游，只用于辨认；邮箱 + 密码的账号见 emailVerified */
             email?: string;
             /** @description 第三方账号带来的头像地址 */
             avatarUrl?: string;
@@ -1886,11 +1950,14 @@ export interface components {
             signInMethod?: string;
             /** @description 第三方登录的是哪一家，可以直接显示，如 Google。不知道的没有 */
             providerName?: string;
-            /** @description 登录名；只有用户名 + 密码的账号才有 */
+            /**
+             * @deprecated
+             * @description 不再使用。内部的唯一值，⛔ 不显示，不能登录
+             */
             username?: string;
-            /** @description 用户名 + 密码的账号，邮箱确认过是本人的：能用它登录与找回密码。第三方账号总是 false */
+            /** @description 邮箱 + 密码的账号，邮箱确认过是本人的：能用它登录与找回密码。第三方账号总是 false */
             emailVerified: boolean;
-            /** @description 用户名 + 密码的账号设好密码了没有。没设的登不进来，要凭设定码设。第三方账号总是 false */
+            /** @description 邮箱 + 密码的账号设好密码了没有。没设的登不进来，要凭设定码设。第三方账号总是 false */
             passwordSet: boolean;
         };
         AdminUserPage: {
@@ -1900,24 +1967,46 @@ export interface components {
             pageSize: number;
         };
         NewAdminUser: {
-            /** @description 登录名，建好以后不能改。规则见 /auth/options */
-            username: string;
-            /** @description 显示的名字；不给就用用户名 */
+            /** @description 本人用它登录，建好以后不能改 */
+            email: string;
+            /** @description 名字，必填。不写进必填：旧的客户端可能只给 username */
             name?: string;
-            email?: string;
             /**
-             * @description 管理员确认过这个邮箱属于本人。是的话，本人才能用它登录与找回密码
+             * @deprecated
+             * @description 不再使用，改用 name。照收：没给 name 时当作名字
+             */
+            username?: string;
+            /**
+             * @description 管理员确认过这个邮箱属于本人。没确认过的，码只能寄过去（sendByEmail）
              * @default false
              */
             emailVerified: boolean;
+            /**
+             * @description 把设定码寄到这个邮箱，不交回来
+             * @default false
+             */
+            sendByEmail: boolean;
         };
         AdminUserCreated: {
             user: components["schemas"]["AdminUser"];
             setupCode?: components["schemas"]["SetupCode"];
+            setupCodeSent?: components["schemas"]["SetupCodeSent"];
+        };
+        /** @description 设定码寄出去了 */
+        SetupCodeSent: {
+            /** @description 寄到哪里 */
+            email: string;
+            /** @description 还有多少秒过期 */
+            expiresIn: number;
         };
         /** @description 一次性的设定码，连同要一起告诉本人的两样。⛔ 不缓存、不写日志、不放进网址 */
         SetupCode: {
-            /** @description 本人设密码时要填的登录名 */
+            /** @description 本人设密码时要填的邮箱 */
+            email: string;
+            /**
+             * @deprecated
+             * @description 不再使用，值与 email 相同
+             */
             username: string;
             /** @description 设定码，五个字一组；填的时候空格与大小写不用管 */
             code: string;
@@ -1928,28 +2017,39 @@ export interface components {
         };
         SetupCodeIssued: {
             setupCode: components["schemas"]["SetupCode"];
-            /** @description 选了 suspectedCompromise 才有 */
-            signedOut?: {
-                /** @description 退出了几台设备 */
-                devices: number;
-                /** @description false = 可能还有没退出的，过一会儿再发一次 */
-                complete: boolean;
-            };
+            signedOut?: components["schemas"]["SetupSignedOut"];
+        };
+        SetupCodeMailed: {
+            setupCodeSent: components["schemas"]["SetupCodeSent"];
+            signedOut?: components["schemas"]["SetupSignedOut"];
+        };
+        /** @description 选了 suspectedCompromise 才有 */
+        SetupSignedOut: {
+            /** @description 退出了几台设备 */
+            devices: number;
+            /** @description false = 可能还有没退出的，过一会儿再发一次 */
+            complete: boolean;
         };
         /**
          * @description `AdminUserDetail.setupCodeBlocked` 现有的全部取值；同 AuthFailureReason，只用来穷举，以后会加
          * @enum {string}
          */
-        SetupCodeBlock: "self" | "admin" | "third_party" | "disabled";
+        SetupCodeBlock: "self" | "admin" | "third_party" | "disabled" | "no_email" | "email_unverified";
         AdminUserDetail: {
             user: components["schemas"]["AdminUser"];
             /** @description 登着几台设备 */
             activeSessions: number;
             /**
              * @description 为什么不能给这个账号发设定码，能发的没有这一项：`self` 自己的，在「我的」里改 · `admin` 对方是 admin ·
-             *     `third_party` 第三方账号没有密码 · `disabled` 对方已停用。现有的见 SetupCodeBlock；以后会加，没见过的照样当作不能发
+             *     `third_party` 第三方账号没有密码 · `disabled` 对方已停用 · `no_email` 没有邮箱，设好密码也登录不了 ·
+             *     `email_unverified` 邮箱没验证过，而且寄过去也不行（设过密码的，或这个环境不寄信）。
+             *     现有的见 SetupCodeBlock；以后会加，没见过的照样当作不能发
              */
             setupCodeBlocked?: string;
+            /** @description 能不能把设定码交回来：邮箱要验证过 */
+            canReturnSetupCode: boolean;
+            /** @description 能不能把设定码寄到账号的邮箱 */
+            canSendSetupCode: boolean;
             lockout?: components["schemas"]["Lockout"];
         };
         /** @description 现在锁着 */
@@ -1972,12 +2072,18 @@ export interface components {
                 address: string;
                 lockout: components["schemas"]["Lockout"];
             }[];
-            /** @description 另有几个登录名锁着、但没有这样的账号。⛔ 只给个数：可能是误填的密码 */
+            /** @description 另有几个填进邮箱那一格的东西锁着、但没有这样的账号。⛔ 只给个数：可能是误填的密码 */
             unknownNames: number;
         };
         LockedUser: {
             id: string;
             displayName: string;
+            /** @description 名字可能与别人一样，连同它一起显示 */
+            email?: string;
+            /**
+             * @deprecated
+             * @description 不再使用。内部的唯一值，⛔ 不显示
+             */
             username: string;
         };
         Unlocked: {
@@ -2276,7 +2382,7 @@ export interface components {
     };
     responses: {
         /**
-         * @description 本环境没有打开用户名 + 密码账号，整族接口都是这个回答。`message` 不用给人看。先问 /auth/options 就不会走到这里。
+         * @description 本环境没有打开邮箱 + 密码账号，整族接口都是这个回答。`message` 不用给人看。先问 /auth/options 就不会走到这里。
          *     （更早的服务端对其中没有的地址回 401，见 /auth/options。）
          */
         AccountsOff: {
@@ -2680,6 +2786,7 @@ export interface operations {
             400: components["responses"]["NotDone"];
             403: components["responses"]["NotDone"];
             404: components["responses"]["AccountsOff"];
+            409: components["responses"]["NotDone"];
             429: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
         };
@@ -3116,11 +3223,16 @@ export interface operations {
                 "application/json": {
                     /** @default false */
                     suspectedCompromise?: boolean;
+                    /**
+                     * @description 寄到账号的邮箱，不交回来
+                     * @default false
+                     */
+                    sendByEmail?: boolean;
                 };
             };
         };
         responses: {
-            /** @description 发出来了 */
+            /** @description 发出来了，码在这里 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3129,8 +3241,18 @@ export interface operations {
                     "application/json": components["schemas"]["SetupCodeIssued"];
                 };
             };
+            /** @description 寄出去了，码在信里 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupCodeMailed"];
+                };
+            };
             403: components["responses"]["NotDone"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["NotDone"];
             503: components["responses"]["NotDone"];
         };
     };

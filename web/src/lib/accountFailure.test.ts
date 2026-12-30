@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import ja from "@/messages/ja.json";
 import zh from "@/messages/zh.json";
-import { ACCOUNT_FLOWS, explainFailure, failureFromQuery, isKnownReason, readEmailCode, waitValues, type Explanation } from "./accountFailure";
+import { ACCOUNT_FLOWS, PASSWORD_MISMATCH, explainFailure, failureFromQuery, isKnownReason, passwordsDiffer, readEmailCode, waitValues, type Explanation } from "./accountFailure";
 
 /** 契约里列着的取值（与接口同一份文件）。 */
 const contract = readFileSync(new URL("../../../backend/api/openapi/melete.yaml", import.meta.url), "utf8");
@@ -24,7 +24,7 @@ function expectSaid({ lines, detail }: Explanation, label: string) {
 describe("没做成时说什么", () => {
   it("契约里的每个原因码，在每一步里都有话说，中日都有；除了服务出错的几种，⛔ 不是通用的那句", () => {
     expect(REASONS.length).toBeGreaterThan(20); // 对照：真的从契约里读到了
-    const vague = new Set(["invalid_request", "flow_expired", "second_factor_required", "challenge_failed", "user_not_found"]);
+    const vague = new Set(["invalid_request", "flow_expired", "second_factor_required", "challenge_failed", "user_not_found", "username_taken", "invalid_username"]);
     for (const reason of REASONS) {
       expect(isKnownReason(reason), reason).toBe(true);
       for (const flow of ACCOUNT_FLOWS) {
@@ -59,12 +59,14 @@ describe("没做成时说什么", () => {
     // 登录时不说是哪一格错：说了就能试出谁有账号；确认本人时只有密码这一格
     expect(explainFailure({ reason: "invalid_credentials" }, "signIn").field).toBeUndefined();
     expect(explainFailure({ reason: "invalid_credentials" }, "reauth").field).toBe("password");
-    expect(explainFailure({ reason: "username_taken" }, "registerCode").field).toBe("username");
+    for (const flow of ["registerCode", "register", "rename", "createAccount"] as const) {
+      expect(explainFailure({ reason: "invalid_request" }, flow), flow).toMatchObject({ field: "name", lines: [{ key: "failures.name" }] });
+    }
   });
 
   it("上一次没等到回答、再交一次失败：说可能已经做成了", () => {
     for (const [flow, reason, key] of [
-      ["register", "username_taken", "failures.maybeRegistered"], ["register", "invalid_code", "failures.maybeRegistered"],
+      ["createAccount", "email_taken", "failures.maybeCreated"], ["register", "invalid_code", "failures.maybeRegistered"],
       ["recovery", "invalid_code", "failures.maybeSet"], ["recoveryLink", "invalid_code", "failures.maybeSet"], ["setup", "invalid_code", "failures.maybeSet"],
       ["changeEmail", "invalid_code", "failures.maybeEmailChanged"],
     ] as const) {
@@ -91,6 +93,13 @@ describe("没做成时说什么", () => {
     expect(forged && explainFailure(forged, "signIn")).toEqual({ lines: [{ key: "failures.generic" }] });
     expect(failureFromQuery("throttled", "300")).toEqual({ reason: "throttled", retryAfter: 300 });
     expect(failureFromQuery("throttled", "-5")?.retryAfter).toBeUndefined();
+  });
+
+  it("新密码两次输的不一样：差一个空格、差大小写都算；第二格还没填的不算；说在第二格下面", () => {
+    expect([["abc", "abc"], ["abc", ""], ["", ""]].map(([a, b]) => passwordsDiffer(a, b))).toEqual([false, false, false]);
+    expect([["abc", "abd"], ["abc", "abc "], ["abc", "ABC"], ["", "abc"]].map(([a, b]) => passwordsDiffer(a, b))).toEqual([true, true, true, true]);
+    expect(PASSWORD_MISMATCH.field).toBe("passwordAgain");
+    expectSaid(PASSWORD_MISMATCH, "两次不一样");
   });
 
   it("验证码只留数字：空格、连字符、全角都认", () => {
