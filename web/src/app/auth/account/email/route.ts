@@ -2,8 +2,8 @@ import { callAsMember, memberAnswer, sessionIn, textFields } from "@/lib/account
 import { clearSession } from "@/lib/session";
 
 /**
- * 换邮箱第二步。做成之后其它设备都退出，这台换上新的令牌。
- * signedIn 为 false = 邮箱换好了，只是这台没换上新令牌，要重新登录。
+ * 验证邮箱第二步。做成之后其它设备都退出，这台换上新的令牌。
+ * signedIn 为 false = 邮箱验证好了，只是这台没换上新令牌，要重新登录。
  */
 export async function POST(req: Request) {
   const done = await callAsMember(req.headers, "/auth/email/confirm", await textFields(req, "code"));

@@ -213,8 +213,6 @@
     "oidcBrowser": "这次登录不是从这个浏览器开始的，或者隔得太久了。请在这里重新登录一次"
   },
   "account": {
-    "username": "用户名",
-    "usernameOrEmail": "用户名或邮箱",
     "email": "邮箱",
     "name": "名字",
     "password": "密码",
@@ -225,7 +223,6 @@
     "hide": "隐藏",
     "showPassword": "显示密码",
     "cancel": "取消",
-    "usernameTip": "{min} 到 {max} 位，用字母、数字和 _ . -。建好以后不能改。",
     "passwordTip": "至少 {min} 位。",
     "codeStillGood": "验证码还能用，不用重新收。",
     "sendCode": "发验证码",
@@ -248,13 +245,13 @@
       "passwordChanged": "密码改好了，请用新密码登录",
       "passwordChangedBreached": "密码改好了，请用新密码登录",
       "passwordMaybeChanged": "可能已经改好了，用新密码登录试试",
-      "emailChanged": "邮箱换好了，请重新登录",
-      "emailMaybeChanged": "可能已经换好了，请重新登录看看"
+      "emailChanged": "邮箱验证好了，请重新登录",
+      "emailMaybeChanged": "可能已经验证好了，请重新登录看看"
     },
     "register": {
       "title": "注册",
       "step": "第 {n} 步，共 2 步",
-      "emailTip": "收验证码，以后也能用它登录和找回密码。",
+      "emailTip": "收验证码，以后用它登录和找回密码。验证过就不能换了。",
       "submit": "建好并登录",
       "googleTitle": "用过 Google 登录？请继续用 Google",
       "googleDetail": "在这里注册的是另一个账号，做题记录不会合到一起。"
@@ -285,11 +282,10 @@
     },
     "setup": {
       "title": "给你的账号设一个密码",
-      "loginName": "登录名",
-      "loginNameTip": "管理员告诉你的用户名。",
       "code": "设定码",
       "codeTip": "空格和大小写不用管。",
-      "submit": "设好并登录"
+      "submit": "设好并登录",
+      "emailTip": "收到设定码的那个邮箱，或管理员告诉你的那个。"
     },
     "closed": {
       "unreachable": {
@@ -316,18 +312,16 @@
       "providerNote": "名字、头像和邮箱来自 {provider}，每次登录时同步。密码也在 {provider} 那边改。",
       "thirdPartyNote": "名字、头像和邮箱来自你的第三方账号，每次登录时同步；在 Melete 里不能修改。",
       "rename": "改",
-      "changeEmail": "换邮箱",
       "verifyEmail": "去验证",
       "addEmail": "加邮箱",
       "changePassword": "改密码",
       "noEmail": "还没填",
       "unverified": "还没验证",
       "verifyFirst": "邮箱验证过之后，才能用它登录、找回和改密码。",
-      "addFirst": "加一个邮箱并验证之后，才能找回和改密码。",
-      "noMail": "现在发不出邮件，暂时不能改密码和邮箱。",
+      "addFirst": "加一个邮箱并验证之后，才能登录、找回和改密码。",
+      "noMail": "现在发不出邮件，暂时不能改密码。",
       "unavailable": "登录方式暂时取不到，其余功能不受影响。",
       "renamed": "名字改好了",
-      "emailChanged": "邮箱换好了，以后用新邮箱登录",
       "emailVerified": "邮箱验证好了"
     },
     "renamePanel": {
@@ -342,18 +336,16 @@
       "submit": "改密码"
     },
     "emailPanel": {
-      "title": "换邮箱",
       "addTitle": "加邮箱",
       "verifyTitle": "验证邮箱",
       "newEmail": "新邮箱",
-      "tip": "会往这个邮箱发验证码。换好以后，用新邮箱登录，其他设备都会退出。",
-      "verifyTip": "会往这个邮箱发验证码。填错了可以在这里改。",
-      "submit": "换邮箱",
+      "tip": "会往这个邮箱发验证码。验证过以后用它登录，不能再换，其他设备都会退出。",
+      "verifyTip": "会往这个邮箱发验证码。填错了可以在这里改，验证过就不能换了。",
       "verifySubmit": "验证"
     },
     "reauth": {
       "title": "先确认是你本人",
-      "body": "登录已经超过 {minutes} 分钟。再输一次密码，就能接着换邮箱。",
+      "body": "登录已经超过 {minutes} 分钟。再输一次密码，就能接着验证邮箱。",
       "confirm": "确认",
       "manageBody": "登录已经超过 {minutes} 分钟。再输一次密码，就能接着做。",
       "googleBody": "登录已经超过 {minutes} 分钟。再用 Google 登录一次，就会回到这里接着做。",
@@ -364,7 +356,7 @@
       "generic": "出了点问题，再试一次",
       "unanswered": "没连上，或者等得太久了。再试一次",
       "unavailable": "服务暂时不可用，过一会儿再试",
-      "credentials": "用户名或密码不对",
+      "credentials": "邮箱或密码不对",
       "password": "密码不对",
       "throttledSignIn": "试得太多了，{unit, select, seconds {过 {n} 秒再试} minutes {过 {n} 分钟再试} hours {过 {n} 小时再试} other {过一会儿再试}}",
       "throttledDetail": "登录过的浏览器不受影响。急的话可以找回密码。",
@@ -373,36 +365,39 @@
       "registrationClosed": "现在不开放注册",
       "code": "验证码不对，或者已经过期",
       "codeLength": "验证码是 {length} 位数字",
-      "usernameTaken": "这个用户名已经有人用了",
       "emailTaken": "这个邮箱已经有账号了，直接登录或找回密码",
       "emailTakenByOther": "这个邮箱已经是别的账号在用",
-      "username": "这个用户名不能用，看看下面的要求",
       "email": "邮箱地址不对，检查一下",
-      "sameEmail": "和现在的邮箱一样",
-      "name": "名字太长，或里面有不能用的字符",
+      "name": "名字是空的、太长，或里面有不能用的字符",
       "notAllowed": "这个账号不能这样做",
       "actionRequired": "这个账号要先设一个新密码",
       "actionRequiredDetail": "用管理员给的设定码，或者用「忘了密码」。",
       "reauthRequired": "请先确认是你本人",
       "mail": "现在发不出邮件，过一会儿再试",
-      "setupCode": "登录名或设定码不对，或者设定码过期了",
+      "setupCode": "邮箱或设定码不对，或者设定码过期了",
       "setupCodeDetail": "设定码 {hours} 小时内有效，只能用一次。过期了就请管理员重新发。",
       "maybeRegistered": "可能已经注册好了，用刚才的密码登录试试",
       "maybeSet": "可能已经设好了，用新密码登录试试",
-      "maybeEmailChanged": "可能已经换好了，看看上面的邮箱变了没有",
+      "maybeEmailChanged": "可能已经验证好了，看看上面的邮箱",
       "creationClosed": "这个环境不许新建账号",
-      "maybeCreated": "可能已经建好了，回用户列表看看"
+      "maybeCreated": "可能已经建好了，回用户列表看看",
+      "passwordMismatch": "两次输的不一样，再看看",
+      "emailUnchangeable": "邮箱验证过了，不能再换",
+      "emailUnverified": "这个邮箱还没确认是本人的，设定码只能寄过去"
     },
     "problems": {
       "too_short": "太短了，至少 {limit} 位",
       "too_long": "太长了，最多 {limit} 位",
       "common": "这个密码太常见了，换一个",
-      "same_as_identifier": "不能和用户名或邮箱一样",
+      "same_as_identifier": "不能和名字或邮箱一样",
       "invalid_characters": "里面有不能用的字符",
       "same_as_current": "和现在的密码一样，换一个",
       "breached": "这个密码在别处泄露过，换一个",
       "unknown": "这个密码不能用，换一个"
-    }
+    },
+    "newPasswordAgain": "新密码再输一次",
+    "passwordAgain": "密码再输一次",
+    "nameTip": "显示用的，最多 {max} 个字。随时能改，可以和别人一样。"
   },
   "settings": {
     "title": "设置",
@@ -500,31 +495,35 @@
     "create": {
       "open": "新建账号",
       "title": "新建账号",
-      "name": "名字（可以不填）",
-      "nameTip": "不填就显示用户名。",
-      "email": "邮箱（可以不填）",
-      "verified": "我确认过这是本人的邮箱",
-      "verifiedTip": "勾了，本人才能用它登录和找回密码。",
       "submit": "建账号",
       "done": "账号建好了",
       "handOver": "把下面三样发给本人，由本人自己设密码。",
       "doneWithoutCode": "账号建好了，设定码没发出来",
-      "noCode": "{name} 已经在用户列表里了，不用再建。重新发一个设定码，再转交给本人。",
+      "noCode": "{name} 已经在用户列表里了，不用再建。重新发一个设定码就行。",
       "issueAgain": "重新发设定码",
-      "backToList": "回用户列表"
+      "backToList": "回用户列表",
+      "emailTip": "本人用它登录，建好以后不能改。",
+      "delivery": "设定码怎么交给本人",
+      "send": "寄到这个邮箱",
+      "sendTip": "本人照信里写的设好密码，邮箱就算验证过。",
+      "sendOff": "现在发不出邮件，只能由你转交。",
+      "return": "给我，由我转交",
+      "returnTip": "选这个，就是你确认过这是本人的邮箱。",
+      "mailed": "设定码寄到 {email} 了，{hours} 小时内有效。本人照信里写的设好密码就能登录。",
+      "nameTip": "显示用的，最多 {max} 个字，本人随时能改。"
     },
     "setupCode": {
-      "loginName": "登录名",
       "code": "设定码",
       "page": "设定页",
       "once": "设定码只显示这一次，{hours} 小时内有效。",
       "copy": "复制这三样",
       "copied": "复制好了",
-      "copyFailed": "没复制上，请自己选中再抄下来"
+      "copyFailed": "没复制上，请自己选中再抄下来",
+      "email": "邮箱"
     },
     "user": {
       "devices": "登着 {n} 台设备",
-      "unverified": "邮箱还没确认是本人的，不能用来登录和找回密码",
+      "unverified": "邮箱还没验证过，不能用来登录和找回密码",
       "locked": "连错太多次，锁到 <at></at>",
       "lockedNote": "本人在登录过的浏览器上照样能登录。",
       "unlock": "现在解开",
@@ -534,10 +533,10 @@
       "oldStillWorks": "旧密码在设好新的之前还能用。",
       "suspected": "怀疑密码被别人知道了",
       "suspectedTip": "旧密码马上作废{n, plural, =0 {。} other {，登着的 # 台设备都会退出。}}",
-      "reset": "重置密码",
-      "resetNow": "作废旧密码{n, plural, =0 {} other {，退出 # 台设备}}",
+      "reset": "重置密码，码给我",
+      "resetNow": "作废旧密码{n, plural, =0 {} other {，退出 # 台设备}}，码给我",
       "notSetNote": "还没设密码，现在登不进来。重新发一个设定码，之前发的就作废了。",
-      "issue": "重新发设定码",
+      "issue": "重新发，码给我",
       "handOver": "把下面三样发给本人，由本人自己设新密码。",
       "signedOut": "旧密码作废了，{n, plural, =0 {没有登着的设备} other {# 台设备都已退出}}",
       "signedOutPartly": "旧密码作废了，但可能还有设备没退出",
@@ -548,17 +547,24 @@
         "admin": "admin 的密码不能在这里重置：拿到设定码的人就能登录这个账号。",
         "third_party": "用 {provider} 登录，没有密码。",
         "disabled": "这个账号已停用，设了密码也登不进来。",
-        "other": "不能给这个账号发设定码。"
-      }
+        "other": "不能给这个账号发设定码。",
+        "no_email": "没有邮箱：登录只认邮箱，设好密码也登不进来。",
+        "email_unverified": "邮箱没有验证过，设定码交不到本人手里，设好密码也登不进来。"
+      },
+      "resetByMail": "重置密码，码寄给本人",
+      "resetNowByMail": "作废旧密码{n, plural, =0 {} other {，退出 # 台设备}}，码寄给本人",
+      "issueByMail": "重新寄到邮箱",
+      "mailed": "设定码寄到 {email} 了，{hours} 小时内有效",
+      "mailedNote": "本人照信里写的设新密码。"
     },
     "locks": {
       "title": "锁着的",
       "until": "锁到 <at></at>",
-      "account": "{username} 连错太多次",
+      "account": "{email} 连错太多次",
       "address": "从这里登录连错太多次",
       "unlock": "解开",
       "unlocked": "已经解开了",
-      "unknown": "另有 {n} 个登录名也锁着，没有这样的账号。不显示是哪些：可能是误填的密码。"
+      "unknown": "另有 {n} 个填进邮箱那一格的内容也锁着，没有这样的账号。不显示是哪些：可能是误填的密码。"
     },
     "mail": {
       "title": "发信",
@@ -567,13 +573,13 @@
       "failed": "没寄出去 {n} 封",
       "lastSent": "最近一封：{when}",
       "neverSent": "还没有寄出过",
-      "notConfigured": "这个环境没有配置发信：注册、找回、改密码、换邮箱都用不了。",
+      "notConfigured": "这个环境没有配置发信：注册、找回、改密码、验证邮箱都用不了。",
       "unavailable": "暂时取不到",
       "letters": {
         "register": "注册验证码",
         "recovery": "找回密码",
         "passwordCode": "改密码的验证码",
-        "emailCode": "换邮箱的验证码",
+        "emailCode": "验证邮箱的验证码",
         "setupCode": "设定码",
         "existingAccount": "提醒：邮箱已有账号",
         "passwordChanged": "通知：密码已更改",

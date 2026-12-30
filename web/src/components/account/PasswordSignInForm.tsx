@@ -26,8 +26,8 @@ export function PasswordSignInForm({ returnTo, failure, registrationOpen }: {
   }, []);
   const form = useAccountForm({ initial: failure && explainFailure(failure, "signIn"), focusOnAlert: "password" });
   const { busy, submit, post, errorsOf } = form;
-  const signIn = submit("signIn", ["username", "password"], async ({ username, password }) => {
-    await post("/auth/password", { username, password });
+  const signIn = submit("signIn", ["email", "password"], async ({ email, password }) => {
+    await post("/auth/password", { email, password });
     window.location.replace(returnTo);
     return true;
   });
@@ -36,7 +36,7 @@ export function PasswordSignInForm({ returnTo, failure, registrationOpen }: {
     <AccountForm of={form} action="/auth/password" onSubmit={signIn}>
       <input type="hidden" name="return" value={returnTo} />
       {message && !form.alert && <SignInNotice message={message} />}
-      <TextField name="username" label={t("usernameOrEmail")} autoComplete="username" autoCapitalize="none" spellCheck={false} errors={errorsOf("username")} />
+      <TextField name="email" type="email" label={t("email")} autoComplete="username" autoCapitalize="none" spellCheck={false} errors={errorsOf("email")} />
       <PasswordField name="password" label={t("password")} kind="current" errors={errorsOf("password")} />
       <Button type="submit" disabled={busy}>{t("signIn")}</Button>
       <p className="flex justify-between gap-4 text-[0.85rem]">

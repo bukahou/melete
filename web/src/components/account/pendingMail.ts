@@ -2,11 +2,11 @@
  * 寄过验证码、还没填的那一步，记在这个标签页里（sessionStorage）。
  *
  * 为什么要记：去邮箱看验证码时，手机常把这一页从内存里清掉，回来是重新打开的 —— 不记的话要从头填，而且一分钟内寄不了第二封。
- * ⛔ 只记邮箱、用户名与寄出的时刻，不记验证码与密码；不进网址；用完或过期就删。
+ * ⛔ 只记邮箱、名字与寄出的时刻，不记验证码与密码；不进网址；用完或过期就删。
  */
 export interface PendingMail {
   email: string;
-  username?: string;
+  name?: string;
   sentAt: number;
 }
 

@@ -1,7 +1,7 @@
 import type { components } from "./api.gen";
 
 /**
- * 登录、注册、找回、设定密码、改密码、换邮箱没做成时：说什么、说在哪一格下面。
+ * 登录、注册、找回、设定密码、改密码、验证邮箱没做成时：说什么、说在哪一格下面。
  *
  * ⭐ 只看接口给的原因码与数，文字在 messages 的 account.failures / account.problems 里，⛔ 不比对也不显示接口的 message：这里的说法跟着画面走（说在哪一格下面、接着能做什么）。
  * ⭐ 不认识的码（接口以后会加）说通用的一句。
@@ -9,8 +9,8 @@ import type { components } from "./api.gen";
 export type FailureReason = components["schemas"]["AuthFailureReason"];
 type ProblemKind = components["schemas"]["PasswordProblemKind"];
 
-/** 表单里的一格；值就是那一格输入框的 name。username 也用来放「用户名或邮箱」与登录名。 */
-export type FieldName = "username" | "email" | "code" | "password" | "name";
+/** 表单里的一格；值就是那一格输入框的 name。passwordAgain 是新密码再输一次的那格，只在页面上比，⛔ 不交给接口。 */
+export type FieldName = "email" | "code" | "password" | "passwordAgain" | "name";
 
 /** 没做成的是哪一步：同一个原因在不同的步骤里说法不同 */
 export const ACCOUNT_FLOWS = [
@@ -53,6 +53,7 @@ interface Rule {
 
 const GENERIC: Rule = { text: "generic" };
 const UNAVAILABLE: Rule = { text: "unavailable" };
+const NAME: Rule = { text: "name", field: "name" };
 
 /** 接口会给的全部原因码。契约加了新的，这里不写就编译不过 */
 const RULES: Record<FailureReason, Rule> = {
@@ -61,11 +62,11 @@ const RULES: Record<FailureReason, Rule> = {
   account_disabled: { text: "disabled" },
   admission_denied: { text: "registrationClosed" },
   invalid_code: { text: "code", field: "code" },
-  username_taken: { text: "usernameTaken", field: "username" },
+  username_taken: GENERIC, // 名字可以重复，接口不再给
   email_taken: { text: "emailTaken", field: "email" },
   password_rejected: { text: "generic", field: "password" }, // 逐条说，见 PROBLEMS
   invalid_request: GENERIC,
-  invalid_username: { text: "username", field: "username" },
+  invalid_username: GENERIC, // 同上
   invalid_email: { text: "email", field: "email" },
   reauth_required: { text: "reauthRequired" }, // 平时不会显示：页面弹小窗去确认（useReauth）
   flow_expired: GENERIC,
@@ -78,19 +79,22 @@ const RULES: Record<FailureReason, Rule> = {
   delivery_failed: { text: "mail" },
   lookup_unavailable: UNAVAILABLE,
   misconfigured: UNAVAILABLE,
+  email_unchangeable: { text: "emailUnchangeable" },
+  email_unverified: { text: "emailUnverified" },
 };
 
 /** 个别步骤里另有说法 */
 const BY_FLOW: Partial<Record<AccountFlow, Partial<Record<FailureReason, Rule>>>> = {
   signIn: { throttled: { text: "throttled", detail: "throttledDetail" } },
-  // 分不出是登录名不对还是设定码不对，所以不说在某一格下面
+  registerCode: { invalid_request: NAME },
+  register: { invalid_request: NAME },
+  // 分不出是邮箱不对还是设定码不对，所以不说在某一格下面
   setup: { invalid_code: { text: "setupCode", detail: "setupCodeDetail" } },
-  rename: { invalid_request: { text: "name", field: "name" } },
+  rename: { invalid_request: NAME },
   reauth: { invalid_credentials: { text: "password", field: "password" } },
-  emailCode: { invalid_request: { text: "sameEmail", field: "email" } },
   changeEmail: { email_taken: { text: "emailTakenByOther" } },
   createAccount: {
-    email_taken: { text: "emailTakenByOther", field: "email" }, invalid_request: { text: "name", field: "name" }, method_not_allowed: { text: "creationClosed" },
+    email_taken: { text: "emailTakenByOther", field: "email" }, invalid_request: NAME, method_not_allowed: { text: "creationClosed" },
   },
 };
 
@@ -99,13 +103,13 @@ const BY_FLOW: Partial<Record<AccountFlow, Partial<Record<FailureReason, Rule>>>
  * 这几步用的都是一次性的东西，第二次必然失败，而事情其实已经做成。
  */
 const MAYBE_DONE: Partial<Record<AccountFlow, { reasons: FailureReason[]; text: string }>> = {
-  register: { reasons: ["username_taken", "invalid_code"], text: "maybeRegistered" },
+  register: { reasons: ["invalid_code"], text: "maybeRegistered" },
   recovery: { reasons: ["invalid_code"], text: "maybeSet" },
   recoveryLink: { reasons: ["invalid_code"], text: "maybeSet" },
   setup: { reasons: ["invalid_code"], text: "maybeSet" },
   changePassword: { reasons: ["invalid_code"], text: "maybeSet" },
   changeEmail: { reasons: ["invalid_code"], text: "maybeEmailChanged" },
-  createAccount: { reasons: ["username_taken"], text: "maybeCreated" },
+  createAccount: { reasons: ["email_taken"], text: "maybeCreated" },
 };
 
 /** 新密码的每一种问题 → 要不要用到位数 */
@@ -152,6 +156,13 @@ export function failureFromQuery(error: string | undefined, wait: string | undef
   const seconds = /^\d{1,5}$/.test(wait ?? "") ? Number(wait) : undefined;
   return { reason: error, retryAfter: seconds };
 }
+
+/**
+ * 新密码两次输的不一样：在页面上就拦下，不用问接口。第二格还空着的不算（由「没填」去说）。
+ * ⚠️ 前后的空格也是密码的一部分，⛔ 不去掉。
+ */
+export const passwordsDiffer = (password: string, again: string): boolean => again !== "" && password !== again;
+export const PASSWORD_MISMATCH: Explanation = { field: "passwordAgain", lines: [{ key: "failures.passwordMismatch" }] };
 
 /** 邮箱验证码：只留数字。粘贴来的常带空格，日文输入法打出来的是全角 */
 export const readEmailCode = (typed: string): string => typed.normalize("NFKC").replace(/\D/g, "");

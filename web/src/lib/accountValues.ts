@@ -12,7 +12,7 @@ type SetupCodeBlock = components["schemas"]["SetupCodeBlock"];
 
 const REAUTH_METHODS: Record<ReauthMethod, true> = { password: true, third_party: true };
 const SIGN_IN_METHODS: Record<SignInMethod, true> = { password: true, third_party: true };
-const SETUP_CODE_BLOCKS: Record<SetupCodeBlock, true> = { self: true, admin: true, third_party: true, disabled: true };
+const SETUP_CODE_BLOCKS: Record<SetupCodeBlock, true> = { self: true, admin: true, third_party: true, disabled: true, no_email: true, email_unverified: true };
 
 const oneOf = <T extends string>(known: Record<T, true>) => (value: string | undefined): T | null =>
   value !== undefined && Object.hasOwn(known, value) ? (value as T) : null;

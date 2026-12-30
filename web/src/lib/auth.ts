@@ -12,7 +12,7 @@
  *
  * ⭐ 本文件只有认证配置。cookie 的读、写、清、刷新、过期判定全部在 lib/session.ts（门面）+ lib/session-core.ts（纯逻辑），
  *   ⛔ 不要往这里加 cookie 相关的东西。
- * ⭐ 用户名 + 密码的账号开不开，网页这边没有开关：以接口的 GET /auth/options 为准（lib/accountOptions.ts）。
+ * ⭐ 邮箱 + 密码的账号开不开，网页这边没有开关：以接口的 GET /auth/options 为准（lib/accountOptions.ts）。
  */
 
 function required(name: string): string {

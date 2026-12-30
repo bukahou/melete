@@ -14,13 +14,14 @@ import { useAccountForm } from "./useAccountForm";
 import { useReauth } from "./useReauth";
 import { useResendWait } from "./useResendWait";
 
-/** signedIn 为 false = 换好了，但这台要重新登录 */
+/** signedIn 为 false = 验证好了，但这台要重新登录 */
 export interface EmailChanged { email: string; signedIn: boolean }
 
 /**
- * 换邮箱：填新邮箱 → 填新邮箱收到的验证码。登录有一段时间了的，接口会要求先确认是本人（useReauth），确认完接着做。
+ * 验证邮箱：填邮箱 → 填那个邮箱收到的验证码。登录有一段时间了的，接口会要求先确认是本人（useReauth），确认完接着做。
  *
- * 还没有邮箱的是加一个；有、但没验证过的，把原来的地址填好，走的是同样两步。
+ * ⭐ 只有还没验证过的才来得到这里（接口给的 canChangeEmail）：验证过的不能再换。
+ * 还没有邮箱的是加一个；有、但没验证过的，把原来的地址填好，可以在这里改。
  */
 export function EmailPanel({ account, options, onCancel, onDone }: {
   account: AccountOverview; options: AccountOptions; onCancel: () => void; onDone: (changed: EmailChanged) => void;
@@ -30,7 +31,7 @@ export function EmailPanel({ account, options, onCancel, onDone }: {
   const form = useAccountForm();
   const { busy, run, submit, say, unanswered, post, errorsOf } = form;
   const { left, send } = useResendWait(options.code.resendAfter);
-  const { guard, dialog } = useReauth({ username: account.username ?? "", windowSeconds: options.reauthWindow, toDo: "changeEmail" });
+  const { guard, dialog } = useReauth({ email: account.email ?? "", windowSeconds: options.reauthWindow, toDo: "changeEmail" });
   const [address, setAddress] = useState("");
   const [step, setStep] = useState<"address" | "code">("address");
   const verifying = Boolean(account.email) && !account.emailVerified;
@@ -60,7 +61,7 @@ export function EmailPanel({ account, options, onCancel, onDone }: {
     try {
       await guard(async () => { changed = await post<EmailChanged>("/auth/account/email", { code }); });
     } catch (error) {
-      // 上一次没等到回答：可能已经换好了，重新读一遍让人看见。登录失效了的读不了，由登录页去说
+      // 上一次没等到回答：可能已经验证好了，重新读一遍让人看见。登录失效了的读不了，由登录页去说
       if (lost && !(error instanceof AccountRequestError && error.signedOut)) router.refresh();
       throw error;
     }
@@ -68,7 +69,7 @@ export function EmailPanel({ account, options, onCancel, onDone }: {
   });
 
   return (
-    <Panel title={t(verifying ? "emailPanel.verifyTitle" : account.email ? "emailPanel.title" : "emailPanel.addTitle")}>
+    <Panel title={t(verifying ? "emailPanel.verifyTitle" : "emailPanel.addTitle")}>
       {step === "address" ? (
         <AccountForm key="address" of={form} onSubmit={askForCode}>
           <TextField name="email" type="email" label={t(verifying ? "email" : "emailPanel.newEmail")} defaultValue={address || (verifying ? account.email : "")} autoComplete="email"
@@ -80,7 +81,7 @@ export function EmailPanel({ account, options, onCancel, onDone }: {
           <SentTo email={address} onChange={() => { say(null); setStep("address"); }} />
           <CodeField errors={errorsOf("code")} />
           <ResendHint left={left} busy={busy} onResend={resend} />
-          <SubmitOrCancel busy={busy} submit={t(verifying ? "emailPanel.verifySubmit" : "emailPanel.submit")} onCancel={onCancel} />
+          <SubmitOrCancel busy={busy} submit={t("emailPanel.verifySubmit")} onCancel={onCancel} />
         </AccountForm>
       )}
       {dialog}

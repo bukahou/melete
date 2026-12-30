@@ -6,14 +6,14 @@ import type { SetupCode } from "@/lib/claims";
 import { Button } from "@/components/account/buttons";
 
 /**
- * 发给本人的三样：登录名、设定码、设定页。
+ * 发给本人的三样：邮箱、设定码、设定页。
  *
  * ⭐ 码只在这里、只显示这一次：只在这个组件的内存里，⛔ 不进网址、浏览器存储与日志。刷新、离开就没有了，要看就重新发一个。
  */
 export function SetupCodeCard({ code }: { code: SetupCode }) {
   const t = useTranslations("admin.setupCode");
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
-  const rows: [string, string][] = [[t("loginName"), code.username], [t("code"), code.code], [t("page"), code.setupUrl]];
+  const rows: [string, string][] = [[t("email"), code.email], [t("code"), code.code], [t("page"), code.setupUrl]];
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(rows.map(([label, value]) => `${label}: ${value}`).join("\n"));

@@ -12,7 +12,7 @@ import { POST } from "./route";
 
 const SITE = "https://web.example.test";
 const TOKENS = { accessToken: "acc", refreshToken: "ref", expiresIn: 900, accountId: "id", display: "我" };
-const FIELDS = { username: "me", password: "pw", return: "/banks" };
+const FIELDS = { email: "me@example.test", password: "pw", return: "/banks" };
 
 /** 没有脚本时：浏览器直接提交表单 */
 const submit = (fields: Record<string, string> = {}, headers: Record<string, string> = {}) =>
@@ -63,7 +63,7 @@ describe("用密码登录", () => {
     answer(200, TOKENS);
     jar.set("__Host-melete_device", "device-0");
     const res = await submit({}, { "cf-connecting-ip": "203.0.113.7", "user-agent": "UA" });
-    expect(sentBody()).toEqual({ username: "me", password: "pw", deviceInfo: "UA", deviceCredential: "device-0" });
+    expect(sentBody()).toEqual({ email: "me@example.test", password: "pw", deviceInfo: "UA", deviceCredential: "device-0" });
     expect(new Headers(api.mock.calls[0][1]?.headers).get("cf-connecting-ip")).toBe("203.0.113.7");
     // 接口没给新的，就不动原来的
     expect(res.headers.getSetCookie().some((c) => c.includes("device"))).toBe(false);

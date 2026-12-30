@@ -12,7 +12,7 @@ export type SignInMessage = (typeof MESSAGES)[number];
 /**
  * 做这一步时接口说登录已经失效，去登录页要说哪一句。
  *
- * 改密码、换邮箱做成之后，手里的登录就作废了：上一次没等到回答、再交一次却说登录失效，多半是已经做成了，⛔ 不要只说登录过期。
+ * 改密码、验证邮箱做成之后，手里的登录就作废了：上一次没等到回答、再交一次却说登录失效，多半是已经做成了，⛔ 不要只说登录过期。
  * @param retried 上一次做这一步没等到回答
  */
 export function messageWhenSignedOut(flow: AccountFlow, retried: boolean): SignInMessage {
