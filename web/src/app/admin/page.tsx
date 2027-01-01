@@ -68,7 +68,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <button type="submit"
                 className="rounded-lg px-3 py-1.5 text-[0.8rem] font-semibold"
                 style={u.tier === "basic"
-                  ? { background: "var(--color-accent-soft)", color: "var(--color-accent-ink)" }
+                  ? { background: "var(--color-sel)", color: "var(--color-accent-ink)" }
                   : { border: "1px solid var(--color-line)", color: "var(--color-muted)" }}>
           {u.tier === "basic" ? t("upgrade") : t("downgrade")}
         </button>

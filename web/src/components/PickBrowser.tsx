@@ -33,7 +33,7 @@ function Pill({ on, onClick, children, caret }: { on: boolean; onClick: () => vo
       onClick={onClick}
       aria-pressed={on}
       className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[0.85rem] transition-colors ${
-        on ? "border-accent bg-accent font-semibold text-accent-fg" : "border-accent-ink/50 bg-tile text-accent-ink hover:border-accent-ink"
+        on ? "border-level-5 bg-level-5 font-semibold text-on-level-5" : "border-line bg-tile hover:border-muted"
       }`}
     >
       {on && !caret && <Check size={13} strokeWidth={3} />}
@@ -132,7 +132,7 @@ export function PickBrowser({ slug, initial, statuses, tree, ranges, labels, top
         <button type="button" onClick={() => setSeed(seed ? "" : String(Math.floor(Math.random() * 2 ** 31)))}
                 aria-pressed={Boolean(seed)}
                 className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.82rem] transition-colors ${
-                  seed ? "bg-accent-soft font-semibold text-accent-ink" : "text-muted hover:text-accent-ink"}`}>
+                  seed ? "bg-sel font-semibold text-accent-ink" : "text-muted hover:text-accent-ink"}`}>
           <Shuffle size={15} />{seed ? t("pickShuffled") : t("pickShuffle")}
         </button>
       </div>
@@ -155,7 +155,7 @@ export function PickBrowser({ slug, initial, statuses, tree, ranges, labels, top
         )}
         {!failed && total != null && items.length < total && (
           <button type="button" onClick={loadMore}
-                  className="w-full py-3 text-[0.85rem] text-accent-ink hover:bg-accent-soft">
+                  className="w-full py-3 text-[0.85rem] text-accent-ink hover:bg-sel">
             {t("pickMore", { n: total - items.length })}
           </button>
         )}
@@ -192,13 +192,13 @@ export function PickBrowser({ slug, initial, statuses, tree, ranges, labels, top
                 {tree.map((d) => (
                   <li key={d.value}>
                     <button type="button" onClick={() => toggleTag(d.value)}
-                            className="flex w-full items-center gap-3 bg-accent-soft/60 px-5 py-2.5 text-left font-semibold hover:bg-accent-soft">
+                            className="flex w-full items-center gap-3 bg-sel/60 px-5 py-2.5 text-left font-semibold hover:bg-sel">
                       <Box on={tags.includes(d.value)} /><span className="flex-1">{d.label}</span>
                       <span className="text-[0.78rem] font-normal text-muted">{t("questions", { n: d.count })}</span>
                     </button>
                     {d.children.map((c) => (
                       <button key={c.value} type="button" onClick={() => toggleTag(c.value)}
-                              className="flex w-full items-center gap-3 py-2 pl-10 pr-5 text-left text-[0.9rem] hover:bg-accent-soft">
+                              className="flex w-full items-center gap-3 py-2 pl-10 pr-5 text-left text-[0.9rem] hover:bg-sel">
                         <Box on={tags.includes(c.value)} /><span className="flex-1">{c.label}</span>
                         <span className="text-[0.78rem] text-muted">{t("questions", { n: c.count })}</span>
                       </button>
@@ -211,7 +211,7 @@ export function PickBrowser({ slug, initial, statuses, tree, ranges, labels, top
                 {[{ value: "", label: t("pickRangeAll") }, ...ranges].map((r) => (
                   <li key={r.value}>
                     <button type="button" onClick={() => setRange(r.value)}
-                            className="flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-accent-soft">
+                            className="flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-sel">
                       <span aria-hidden className={`flex h-4 w-4 items-center justify-center rounded-full border ${range === r.value ? "border-accent-ink bg-accent-ink text-tile" : "border-muted"}`}>
                         {range === r.value && <Check size={11} strokeWidth={3.5} />}
                       </span>

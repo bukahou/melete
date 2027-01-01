@@ -1,7 +1,7 @@
 import type { getTranslations } from "next-intl/server";
 import type { Grade, Progress } from "@/lib/claims";
 
-/** 首页各部件共用的文案函数（messages 的 dash 一节）。 */
+/** 文案函数（messages 的 dash 一节）。 */
 export type HomeT = Awaited<ReturnType<typeof getTranslations<"dash">>>;
 
 /** 状态词的颜色：过了合格线的两档用 ok，差得不多用 caution，差得远用 warn。 */
@@ -17,7 +17,7 @@ const signed = (points: number) =>
   points > 0 ? `+${points}` : points < 0 ? `−${Math.abs(points)}` : "±0";
 
 /**
- * 合格判定的内容：现在去考预计能对多少，离合格线还有多远。首页的卡片与学习履历页顶部用的是这同一个部件。
+ * 合格判定的内容：现在去考预计能对多少，离合格线还有多远。学习履历页顶部用。
  *
  * ⛔ 这里不算任何数：预计正确率、两条线、还差几个点、与多少天前比，全部由后端给（契约 ScoreEstimate / PassGrade）。
  * 等级只翻译成状态词，⛔ 不显示 A–D 字母。
@@ -83,16 +83,16 @@ function PassRuler({ t, rate, pass, safety, note }: {
 }) {
   return (
     <div className="mt-2.5">
-      <div className="ruler" role="img"
+      <div className="pass-bar" role="img"
            aria-label={rate == null ? t("rulerLabelWaiting", { pass, safety }) : t("rulerLabel", { rate, pass, safety })}>
-        <div className="ruler-track">
-          <span className="ruler-pass" style={{ left: `${pass}%`, right: 0 }} />
-          <span className="ruler-safety" style={{ left: `${safety}%`, right: 0 }} />
-          {rate != null && <span className="ruler-fill" style={{ width: `${rate}%` }} />}
+        <div className="pass-bar-track">
+          <span className="pass-bar-pass" style={{ left: `${pass}%`, right: 0 }} />
+          <span className="pass-bar-safety" style={{ left: `${safety}%`, right: 0 }} />
+          {rate != null && <span className="pass-bar-fill" style={{ width: `${rate}%` }} />}
         </div>
-        <span className="ruler-tick" style={{ left: `${pass}%` }} />
-        <span className="ruler-tick" style={{ left: `${safety}%` }} />
-        {rate != null && <span className="ruler-mark" style={{ left: `${rate}%` }} />}
+        <span className="pass-bar-tick" style={{ left: `${pass}%` }} />
+        <span className="pass-bar-tick" style={{ left: `${safety}%` }} />
+        {rate != null && <span className="pass-bar-mark" style={{ left: `${rate}%` }} />}
       </div>
       <div className="grid text-[0.75rem] leading-normal tabular-nums [&>*]:col-start-1 [&>*]:row-start-1">
         {/* 从 0 到合格线这一段：右端是线名，左端是「还差几个点」 */}

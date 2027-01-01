@@ -67,7 +67,7 @@ export default async function GlossaryPage({
         {rest.length > 0 && (
           <section className="mt-6">
             <Link href={more ? categoryHref(slug, c) : `${categoryHref(slug, c)}&more=1`} scroll={false} replace
-                  className="band flex items-center gap-3 font-normal transition-colors hover:bg-accent-soft">
+                  className="band flex items-center gap-3 font-normal transition-colors hover:bg-sel">
               <ChevronRight size={15} className={`text-muted transition-transform ${more ? "rotate-90" : ""}`} />
               <span className="flex-1 text-[0.92rem]">{t("rest", { n: rest.length })}</span>
               <span className="text-[0.72rem] text-muted">{t("restNote")}</span>
@@ -97,7 +97,7 @@ export default async function GlossaryPage({
                 {s.heading && <div className="band flex items-center">{s.heading}</div>}
                 {s.rows.map((r) => (
                   <Link key={r.category} href={categoryHref(slug, r.category)}
-                        className="mx-2 flex min-h-14 items-center gap-3 border-b border-line-2 pl-5 pr-2 transition-colors hover:bg-accent-soft">
+                        className="mx-2 flex min-h-14 items-center gap-3 border-b border-line-2 pl-5 pr-2 transition-colors hover:bg-sel">
                     <span className="min-w-0 flex-1 truncate text-[0.97rem]">{r.label}</span>
                     <span className="shrink-0 text-[0.84rem] text-muted tabular-nums">{t("count", { n: r.count })}</span>
                   </Link>

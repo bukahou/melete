@@ -1,262 +1,188 @@
 @import "tailwindcss";
+@import "./styles/frame.css" layer(components);
+@import "./styles/home.css" layer(components);
+@import "./styles/quiz.css" layer(components);
 
 /*
- * Melete 设计系统（2026-10-08 改版：层级优先）。
+ * Melete 的设计变量与公用部件。各块画面自己的样式在 styles/ 下：frame 外框、home 首页、quiz 做题。
  *
- * ⭐ 改版起因（用户原话）：「一眼望去有点视觉疲劳…找不到重点」。根因是层级：
- *   旧版每个标题、每个数字都用最粗的衬线，每块面板都有同样的边框 ——
- *   所有东西都是重点 = 没有重点。深色底再把亮字的「喊声」放大一档。
+ * 改任何页面前先对照：
+ *   1. 实底的强调色（accent）一屏最多一处，只给「最该点」的那一个；其余能点的用 accent-ink 的文字或描边
+ *   2. 内容直接放在页面底上，用留白、细线（line）与粗线（rule）分区；白底（paper）只给要填、要点、要读的块
+ *   3. 界面文字一律无衬线、字重 ≤ 600；数字与英文用窄体（.num），不靠加粗喊
+ *   4. 掌握得怎样用 level-1 … level-5 由浅到深；对错用 ok / warn。⛔ 两套不混用，⛔ 都不拿来当强调色
  *
- * 三条规则（改任何页面前先对照）：
- *   1. 强调色（accent）只给「能点、且最该点」的东西 —— 一屏最多一处实底
- *   2. 界面文字一律无衬线、字重 ≤ 600；数字小而安静，统计只是交代现状
- *   3. 浅青只做外框（2026-10-21 起，#41）：内容放在一整张近白的纸上（components/Page）；
- *      纸面上用白条（.band）+ 细线行分区 —— ⛔ 不在纸上放卡片、⛔ 不画面板边框。
- *      例外：首页仪表盘暂沿用「浅青底 + 白卡片」（it-pass 的首页也是这样）
- *
- * 深浅色：默认浅色；设置里可选 浅 / 深 / 跟随系统（cookie melete_theme → <html data-theme>）。
- * 来源三色（题库 / 社区 / AI）与状态色沿用旧版已验证的值，⛔ 不拿来当强调色。
+ * 颜色只在这里定义。light-dark(浅, 深) 看的是 color-scheme，由 <html data-theme> 定；
+ * 「跟随系统」就是两种都声明、让浏览器挑，⛔ 不再把深色的值抄第二遍。
  */
 
 @theme {
-  /* ⭐ 2026-10-08（二版）：版式参照 it-pass —— 浅彩色整页铺底 + 左侧栏 + 近白卡片 + 白底描边按钮。
-     颜色用浅青（用户裁定）：⛔ 不用 it-pass 的绿 —— 绿 = 答对；且公开作品集与商业产品同色像仿制。 */
-  --color-surface: #e3f0f0;   /* 页面底：浅青 */
-  --color-rail: #d2e6e7;      /* 左侧栏：比页面深一档 */
-  --color-raise: #f5fafa;     /* 卡片：近白带青 */
-  --color-tile: #ffffff;      /* 卡片里的按钮、纸面上的白条：纯白，比卡片 / 纸再亮一档 */
-  --color-sheet: #f7fbfb;     /* 纸（#41）：除首页外，内容一律放在这张纸上 */
-  --color-ink: #1e2a32;
-  --color-muted: #5a6a72;
-  --color-line: #cfe0e1;
-  --color-line-2: #e2eded;   /* 列表行分隔，比外框更淡 */
+  /* 手机与电脑的分界 = 外框换样子的那一条（侧栏 ↔ 底部标签栏），两处必须是同一个数 */
+  --breakpoint-md: 53.8125rem; /* 861px */
 
-  /* 强调色：偏青的蓝。⛔ 不用绿（绿 = 答对）、不用社区蓝（来源色） */
-  --color-accent: #0b7285;      /* 实底 */
-  --color-accent-fg: #ffffff;   /* 实底上的字 */
-  --color-accent-ink: #0b7285;  /* 图标 / 文字 / 描边。浅色下与实底同色，深色下更亮 */
-  --color-accent-soft: #d5ebee; /* 图标底、选中态、侧栏当前项 */
+  --color-surface: light-dark(#f2f5f4, #0d1b1f);
+  --color-paper: light-dark(#ffffff, #14272c);
+  --color-ink: light-dark(#12262b, #dde8e7);
+  --color-mid: light-dark(#3a5056, #b3c5c6);
+  --color-muted: light-dark(#53686d, #8ea6aa);
+  --color-line: light-dark(#d3dddb, #233b41);
+  --color-rule: light-dark(#12262b, #8ea6aa);
+  --color-sel: light-dark(#dfebea, #1a343a);   /* 选中、悬停的底 */
+  --color-cell: light-dark(#e4ebe9, #1b3137);  /* 空槽：横条、方格、分段控件 */
 
-  /* 答案主张的来源三色（categorical，已验证） */
-  --color-src-bank: #b45f17;
-  --color-src-community: #2e66b8;
-  --color-src-ai: #a83578;
+  /* 深色的外框：侧栏、手机底栏、做题页顶栏。浅色外观下也是深的 */
+  --color-deep: light-dark(#10323a, #081417);
+  --color-deep-2: light-dark(#1b434c, #15292f);
+  --color-on-deep: light-dark(#d8e6e6, #c6d6d7);
+  --color-on-deep-soft: light-dark(#93aeb2, #7f989c);
+  --color-on-deep-line: light-dark(#2b515a, #20393f);
 
-  /* 状态色（status，不与来源色混用）。caution = 差一点：介于 ok 与 warn 之间，⛔ 不拿题库来源的赭色顶替 */
-  --color-ok: #337a4d;
-  --color-caution: #a3540f;
-  --color-warn: #b3402e;
-  --color-track: #d9e6e7;     /* 横条的空槽 */
+  --color-accent: light-dark(#a85917, #b4611b);       /* 实底 */
+  --color-accent-hi: light-dark(#96500f, #c56e25);    /* 实底，悬停 */
+  --color-accent-fg: #ffffff;                         /* 实底上的字 */
+  --color-accent-ink: light-dark(#a0530f, #e89a56);   /* 文字、图标、描边 */
+  --color-accent-wash: light-dark(#f3e6d8, #33261a);  /* 提示条的底 */
+  --color-spark: #e0904a;                             /* 焦点框；深色外框上的当前项与进度 */
 
-  /* 主操作 = 强调色（旧代码里的 cta 全部跟着变） */
-  --color-cta: var(--color-accent);
-  --color-cta-fg: var(--color-accent-fg);
+  /* 掌握档位：0 没做过（斜纹），1 常错 … 5 拿稳了；on-level 是写在上面的字 */
+  --color-level-0: light-dark(#ffffff, #0f2025);
+  --color-hatch: light-dark(#d9e4e2, #223a40);
+  --color-level-1: light-dark(#d3e4e3, #1c3a40);
+  --color-level-2: light-dark(#a5c8c8, #25565d);
+  --color-level-3: light-dark(#6ba3a6, #36808a);
+  --color-level-4: light-dark(#35767d, #62b0b5);
+  --color-level-5: light-dark(#0f4a54, #a8dcd9);
+  --color-on-level-1: light-dark(#12262b, #cfe0e0);
+  --color-on-level-2: light-dark(#12262b, #e2eeee);
+  --color-on-level-3: light-dark(#0c1e22, #ffffff);
+  --color-on-level-4: light-dark(#ffffff, #07191d);
+  --color-on-level-5: light-dark(#ffffff, #07191d);
 
-  --font-serif: var(--font-noto-serif), "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
-  --font-mono-x: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  /* 状态。caution = 差一点：介于 ok 与 warn 之间 */
+  --color-ok: light-dark(#2c7048, #3f9a68);
+  --color-warn: light-dark(#ab3a29, #d3604c);
+  --color-warn-wash: light-dark(#f8e9e6, #33211f);
+  --color-caution: var(--color-accent-ink);
+
+  --font-ui: "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-num: var(--font-barlow), var(--font-ui);
 }
 
-/*
- * 深色：⚠️ 不是把浅色反过来。正文对比 ~11:1（旧版 12.7:1 偏刺）；
- * ⚠️ 实底与图标色在深色下必须分开：亮青实底实测是刺眼点 ——
- *   实底取沉的 #1a6e7d（字 5.3:1），图标 / 文字取亮的 #5fc0d2。
- * 两处定义同一组值：显式选深色 / 选「跟随系统」且系统为深色。
- */
-:root[data-theme="dark"] {
-  --color-surface: #121a1c;
-  --color-rail: #0e1517;
-  --color-raise: #182224;
-  --color-tile: #1e2a2c;
-  --color-sheet: #172123;
-  --color-ink: #d3dcdd;
-  --color-muted: #8b9a9e;
-  --color-line: #273436;
-  --color-line-2: #1f2b2d;
-  --color-accent: #1a6e7d;
-  --color-accent-fg: #eaf6f8;
-  --color-accent-ink: #5fc0d2;
-  --color-accent-soft: #19343a;
-  --color-src-bank: #cf7f31;
-  --color-src-community: #6394e0;
-  --color-src-ai: #cf6ba6;
-  --color-ok: #5fae7f;
-  --color-caution: #e09a52;
-  --color-warn: #d9705c;
-  --color-track: #2b393b;
-  color-scheme: dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-theme="system"] {
-    --color-surface: #121a1c;
-    --color-rail: #0e1517;
-    --color-raise: #182224;
-    --color-tile: #1e2a2c;
-  --color-sheet: #172123;
-    --color-ink: #d3dcdd;
-    --color-muted: #8b9a9e;
-    --color-line: #273436;
-    --color-line-2: #1f2b2d;
-    --color-accent: #1a6e7d;
-    --color-accent-fg: #eaf6f8;
-    --color-accent-ink: #5fc0d2;
-    --color-accent-soft: #19343a;
-    --color-src-bank: #cf7f31;
-    --color-src-community: #6394e0;
-    --color-src-ai: #cf6ba6;
-    --color-ok: #5fae7f;
-    --color-caution: #e09a52;
-    --color-warn: #d9705c;
-    --color-track: #2b393b;
-    color-scheme: dark;
-  }
+/* 中日共用大量汉字、字形不同：日文界面要先找日文字体，⛔ 不能落到中文字体上 */
+:lang(ja) {
+  --font-ui: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Noto Sans CJK JP", system-ui, sans-serif;
 }
 
-html { color-scheme: light; }
+html { color-scheme: light; -webkit-text-size-adjust: 100%; }
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="system"] { color-scheme: light dark; }
 
 body {
   background: var(--color-surface);
   color: var(--color-ink);
-  font-family: ui-sans-serif, system-ui, "Noto Sans CJK SC", "PingFang SC",
-               "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font: 400 0.9375rem/1.65 var(--font-ui);
   font-feature-settings: "tnum";
+  text-autospace: normal; /* 中日文与英文、数字之间自动留一点空；不认得的浏览器照旧 */
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-::selection { background: color-mix(in oklab, var(--color-src-community) 25%, transparent); }
+::selection { background: color-mix(in oklab, var(--color-level-3) 35%, transparent); }
 
-/* ---- 排版部件 ---- */
-
-/* eyebrow：节标题。⚠️ 旧版是全大写 + 0.18em 字距 —— 对中日文无意义（没有大小写），
-   只会让汉字之间稀稀拉拉，像报纸版面。改成普通字重的小标题。 */
-.eyebrow {
-  font-size: 0.8125rem;
-  color: var(--color-muted);
-  font-weight: 600;
+@layer base {
+  :focus-visible { outline: 3px solid var(--color-spark); outline-offset: 2px; }
 }
 
-/* display：界面标题与数字。⚠️ 旧版是 900 衬线 —— 全站「喊」的来源（规则 2）。
-   改成无衬线 600；真正需要大的地方由字号决定，⛔ 不靠字重。 */
-.display {
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
-  text-wrap: balance;
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
-/* card：首页仪表盘的卡片，近白卡片浮在浅青底上，⛔ 不画边框。⛔ 纸面上不用（规则 3）—— 纸上分区用 .band */
-.card {
-  background: var(--color-raise);
-  border-radius: 0.875rem;
-}
-
-/* band：纸面上的白条 —— 一节的标题、列表的列头（#41 #42）。⭐ 纸面分区靠白条 + 细线，⛔ 不靠卡片。
-   放在 components 层：页面上的工具类（px-6 等）要能覆盖它 —— 不分层的类会压过所有工具类。 */
+/* ---- 公用部件 ---- */
 @layer components {
-  .band {
-    background: var(--color-tile);
-    min-height: 2.25rem;
-    padding-inline: 1rem;
-    font-size: 0.94rem;
-    font-weight: 600;
+  /* 数字、英文名：窄体 + 等宽数字 */
+  .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+
+  /* 实底按钮：一屏最多一个（规则 1） */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.75rem;
+    min-height: 2.75rem; padding: 0.625rem 1.625rem; border-radius: 0.5625rem;
+    background: var(--color-accent); color: var(--color-accent-fg);
+    font-size: 1rem; font-weight: 600; line-height: 1.4; white-space: nowrap;
   }
-}
+  .btn:hover { background: var(--color-accent-hi); }
+  .btn:disabled { background: var(--color-cell); color: var(--color-muted); }
 
-/* 纸上的 .card = 白块。纸面分区靠白条 + 细线，但有些内容本来就该成块（答案来源三栏、解析、提示条）——
-   它们在纸上用纯白，比纸亮一档；⛔ 不是浮在浅青底上的卡片（那只在首页）。 */
-.sheet .card { background: var(--color-tile); }
+  /* 描边按钮 */
+  .btn-quiet {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    min-height: 2.75rem; padding: 0.375rem 1rem; border-radius: 0.5rem;
+    border: 1.5px solid var(--color-line); background: var(--color-paper);
+    font-size: 0.875rem; font-weight: 500; white-space: nowrap;
+  }
+  .btn-quiet:hover { border-color: var(--color-muted); }
 
-/* tile：卡片里的可点按钮（it-pass 式）—— 白底 + 1px 强调色描边。
-   ⭐ 描边是「这里能点」的信号，所以只给按钮，⛔ 不给卡片。
-   描边用足色（2026-10-23 用户裁定）：之前是 55% 的混色，按钮边界发虚，是「没有 it-pass 利落」的来源之一；
-   it-pass 的按钮与检索框描边都是 100% 品牌色。深色下 --color-accent-ink 本来就是另一个值，不用另调。 */
-.tile {
-  background: var(--color-tile);
-  border: 1px solid var(--color-accent-ink);
-  border-radius: 0.5rem;
-  color: var(--color-accent-ink);
-  transition: background-color .15s;
-}
-.tile:hover { background: color-mix(in oklab, var(--color-accent-soft) 45%, var(--color-tile)); }
+  /* 行内的文字链接。点得到的高度靠上下的内边距撑出来，不占排版的高度 */
+  .text-link { color: var(--color-accent-ink); font-size: 0.875rem; font-weight: 600; padding-block: 0.75rem; margin-block: -0.75rem; }
+  .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 
-/* 入口图标的彩色底块（浅彩色，用户裁定）。⚠️ 纯装饰 —— 身份由旁边的文字给，⛔ 颜色不承载含义 */
-.ico { display: inline-flex; align-items: center; justify-content: center; border-radius: 0.5625rem; }
-.ico-teal   { background: #d5ebee; color: #0b6a7c; }
-.ico-amber  { background: #fbe9cf; color: #a35a0c; }
-.ico-violet { background: #e9e3fa; color: #5f45b8; }
-.ico-rose   { background: #f9e0e8; color: #a8325a; }
-:root[data-theme="dark"] .ico-teal   { background: #183a40; color: #7fd0de; }
-:root[data-theme="dark"] .ico-amber  { background: #3a2c17; color: #f0b56a; }
-:root[data-theme="dark"] .ico-violet { background: #2c2545; color: #b9a6f2; }
-:root[data-theme="dark"] .ico-rose   { background: #3d2029; color: #f09ab6; }
-@media (prefers-color-scheme: dark) {
-  :root[data-theme="system"] .ico-teal   { background: #183a40; color: #7fd0de; }
-  :root[data-theme="system"] .ico-amber  { background: #3a2c17; color: #f0b56a; }
-  :root[data-theme="system"] .ico-violet { background: #2c2545; color: #b9a6f2; }
-  :root[data-theme="system"] .ico-rose   { background: #3d2029; color: #f09ab6; }
-}
+  .section-title { font-size: 1.0625rem; font-weight: 600; line-height: 1.5; }
 
-/* 印刷式强调：赭色荧光衬线 */
-.mark-em {
-  font-style: normal;
-  background: linear-gradient(transparent 64%,
-              color-mix(in oklab, var(--color-src-bank) 32%, transparent) 0);
-  padding: 0 0.06em;
-}
+  /* 横条：空槽 + 一段 */
+  .bar { display: block; height: 6px; background: var(--color-cell); }
+  .bar > span { display: block; height: 100%; background: var(--color-level-4); }
 
-/* 节标题行：文字 + hairline + 序号 */
-.section-rule {
-  display: flex;
-  align-items: baseline;
-  gap: 1rem;
-}
-.section-rule::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid var(--color-line);
-  transform: translateY(-0.35em);
+  /* 提示条 */
+  .note { background: var(--color-accent-wash); border-radius: 0.5rem; padding: 0.5625rem 0.875rem; font-size: 0.875rem; color: var(--color-mid); }
+  .note-warn { background: var(--color-warn-wash); }
 }
 
 /* ---- 解析正文（AI 产出的长文 + markdown 表格）---- */
-.prose-cn { line-height: 1.95; font-size: 0.925rem; }
-.prose-cn p { margin: 0.9em 0; }
-.prose-cn p:first-child { margin-top: 0; }
-.prose-cn table { width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: 0.875em; line-height: 1.6; }
-.prose-cn th, .prose-cn td { border: 1px solid var(--color-line); padding: 0.5rem 0.75rem; text-align: left; }
-.prose-cn th { background: color-mix(in oklab, var(--color-line) 38%, transparent);
-               font-weight: 600; font-size: 0.95em; }
-.prose-cn code { font-family: var(--font-mono-x);
-                 background: color-mix(in oklab, var(--color-line) 55%, transparent);
-                 padding: 0.1em 0.4em; border-radius: 0.25rem; font-size: 0.86em; }
-.prose-cn ul, .prose-cn ol { padding-left: 1.4em; margin: 0.9em 0; }
-.prose-cn li { margin: 0.35em 0; }
-.prose-cn li::marker { color: var(--color-muted); }
-.prose-cn strong { font-weight: 700; }
-.prose-cn blockquote { border-left: 2px solid var(--color-line); padding-left: 1em;
-                       color: var(--color-muted); margin: 0.9em 0; }
+@layer components {
+  .prose-cn { line-height: 1.85; font-size: 0.9375rem; color: var(--color-mid); }
+  .prose-cn p { margin: 0.8em 0; }
+  .prose-cn > :first-child { margin-top: 0; }
+  .prose-cn > :last-child { margin-bottom: 0; }
+  .prose-cn table { display: block; overflow-x: auto; width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: 0.9em; line-height: 1.6; }
+  .prose-cn th, .prose-cn td { border-bottom: 1px solid var(--color-line); padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; }
+  .prose-cn th { border-bottom: 1.5px solid var(--color-rule); font-weight: 600; }
+  .prose-cn code { font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+                   background: var(--color-cell); padding: 0.1em 0.4em; border-radius: 0.25rem; font-size: 0.86em; }
+  .prose-cn pre { overflow-x: auto; margin: 0.8em 0; padding: 0.75rem 1rem; border-radius: 0.5rem; background: var(--color-cell); line-height: 1.7; }
+  .prose-cn pre code { padding: 0; background: none; }
+  .prose-cn ul, .prose-cn ol { padding-left: 1.4em; margin: 0.8em 0; }
+  .prose-cn ul { list-style: disc; }
+  .prose-cn ol { list-style: decimal; }
+  .prose-cn li { margin: 0.35em 0; }
+  .prose-cn li::marker { color: var(--color-muted); }
+  .prose-cn strong { color: var(--color-ink); font-weight: 600; }
+  .prose-cn blockquote { border-left: 2px solid var(--color-line); padding-left: 1em; color: var(--color-muted); margin: 0.8em 0; }
+}
 
-/* ---- 数据部件（dataviz 规范）---- */
+/* ---- 还没改版的页在用的部件（学习履历、练题、用语集、设置、我的、用户管理、登录一族）。改到哪一页就删掉它用的 ---- */
+@theme {
+  --color-raise: var(--color-paper);
+  --color-tile: var(--color-paper);
+  --color-line-2: var(--color-line);
+  --color-track: var(--color-cell);
+}
+@layer components {
+  .display { font-weight: 600; line-height: 1.35; text-wrap: balance; }
+  .card { background: var(--color-paper); border-radius: 0.75rem; }
+  /* 一节的标题、列表的列头：白底一条 */
+  .band { background: var(--color-paper); min-height: 2.25rem; padding-inline: 1rem; font-size: 0.94rem; font-weight: 600; }
+  /* 白底描边的大按钮 */
+  .tile { background: var(--color-paper); border: 1.5px solid var(--color-line); border-radius: 0.75rem; transition: border-color .15s; }
+  .tile:hover { border-color: var(--color-accent); }
+  .mark-em { font-style: normal; background: linear-gradient(transparent 64%, color-mix(in oklab, var(--color-spark) 38%, transparent) 0); padding: 0 0.06em; }
 
-/* 分段占比条：4px 圆角端、段间 2px surface gap */
-.meter { display: flex; height: 10px; border-radius: 4px; overflow: hidden; gap: 2px; }
-.meter > span { height: 100%; }
-.meter > span:first-child { border-radius: 4px 0 0 4px; }
-.meter > span:last-child { border-radius: 0 4px 4px 0; }
-
-/* 合格判定的横条：0–100% 的一根尺，合格线往右是绿色区（过了安全线更深），标记是现在的位置。
-   ⛔ 不用强调色 —— 它不能点。标记外圈用所在的底色（卡片 / 纸）描一圈，压在哪一段上都看得清。 */
-.ruler { position: relative; height: 23px; }
-.ruler-track { position: absolute; inset: 6px 0 auto; height: 10px; border-radius: 5px; overflow: hidden; background: var(--color-track); }
-.ruler-track > span { position: absolute; inset-block: 0; }
-.ruler-pass { background: color-mix(in oklab, var(--color-ok) 34%, var(--color-track)); }
-.ruler-safety { background: color-mix(in oklab, var(--color-ok) 68%, var(--color-track)); }
-.ruler-fill { left: 0; background: color-mix(in oklab, var(--color-ink) 38%, var(--color-track)); }
-.ruler-mark { position: absolute; top: 0; width: 6px; height: 22px; margin-left: -3px; border-radius: 3px;
-              background: var(--color-ink); box-shadow: 0 0 0 2px var(--color-raise); }
-.sheet .ruler-mark { box-shadow: 0 0 0 2px var(--color-sheet); }
-.ruler-tick { position: absolute; top: 16px; width: 1px; height: 7px; background: var(--color-muted); }
-
-/* ---- 学习台部件 ---- */
-.chip { display: inline-block; border: 1px solid var(--color-line); border-radius: 3px; padding: .1rem .55rem; font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--color-muted); }
-.chip-level { color: var(--color-src-bank); border-color: color-mix(in oklab, var(--color-src-bank) 45%, transparent); }
-.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  /* 合格判定的横条（学习履历页）：合格线往右是绿色区，过了安全线更深，标记是现在的位置 */
+  .pass-bar { position: relative; height: 23px; }
+  .pass-bar-track { position: absolute; inset: 6px 0 auto; height: 10px; border-radius: 5px; overflow: hidden; background: var(--color-track); }
+  .pass-bar-track > span { position: absolute; inset-block: 0; }
+  .pass-bar-pass { background: color-mix(in oklab, var(--color-ok) 34%, var(--color-track)); }
+  .pass-bar-safety { background: color-mix(in oklab, var(--color-ok) 68%, var(--color-track)); }
+  .pass-bar-fill { left: 0; background: color-mix(in oklab, var(--color-ink) 38%, var(--color-track)); }
+  .pass-bar-mark { position: absolute; top: 0; width: 6px; height: 22px; margin-left: -3px; border-radius: 3px;
+                   background: var(--color-ink); box-shadow: 0 0 0 2px var(--color-surface); }
+  .pass-bar-tick { position: absolute; top: 16px; width: 1px; height: 7px; background: var(--color-muted); }
+}

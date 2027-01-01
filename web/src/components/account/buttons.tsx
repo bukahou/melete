@@ -14,7 +14,7 @@ function look(kind: Kind, size: Size): string {
   const kinds = {
     solid: "bg-accent text-accent-fg enabled:hover:opacity-90 [a&]:hover:opacity-90",
     danger: "border border-warn bg-tile text-warn enabled:hover:bg-[color-mix(in_oklab,var(--color-warn)_8%,transparent)]",
-    outline: "border border-line bg-tile text-ink enabled:hover:bg-accent-soft [a&]:hover:bg-accent-soft",
+    outline: "border border-line bg-tile text-ink enabled:hover:bg-sel [a&]:hover:bg-sel",
   };
   return `${base} ${sizes[size]} ${kinds[kind]}`;
 }

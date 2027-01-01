@@ -11,7 +11,7 @@ export function UserAvatar({ name, url, size = 36 }: { name: string; url?: strin
   }
   return (
     <span style={{ ...style, fontSize: size * 0.42 }}
-          className="flex shrink-0 items-center justify-center rounded-full bg-accent-soft font-semibold text-accent-ink">
+          className="flex shrink-0 items-center justify-center rounded-full bg-level-4 font-semibold text-on-level-4">
       {Array.from(name)[0] ?? "?"}
     </span>
   );

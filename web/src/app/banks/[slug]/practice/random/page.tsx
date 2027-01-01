@@ -38,7 +38,7 @@ export default async function RandomPage({ params }: { params: Promise<{ slug: s
             href={`/banks/${slug}/practice/random/start?n=${o.n}`}
             className="tile group grid gap-2 p-6"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: "var(--color-accent-soft)", color: "var(--color-accent-ink)" }}><Shuffle size={16} /></span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: "var(--color-sel)", color: "var(--color-accent-ink)" }}><Shuffle size={16} /></span>
             <span className="text-[1.15rem] font-semibold leading-tight">{o.label}</span>
             {o.hint && <span className="text-[0.78rem] text-muted">{o.hint}</span>}
           </Link>

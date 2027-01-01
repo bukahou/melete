@@ -41,8 +41,8 @@ const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 100) : null)
 /** 一根尺：掌握率。⛔ 不画合格线 —— 合格判定只看整体，不分领域（P9 #7）。 */
 function Meter({ rate }: { rate: number | null }) {
   return (
-    <div className="relative h-1.5 rounded-full bg-line-2">
-      {rate != null && <span className="absolute inset-y-0 left-0 rounded-full bg-accent-ink" style={{ width: `${rate}%` }} />}
+    <div className="relative h-1.5 rounded-full bg-cell">
+      {rate != null && <span className="absolute inset-y-0 left-0 rounded-full bg-level-4" style={{ width: `${rate}%` }} />}
     </div>
   );
 }
@@ -58,7 +58,7 @@ function Row({ href, title, sub, done, total, rate, level = 0, t }: {
   const doneOf = t("doneOf", { done, total });
   return (
     <Link href={href}
-          className={`mx-2 flex min-h-14 items-center gap-4 border-b border-line-2 py-2 pr-2 transition-colors hover:bg-accent-soft ${level ? "pl-9" : "pl-5"}`}>
+          className={`mx-2 flex min-h-14 items-center gap-4 border-b border-line-2 py-2 pr-2 transition-colors hover:bg-sel ${level ? "pl-9" : "pl-5"}`}>
       <span className="min-w-0 flex-1">
         <span className={`block truncate ${level ? "text-[0.89rem]" : "text-[0.97rem]"}`}>{title}</span>
         {/* 第二行：桌面只放副标题（考纲权重）；手机再加上「已答」。没有副标题时桌面上不占这一行 */}
@@ -166,7 +166,7 @@ export default async function HistoryOverviewPage({
         })}
         {topics.length > 10 && (
           <Link href={showAll ? `/banks/${slug}` : `/banks/${slug}?all=1`}
-                className="mx-2 block py-3 text-center text-[0.85rem] text-accent-ink hover:bg-accent-soft">
+                className="mx-2 block py-3 text-center text-[0.85rem] text-accent-ink hover:bg-sel">
             {showAll ? t("collapse") : t("showMore", { n: topics.length - 10 })}
           </Link>
         )}

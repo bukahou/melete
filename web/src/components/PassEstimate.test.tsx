@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createTranslator } from "next-intl";
-import ja from "../../messages/ja.json";
-import zh from "../../messages/zh.json";
-import type { Progress } from "../../lib/claims";
+import ja from "../messages/ja.json";
+import zh from "../messages/zh.json";
+import type { Progress } from "../lib/claims";
 import { PassEstimate } from "./PassEstimate";
 
 // 「合格判定」卡的六种状态。比的是界面上读得到的文字与横条位置，⛔ 不比样式类名。
@@ -32,7 +32,7 @@ describe("合格判定卡", () => {
     expect(text).toContain("—");
     expect(text).toContain("65 题");
     expect(ruler).toBe("还没有估计；合格线 72%，安全线 82%");
-    expect(html).not.toContain("ruler-mark");
+    expect(html).not.toContain("pass-bar-mark");
   });
 
   it("离得远", () => {
@@ -92,9 +92,9 @@ describe("合格判定卡", () => {
 
   it("标记与两条线的位置就是后端给的百分比", () => {
     const { html } = render({ rate: 68, remaining: 0 }, passGrade({ grade: "C", passRate: 60, safetyRate: 70 }));
-    expect(html).toMatch(/ruler-mark" style="left:68%"/);
-    expect(html).toMatch(/ruler-tick" style="left:60%"/);
-    expect(html).toMatch(/ruler-tick" style="left:70%"/);
+    expect(html).toMatch(/pass-bar-mark" style="left:68%"/);
+    expect(html).toMatch(/pass-bar-tick" style="left:60%"/);
+    expect(html).toMatch(/pass-bar-tick" style="left:70%"/);
   });
 
   it("日文", () => {

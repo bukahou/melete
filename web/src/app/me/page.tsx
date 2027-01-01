@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
-import { ChevronRight, KeyRound, LogOut, Monitor, Settings, ShieldCheck } from "lucide-react";
+import { Bookmark, BookOpen, ChevronRight, KeyRound, Languages, LogOut, Monitor, Settings, ShieldCheck } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { AccountSection } from "@/components/account/AccountSection";
 import { getAccountAvailability, type AccountOptions } from "@/lib/accountOptions";
 import { ApiError, getAccountOverview, getMyProfile, getSessions, listBanks, type AccountOverview, type Bank, type SessionInfo } from "@/lib/api";
@@ -10,6 +11,8 @@ import { TierPill } from "@/components/admin/TierPill";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Page, Section } from "@/components/Page";
 
+import type { Locale } from "@/i18n/locales";
+
 export const revalidate = 0;
 
 export async function generateMetadata() {
@@ -17,11 +20,10 @@ export async function generateMetadata() {
 }
 
 /**
- * 我的（2026-10-09 用户裁定，P9 #31）：管「这个账号」—— 资料 · 档位 · 登录方式 · 能看的题库 · 登录设备 · 登出。
- * 「设置」只管「这个应用的偏好」（题库 / 语言 / 外观）。
+ * 我的：管「这个账号」—— 资料 · 档位 · 登录方式 · 能看的题库 · 登录设备 · 登出；往下是去设置与用户管理的路。
  *
- * ⭐ 第三方账号的资料来自上游、每次登录同步，这里 ⛔ 不能改；邮箱 + 密码的账号在「登录方式」那一段改名字、密码、邮箱。
- * ⭐ 登出只在这里（这一页唯一的实底按钮）—— 侧栏图标与设置页底部的登出已去掉，同一件事只留一个地方。
+ * 第三方账号的资料来自上游、每次登录同步，这里 ⛔ 不能改；邮箱 + 密码的账号在「登录方式」那一段改名字、密码、邮箱。
+ * 手机底栏放不下用语集与书签，入口在这一页最上面；换语言与版本号也在这里，电脑与手机同一个地方。
  * ⚠️ 登出只登出 Melete。再登录时能不能换一个账号，取决于上游的授权页给不给选。
  */
 const NOTICE: Record<string, { key: string; tone: "ok" | "warn" }> = {
@@ -47,8 +49,8 @@ async function loadSignInMethod(): Promise<SignInMethod> {
 
 export default async function MePage({ searchParams }: { searchParams: Promise<{ n?: string; change?: string }> }) {
   const sp = await searchParams;
-  const [t, account, locale, profile, banks, signIn] = await Promise.all([
-    getTranslations("me"), getTranslations("account"), getLocale(), getMyProfile(), listBanks(), loadSignInMethod(),
+  const [t, nav, account, locale, profile, banks, signIn] = await Promise.all([
+    getTranslations("me"), getTranslations("nav"), getTranslations("account"), getLocale(), getMyProfile(), listBanks(), loadSignInMethod(),
   ]);
   const email = profile.email ?? (signIn.state === "on" ? signIn.account.email : undefined);
   const notice = sp.n ? NOTICE[sp.n] : undefined;
@@ -74,6 +76,11 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
           {t(notice.key)}
         </div>
       )}
+
+      <nav className="mb-7 border-t border-line md:hidden">
+        <NavRow href="/bookmarks" icon={<Bookmark size={16} />} label={nav("bookmarks")} />
+        <NavRow href="/glossary" icon={<BookOpen size={16} />} label={nav("glossary")} />
+      </nav>
 
       {/* 资料：只看，要改的在下面「登录方式」 */}
       <section className="flex items-center gap-4 px-4 pt-1">
@@ -153,29 +160,37 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
         </div>
       </Section>
 
-      {/* 去别处：用户管理（只有 admin）· 设置 —— 电脑与手机都只从这里进（P9 #34），侧栏 / 底栏不单列。
-          ⭐ 这两行是「去别的页」，留着箭头；入口列表（#42）去掉的是「选一组题」那种行上的箭头 */}
-      <nav className="mx-2 mt-8 border-t border-line-2">
-        {profile.tier === "admin" && (
-          <Link href="/admin" className="flex min-h-12 items-center gap-3 border-b border-line-2 pl-3 pr-2 hover:bg-accent-soft">
-            <ShieldCheck size={16} className="text-muted" />
-            <span className="flex-1 text-[0.92rem]">{t("admin")}</span>
-            <ChevronRight size={15} className="text-muted" />
-          </Link>
-        )}
-        <Link href="/settings" className="flex min-h-12 items-center gap-3 border-b border-line-2 pl-3 pr-2 hover:bg-accent-soft">
-          <Settings size={16} className="text-muted" />
-          <span className="flex-1 text-[0.92rem]">{t("settings")}</span>
-          <ChevronRight size={15} className="text-muted" />
-        </Link>
+      <nav className="mt-8 border-t border-line">
+        {profile.tier === "admin" && <NavRow href="/admin" icon={<ShieldCheck size={16} />} label={t("admin")} />}
+        <NavRow href="/settings" icon={<Settings size={16} />} label={t("settings")} />
+        <div className={ROW}>
+          <Languages size={16} className="text-muted" aria-hidden />
+          <span className="flex-1">{t("language")}</span>
+          <LanguageSwitcher current={locale as Locale} />
+        </div>
       </nav>
 
       {/* 登出：这一页唯一的实底按钮 */}
       <a href="/auth/logout"
          className="mt-8 flex items-center justify-center gap-2 rounded-lg py-3 text-[0.92rem] font-semibold transition-opacity hover:opacity-90"
-         style={{ background: "var(--color-cta)", color: "var(--color-cta-fg)" }}>
+         style={{ background: "var(--color-accent)", color: "var(--color-accent-fg)" }}>
         <LogOut size={16} />{t("logout")}
       </a>
+      {/* 版本号 = 镜像的标签：打开页面就知道跑的是哪一版 */}
+      <p className="num mt-5 text-center text-[0.8rem] text-muted">{process.env.APP_VERSION ?? "dev"}</p>
     </Page>
+  );
+}
+
+const ROW = "flex min-h-12 items-center gap-3 border-b border-line px-3";
+
+/** 去别的页的一行。 */
+function NavRow({ href, icon, label }: { href: string; icon: React.ReactNode; label: string }) {
+  return (
+    <Link href={href} className={`${ROW} transition-colors hover:bg-sel`}>
+      <span className="text-muted">{icon}</span>
+      <span className="flex-1">{label}</span>
+      <ChevronRight size={15} className="text-muted" aria-hidden />
+    </Link>
   );
 }

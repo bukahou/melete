@@ -1,0 +1,63 @@
+/* 外框：电脑是左侧栏 + 内容，手机是顶上一条 + 底部标签栏。分界与 --breakpoint-md 同一个数。 */
+.frame { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 100vh; }
+.frame-main { padding: 34px 44px 56px; max-width: 1320px; width: 100%; margin: 0 auto; min-width: 0; }
+
+.side { background: var(--color-deep); color: var(--color-on-deep); padding: 26px 16px 20px; display: flex; flex-direction: column;
+        position: sticky; top: 0; z-index: 10; height: 100vh; } /* ⛔ 不加 overflow：换题库的菜单要伸出侧栏 */
+@media (height < 520px) { .side { position: static; height: auto; } }
+.brand { display: flex; align-items: center; gap: 11px; padding: 0 8px; font: 600 21px/1 var(--font-num); }
+.side .brand { color: #fff; }
+.side .brand img, .quiz-bar img { filter: brightness(1.4); }
+
+.side-nav { display: grid; gap: 2px; }
+.side-nav a, .side-me { display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 7px; font-size: 14.5px; }
+.side-nav svg { color: var(--color-on-deep-soft); }
+.side-nav a:hover, .side-me:hover { background: var(--color-deep-2); }
+.side-nav a[aria-current], .side-me[aria-current] { background: var(--color-deep-2); color: #fff; font-weight: 600; }
+.side-nav a[aria-current] svg { color: var(--color-spark); }
+.side-me { margin-top: auto; padding: 8px; gap: 10px; font-size: 14px; }
+
+/* 正在学哪个题库，点开能换 */
+.bank { position: relative; }
+.bank-label { display: block; font-size: 12.5px; color: var(--color-on-deep-soft); }
+.bank-current { display: flex; justify-content: space-between; align-items: center; gap: 6px; width: 100%; min-height: 32px;
+                font: 600 19px/1.35 var(--font-num); text-align: left; }
+.side .bank { margin: 28px 0 14px; padding: 0 8px; }
+.side .bank-current { color: #fff; }
+.bank-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: 244px; padding: 6px; border-radius: 9px;
+             background: var(--color-paper); color: var(--color-ink); box-shadow: 0 10px 34px rgb(6 24 29 / .32); }
+.bank-menu button { display: block; width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 6px; text-align: left; line-height: 1.45; }
+.bank-menu button:hover { background: var(--color-sel); }
+.bank-menu b { display: block; font: 600 16px/1.35 var(--font-num); }
+.bank-menu small { display: block; color: var(--color-muted); font-size: 12.5px; }
+
+/* 查术语 */
+.side-find { display: flex; align-items: center; gap: 8px; margin: 0 8px 18px; border-bottom: 1px solid var(--color-on-deep-line); color: var(--color-on-deep-soft); }
+.side-find:focus-within { border-color: var(--color-spark); }
+.side-find input { flex: 1; min-width: 0; padding: 7px 0; background: none; outline: none; font-size: 14px; color: #fff; }
+.side-find input::placeholder { color: var(--color-on-deep-soft); }
+.side-find input::-webkit-search-cancel-button { display: none; }
+
+kbd { font: 500 13px/1.5 var(--font-num); border: 1px solid var(--color-line); border-radius: 4px; padding: 1px 7px; }
+.side-find kbd { border-color: var(--color-on-deep-line); }
+
+.mobile-bar, .tabs { display: none; }
+
+@media (width < 861px) {
+  .frame { display: block; }
+  .side { display: none; }
+  .frame-main { padding: 18px 18px calc(104px + env(safe-area-inset-bottom)); }
+
+  .mobile-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+  .mobile-bar .brand { padding: 0; min-height: 44px; font-size: 19px; }
+  .mobile-bar .bank { min-width: 0; }
+  .mobile-bar .bank-label { display: none; }
+  .mobile-bar .bank-current { min-height: 44px; font-size: 17px; }
+  .mobile-bar .bank-menu { left: auto; right: 0; }
+
+  .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; inset: auto 0 0; z-index: 20;
+          padding: 7px 4px calc(7px + env(safe-area-inset-bottom)); background: var(--color-deep); color: var(--color-on-deep-soft); }
+  .tabs a { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 44px; font-size: 12px; line-height: 1.5; }
+  .tabs a[aria-current] { color: #fff; font-weight: 600; }
+  .tabs a[aria-current] svg { color: var(--color-spark); }
+}

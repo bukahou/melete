@@ -76,7 +76,7 @@ export default async function TermPage({
       <Section title={t("history")} side={total > shown ? t("shownOf", { shown, total }) : t("inQuestions", { n: total })}>
         {term.questions.slice(0, shown).map((q) => (
           <Link key={q.id} href={`/questions/${q.id}`}
-                className="mx-2 flex min-h-14 items-center gap-4 border-b border-line-2 py-2 pl-3 pr-2 transition-colors hover:bg-accent-soft">
+                className="mx-2 flex min-h-14 items-center gap-4 border-b border-line-2 py-2 pl-3 pr-2 transition-colors hover:bg-sel">
             <span className="w-24 shrink-0 text-[0.86rem] sm:w-auto sm:min-w-24">
               {q.session && <span className="block text-[0.7rem] text-muted sm:whitespace-nowrap">{sessionLabel(bank.meta, q.session, locale)}</span>}
               <span className="tabular-nums">#{q.externalNo}</span>
@@ -86,7 +86,7 @@ export default async function TermPage({
         ))}
         {more > 0 && (
           <Link href={`/banks/${slug}/glossary/${id}?n=${shown + HISTORY_PAGE}`} scroll={false} replace
-                className="mx-2 flex items-center justify-center gap-1 py-3 text-[0.85rem] text-accent-ink hover:bg-accent-soft">
+                className="mx-2 flex items-center justify-center gap-1 py-3 text-[0.85rem] text-accent-ink hover:bg-sel">
             <ChevronDown size={15} />{t("showMore", { n: more })}
           </Link>
         )}
