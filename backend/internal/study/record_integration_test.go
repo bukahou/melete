@@ -330,7 +330,7 @@ func TestLoadProgressDueCountIntegration(t *testing.T) {
 	svc := NewService(db, question.NewMySQLRepository(db))
 
 	// ⚠️ 同时断言【其它字段】。LoadProgress 有 4 个占位符，
-	// 只断言 dueCount 的话，占位符整体错位（把 slug 绑到 latestAttempt 的
+	// 只断言 dueCount 的话，占位符整体错位（把 slug 绑到 LatestAttempts 的
 	// user_id 上）会让 seen/correct/wrong 全变 0 而 dueCount 恰好还对 ——
 	// 2026-09-04 变异测试实测：那个变异在只查 dueCount 的版本下完全不红。
 	must := func(wantDue, wantSeen int, when string) {

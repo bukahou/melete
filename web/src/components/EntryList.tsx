@@ -61,7 +61,7 @@ export function EntryHead({ title, href, stats, columns }: {
   );
   const cls = `band ${GRID} [&:not(:first-child)]:mt-4`;
   return href
-    ? <Link href={href} className={`${cls} transition-colors hover:bg-accent-soft ${FOCUS}`}>{body}</Link>
+    ? <Link href={href} className={`${cls} transition-colors hover:bg-sel ${FOCUS}`}>{body}</Link>
     : <div className={cls}>{body}</div>;
 }
 
@@ -83,7 +83,7 @@ export function EntryRow({ href, title, stats, level = 1 }: {
     ? "min-h-[2.875rem] pl-8 text-[0.89rem] sm:pl-11"
     : "min-h-14 pl-5 text-[0.97rem]";
   return (
-    <Link href={href} className={`${GRID} ${size} mx-2 border-b border-line-2 pr-2 transition-colors hover:bg-accent-soft ${FOCUS}`}>
+    <Link href={href} className={`${GRID} ${size} mx-2 border-b border-line-2 pr-2 transition-colors hover:bg-sel ${FOCUS}`}>
       <span className="min-w-0 py-2 leading-snug">{title}</span>
       <Cells stats={stats} />
     </Link>

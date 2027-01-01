@@ -1,0 +1,77 @@
+"""
+bank.meta 的组装：题库的自描述展示元数据 —— 标签轴叫什么、考纲权重、及格线、考点怎么分组与称呼。
+
+前端不得写死这些词，换一个题库只有这里不同。键名用 camelCase，与 OpenAPI 的 BankMeta 对齐，后端不做二次映射。
+只用标准库、不碰数据库，所以能在 CI 里测；写进库是 load.py 的事。
+"""
+import json
+from pathlib import Path
+
+
+def bank_meta(spec: dict, spec_dir: Path) -> dict:
+    """由题库的 enrich_spec 组装 bank.meta。spec 里没有的项写成 None。"""
+    families, short_names = topic_families(spec, spec_dir)
+    # enrichment_field 是导入侧的私事，不进 meta
+    tag_types = {t: {k: v for k, v in m.items() if k != "enrichment_field"}
+                 for t, m in spec.get("tag_types", {}).items()}
+    return {
+        "shortName": spec.get("short_name"),           # 侧栏这种窄地方显示的名字；没有就显示全名
+        "tagTypes": tag_types,
+        "passScore": spec.get("pass_score"),
+        "maxScore": spec.get("max_score"),
+        "domains": spec.get("domains", {}),
+        # 合格判断的分档规则（含安全线的公式）只在后端 passgrade 包里有一份；
+        # 这里只透传题库显式指定的安全线，没写就不写，由后端按公式算。
+        "safetyRate": spec.get("safety_rate"),
+        "examQuestions": spec.get("exam_questions"),   # 给合格等级前至少要做满一场考试的题数
+        "groupSize": spec.get("group_size"),           # 顺序练习按多少题一组
+        "topicTree": topic_tree(spec),
+        "topicFamilies": families,
+        "topicShortNames": short_names,
+        # 卷子（question.session）的显示名：session 是给机器的键，人要看「令和8年度」
+        "sessionLabels": spec.get("session_labels"),
+    }
+
+
+def topic_tree(spec: dict) -> list | None:
+    """
+    domain › 分组 › topic 的展示树。
+
+    题目只挂叶子 topic；「分组」不是标签，选中它 = 展开成它下面那几个 topic 去查，
+    分组正确率由应用层把这几个 topic 加起来。
+    为什么不给 tag 加 parent_id：topic 只在部分题库里构成树 —— AWS 的服务横跨多个
+    考纲域，根本不是树；而且那会多出第四种 tag 角色，前后端每个按 type 分支的地方都要认识它。
+
+    来源是 spec 的封闭词表 topic_vocabulary（field = 所属 domain，major = 分组）。
+    词表里有、题目没用到的 topic 照样列出 —— 树描述的是考纲，不是题目分布。
+    没有词表、或词表不带 major 的题库 ⇒ None，界面平铺。
+    """
+    vocab = spec.get("topic_vocabulary") or []
+    if not vocab or not all(v.get("major") for v in vocab):
+        return None
+    tree: dict[str, dict[str, list[str]]] = {}
+    for v in sorted(vocab, key=lambda v: v["id"]):
+        tree.setdefault(f"domain-{v['field']}", {}).setdefault(v["major"], []).append(v["name"])
+    return [{"domain": d, "groups": [{"name": g, "topics": ts} for g, ts in groups.items()]}
+            for d, groups in tree.items()]
+
+
+def topic_families(spec: dict, spec_dir: Path) -> tuple[list | None, dict | None]:
+    """
+    topic 的「大类」与短名。大类与 topic_tree 是两回事：
+    树挂在考纲域下（IPA），大类不属于任何域 —— AWS 的服务横跨多个考纲域，只能这样分。
+
+    来源是 spec 的 topic_families：一个相对 spec 目录的文件路径（AWS 两个题库共用一份）。
+    没有 ⇒ 都是 None，界面不分大类。
+    """
+    ref = spec.get("topic_families")
+    if not ref:
+        return None, None
+    doc = json.loads((spec_dir / ref).read_text(encoding="utf-8"))
+    families, short_names = doc["families"], doc.get("short_names")
+    # 短名按考点的名字对：写错一个字就永远用不上，而界面上看不出来，所以组装时就拦下
+    known = {t for f in families for t in f["topics"]}
+    unknown = sorted(set(short_names or {}) - known)
+    if unknown:
+        raise ValueError(f"short_names 里有大类表里没有的考点：{', '.join(unknown)}")
+    return families, short_names

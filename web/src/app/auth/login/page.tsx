@@ -57,7 +57,7 @@ export default async function LoginPage({
       <a
         href={`/auth/akasha?return=${encodeURIComponent(returnTo)}`}
         className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg py-3 text-[0.92rem] font-semibold transition-opacity hover:opacity-90"
-        style={{ background: "var(--color-cta)", color: "var(--color-cta-fg)" }}
+        style={{ background: "var(--color-accent)", color: "var(--color-accent-fg)" }}
       >
         {password ? <GoogleMark /> : <KeyRound size={15} />}
         {t("thirdParty")}

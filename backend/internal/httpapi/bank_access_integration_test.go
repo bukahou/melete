@@ -119,6 +119,9 @@ func TestBankAccessIntegration(t *testing.T) {
 		{"GET /banks/{slug}/questions/summary", func(c context.Context) (any, error) {
 			return srv.SummarizeQuestions(c, api.SummarizeQuestionsRequestObject{Slug: slug})
 		}},
+		{"GET /banks/{slug}/questions/status", func(c context.Context) (any, error) {
+			return srv.ListQuestionStatuses(c, api.ListQuestionStatusesRequestObject{Slug: slug})
+		}},
 		{"GET /banks/{slug}/terms", func(c context.Context) (any, error) { return srv.ListTerms(c, api.ListTermsRequestObject{Slug: slug}) }},
 		{"GET /terms/{id}", func(c context.Context) (any, error) { return srv.GetTerm(c, api.GetTermRequestObject{Id: termID}) }},
 		{"GET /questions/{id}", func(c context.Context) (any, error) { return srv.GetQuestion(c, api.GetQuestionRequestObject{Id: qid}) }},
@@ -137,6 +140,9 @@ func TestBankAccessIntegration(t *testing.T) {
 		{"GET /me/tag-stats?bank=", func(c context.Context) (any, error) {
 			return srv.GetMyTagStats(c, api.GetMyTagStatsRequestObject{Params: api.GetMyTagStatsParams{Bank: sp, Type: api.GetMyTagStatsParamsTypeDomain}})
 		}},
+		{"GET /me/topic-map?bank=", func(c context.Context) (any, error) {
+			return srv.GetMyTopicMap(c, api.GetMyTopicMapRequestObject{Params: api.GetMyTopicMapParams{Bank: sp}})
+		}},
 		{"GET /me/activity?bank=", func(c context.Context) (any, error) {
 			return srv.GetMyActivity(c, api.GetMyActivityRequestObject{Params: api.GetMyActivityParams{Bank: sp}})
 		}},
@@ -154,7 +160,7 @@ func TestBankAccessIntegration(t *testing.T) {
 			api.GetQuestion404JSONResponse, api.AddBookmark404JSONResponse, api.RemoveBookmark404JSONResponse,
 			api.RecordAttempt404JSONResponse, api.RateAttempt404JSONResponse, api.GetMyProgress404JSONResponse,
 			api.GetMyTagStats404JSONResponse, api.GetMyActivity404JSONResponse, api.GetMyResume404JSONResponse,
-			api.ChooseMyBank404JSONResponse:
+			api.ChooseMyBank404JSONResponse, api.ListQuestionStatuses404JSONResponse, api.GetMyTopicMap404JSONResponse:
 			return true
 		}
 		return false
@@ -162,6 +168,14 @@ func TestBankAccessIntegration(t *testing.T) {
 
 	// ① 高级用户：每一个都拿得到（顺带留下一条作答，给 ③ 的 PATCH /attempts 用）
 	advCtx := as(adv)
+	progressIs := func(step string, seen, unseen int) {
+		t.Helper()
+		resp, err := srv.GetMyProgress(advCtx, api.GetMyProgressRequestObject{Params: api.GetMyProgressParams{Bank: sp}})
+		if p, ok := resp.(api.GetMyProgress200JSONResponse); err != nil || !ok || p.SeenCount != seen || p.UnseenCount != unseen {
+			t.Fatalf("%s：应是做过 %d、没做过 %d，得到 %+v（%v）", step, seen, unseen, resp, err)
+		}
+	}
+	progressIs("作答之前", 0, 1)
 	for _, p := range probes {
 		resp, err := p.call(advCtx)
 		if err != nil {
@@ -174,6 +188,7 @@ func TestBankAccessIntegration(t *testing.T) {
 			attemptID = *r.AttemptId
 		}
 	}
+	progressIs("作答之后", 1, 0)
 	if banks, _ := srv.ListBanks(advCtx, api.ListBanksRequestObject{}); !containsBank(banks, slug) {
 		t.Fatal("高级用户的题库列表里应有私有题库")
 	}

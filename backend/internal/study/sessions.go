@@ -98,7 +98,7 @@ func (s *service) LoadRecentSessions(ctx context.Context, accountID userid.UserI
 		JOIN question q ON q.id = a.question_id
 		JOIN bank b     ON b.id = q.bank_id
 		WHERE a.user_id = ? AND `+scope.BankFilter("b")+`
-		ORDER BY a.id DESC LIMIT 300`, accountID)
+		ORDER BY a.created_at DESC, a.id DESC LIMIT 300`, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("查询最近作答: %w", err)
 	}

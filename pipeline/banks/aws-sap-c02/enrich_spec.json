@@ -1,5 +1,6 @@
 {
   "bank": "aws-sap-c02",
+  "short_name": "SAP-C02",
   "translation": {
     "locale": "zh-CN"
   },
@@ -8,6 +9,7 @@
     "domain": {
       "label": {
         "zh": "考纲域",
+        "ja": "出題分野",
         "en": "Domain"
       },
       "weights": {
@@ -20,6 +22,7 @@
     "topic": {
       "label": {
         "zh": "服务",
+        "ja": "サービス",
         "en": "Service"
       },
       "enrichment_field": "services"

@@ -25,3 +25,8 @@ export function dateTime(iso: string | undefined, locale: string): string {
   if (!iso) return "";
   return new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 }
+
+/** 一个日历日（契约里的 date，如 2026-12-03）写成「12月3日」。日期已经按学习用的时区切好，⛔ 不再按浏览器的时区换算。 */
+export function dayLabel(date: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+}

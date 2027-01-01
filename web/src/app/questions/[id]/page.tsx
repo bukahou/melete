@@ -1,25 +1,23 @@
-import { BookmarkToggle } from "@/components/BookmarkToggle";
 import { notFound } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
-import { ApiError, getQuestion } from "@/lib/api";
-import { ClaimsPanel } from "@/components/ClaimsPanel";
-import { QuestionBody } from "@/components/QuestionBody";
-import { ExplanationPanel } from "@/components/ExplanationPanel";
-import { TagChip } from "@/components/TagChip";
-import { Page } from "@/components/Page";
 import { getTranslations } from "next-intl/server";
+import { BookmarkToggle } from "@/components/BookmarkToggle";
+import { Page } from "@/components/Page";
+import { Explanation } from "@/components/quiz/Explanation";
+import { OptionReview } from "@/components/quiz/Options";
+import { QuestionTopics } from "@/components/quiz/QuestionTopics";
+import { Rationale } from "@/components/quiz/Rationale";
+import { SayTable } from "@/components/quiz/SayTable";
+import { ApiError, getQuestion } from "@/lib/api";
+import { setHref } from "@/lib/drillSpec";
+import { splitRationales } from "@/lib/quiz/claims";
 
-// ⚠️ 从 300 改成 0：页面内容随 Accept-Language 变，而路径里没有语言 ——
-// 静态缓存会把某一种语言的渲染结果喂给所有人。
-// （api.ts 那层的 fetch 缓存键含 header，不受影响；这里说的是页面级缓存。）
+// 页面内容随请求的语言变，而地址里没有语言：静态缓存会把一种语言的结果给所有人
 export const revalidate = 0;
 
+/** 只看一道题：不作答，答案、各方说法与解析都摊开。从用语集的出题历史点进来。 */
 export default async function QuestionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [t, common] = await Promise.all([
-    getTranslations("question"),
-    getTranslations("common"),
-  ]);
+  const t = await getTranslations("quiz");
   let q;
   try {
     q = await getQuestion(Number(id));
@@ -27,53 +25,36 @@ export default async function QuestionPage({ params }: { params: Promise<{ id: s
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
   }
+  const { dispute, others } = splitRationales(q.claims);
+  const topics = q.tags.filter((x) => x.type === "topic").map((x) => ({ id: x.id, name: x.name, href: setHref(q.bankSlug, { mode: "domain", tagIds: [x.id] }) }));
 
   return (
-    <Page title={`#${q.externalNo}`} back={false} width="wide"
-          crumbs={[{ href: "/", label: common("home") }, { href: `/banks/${q.bankSlug}`, label: q.bankSlug }, { label: `#${q.externalNo}` }]}
-          actions={<BookmarkToggle questionId={q.id} initial={q.bookmarked ?? false} />}>
-    {/* ⚠️ 这里曾经是「← 题库名」。那个箭头在暗示【浏览器后退】，
-        而它其实是一个写死跳到学习台的链接 —— 从刷题页点详情再点它，
-        会莫名其妙落在学习台且丢掉刷题位置。⇒ 顶栏不放返回（back=false），
-        面包屑只描述【你在哪】，不承诺「回到你来的地方」。 */}
-    <article className="space-y-12">
-      <p className="text-xs text-muted">{q.kind === "multi" ? t("multi", { n: q.pickCount }) : t("single")}</p>
-
+    // ⛔ 没有返回箭头：从哪儿都能进来，写死一个去处会把人带到他没来过的地方
+    <Page title={t("externalNo", { no: q.externalNo })} back={false} width="wide"
+          actions={<BookmarkToggle questionId={q.id} initial={q.bookmarked ?? false} look="button" />}>
       {(q.dataIssue || (q.warnings?.length ?? 0) > 0) && (
-        <div
-          className="flex gap-3 card p-4 text-xs leading-[1.8]"
-          style={{ boxShadow: "inset 3px 0 0 var(--color-warn)" }}
-        >
-          <AlertTriangle size={15} className="mt-0.5 shrink-0" style={{ color: "var(--color-warn)" }} />
-          <div>
-            <b>{t("dataIssue")}</b>
-            {q.dataIssue && <p className="mt-1">{q.dataIssue}</p>}
-            {(q.warnings?.length ?? 0) > 0 && (
-              <p className="mt-1 font-mono text-muted">{q.warnings!.join(" · ")}</p>
-            )}
-          </div>
+        <div className="note note-warn mb-6">
+          <b className="block font-semibold text-ink">{t("dataIssue")}</b>
+          {q.dataIssue}
+          {q.warnings?.map((w) => <span key={w} className="block">{w}</span>)}
         </div>
       )}
-
-      <QuestionBody stem={q.stem} choices={q.choices} pickCount={q.pickCount} selected={[]} explain />
-
-      <ClaimsPanel claims={q.claims} />
-
-      {q.explanation && <ExplanationPanel explanation={q.explanation} />}
-
-      {q.tags.length > 0 && (
-        <section>
-          <h3 className="section-rule">
-            <span className="eyebrow">{t("tags")}</span>
-          </h3>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {q.tags.map((t) => (
-              <TagChip key={t.id} tag={t} slug={q.bankSlug} />
-            ))}
-          </div>
-        </section>
-      )}
-    </article>
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12">
+        <article className="min-w-0">
+          <p className="verdict">{q.pickCount > 1 ? t("multi", { n: q.pickCount }) : t("single")}</p>
+          <p className="stem">{q.stem}</p>
+          <OptionReview choices={q.choices} answer={q.reference?.answer} />
+          {(q.explanation || others.length > 0) && (
+            <div className="explanation"><Explanation slug={q.bankSlug} explanation={q.explanation} rationales={others} tags={q.tags} /></div>
+          )}
+        </article>
+        <aside className="grid min-w-0 content-start gap-8">
+          <SayTable claims={q.claims} choices={q.choices}>
+            {dispute && <Rationale title={t("whyNot", { source: t(`source_${dispute.against}`) })} claim={dispute.claim} />}
+          </SayTable>
+          <QuestionTopics slug={q.bankSlug} terms={q.terms} topics={topics} />
+        </aside>
+      </div>
     </Page>
   );
 }

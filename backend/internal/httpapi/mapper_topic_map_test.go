@@ -1,0 +1,96 @@
+package httpapi
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/bukahou/melete/backend/internal/httplocale"
+	"github.com/bukahou/melete/backend/internal/question"
+	"github.com/bukahou/melete/backend/internal/study"
+	"github.com/bukahou/melete/backend/internal/topicmap"
+)
+
+// speaking 是带着请求语言的上下文，走真实的协商中间件。
+func speaking(t *testing.T, accept string) context.Context {
+	t.Helper()
+	var got context.Context
+	h := httplocale.NegotiateLocale("zh", "ja", "en")(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.Context() }))
+	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req.Header.Set("Accept-Language", accept)
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	return got
+}
+
+func TestToAPITopicMap(t *testing.T) {
+	single := topicmap.Cell{
+		Tags: []topicmap.Tag{{ID: 7, Value: "Alpha Service"}}, ShortName: "Alpha",
+		Tally: topicmap.Tally{Questions: 20, Seen: 10, Correct: 6},
+	}
+	in := &study.TopicMap{BankSlug: "demo", Map: topicmap.Map{
+		Groups: []topicmap.Group{
+			{Label: topicmap.Label{Names: map[string]string{"zh": "甲类", "ja": "甲グループ"}}, Cells: []topicmap.Cell{single}},
+			{Rest: true, Cells: []topicmap.Cell{
+				{Tags: []topicmap.Tag{{ID: 8}, {ID: 9}}, Merged: true, Label: topicmap.Label{Names: map[string]string{"zh": "乙类"}}, Tally: topicmap.Tally{Questions: 5}},
+				{Tags: []topicmap.Tag{{ID: 3}}, Merged: true, Tally: topicmap.Tally{Questions: 2}},
+			}},
+		},
+		Basis: topicmap.BasisMistakes, Weakest: []topicmap.Cell{single},
+		Domains: []topicmap.Domain{{Tag: topicmap.Tag{ID: 1, Value: "domain-1", Names: map[string]string{"en": "First"}}, Tally: topicmap.Tally{Questions: 20, Seen: 10}}},
+	}}
+	const alpha = `{"level":2,"localized":true,"merged":false,"name":"Alpha Service","questionCount":20,"seenCount":10,"shortName":"Alpha","tagIds":[7],"wrongCount":4}`
+	got := jsonOf(t, toAPITopicMap(speaking(t, "ja"), in))
+	want := `{"bankSlug":"demo","domains":[{"localized":false,"name":"First","questionCount":20,"seenCount":10,"tagId":1}],` +
+		`"groups":[{"localized":true,"name":"甲グループ","topics":[` + alpha + `]},` +
+		`{"localized":true,"name":"その他","topics":[` +
+		// 大类没有日文名 ⇒ 给中文并标出来；说不出大类的那一格叫「その他」
+		`{"level":0,"localized":false,"merged":true,"name":"乙类","questionCount":5,"seenCount":0,"tagIds":[8,9],"wrongCount":0},` +
+		`{"level":0,"localized":true,"merged":true,"name":"その他","questionCount":2,"seenCount":0,"tagIds":[3],"wrongCount":0}]}],` +
+		`"weakest":{"basis":"mistakes","topics":[` + alpha + `]}}`
+	if got != want {
+		t.Fatalf("得到 %s\n期望 %s", got, want)
+	}
+}
+
+// 没有大类的题库：那一组不带名字，⛔ 不拿「其他」充数；空的清单给 []，⛔ 不给 null。
+func TestToAPITopicMapWithoutSections(t *testing.T) {
+	got := jsonOf(t, toAPITopicMap(speaking(t, "zh"), &study.TopicMap{BankSlug: "demo", Map: topicmap.Map{
+		Groups: []topicmap.Group{{Cells: []topicmap.Cell{{Tags: []topicmap.Tag{{ID: 1, Value: "a"}}, Tally: topicmap.Tally{Questions: 1}}}}},
+		Basis:  topicmap.BasisSize,
+	}}))
+	want := `{"bankSlug":"demo","domains":[],"groups":[{"localized":true,"topics":[{"level":0,"localized":true,"merged":false,"name":"a",` +
+		`"questionCount":1,"seenCount":0,"tagIds":[1],"wrongCount":0}]}],"weakest":{"basis":"size","topics":[]}}`
+	if got != want {
+		t.Fatalf("得到 %s\n期望 %s", got, want)
+	}
+}
+
+func TestToAPIDetailTerms(t *testing.T) {
+	d := &question.Detail{Terms: []question.Term{
+		{ID: 1, Slug: "Alpha term", Names: map[string]string{"zh": "甲术语", "ja": "甲用語"}},
+		{ID: 2, Slug: "乙用語", Names: map[string]string{"ja": "乙用語"}},
+	}}
+	got := jsonOf(t, toAPIDetail(d, "zh").Terms)
+	if want := `[{"id":1,"localized":true,"name":"甲术语"},{"id":2,"localized":false,"name":"乙用語"}]`; got != want {
+		t.Fatalf("得到 %s，期望 %s", got, want)
+	}
+	if got := jsonOf(t, toAPIDetail(&question.Detail{}, "zh").Terms); got != `[]` {
+		t.Fatalf("没有术语应是空数组，得到 %s", got)
+	}
+}
+
+func TestToAPIStatusSet(t *testing.T) {
+	yes := true
+	got := jsonOf(t, toAPIStatusSet(&question.StatusSet{
+		SetSummary: question.SetSummary{Total: 2, Answered: 1, Correct: 1},
+		Items:      []question.Status{{ID: 5, ExternalNo: 1, LastCorrect: &yes, Bookmarked: true}, {ID: 6, ExternalNo: 2}},
+	}))
+	want := `{"answered":1,"correct":1,"items":[{"bookmarked":true,"externalNo":1,"id":5,"lastCorrect":true},{"bookmarked":false,"externalNo":2,"id":6}],"total":2}`
+	if got != want {
+		t.Fatalf("得到 %s\n期望 %s", got, want)
+	}
+	if got := jsonOf(t, toAPIStatusSet(&question.StatusSet{}).Items); got != `[]` {
+		t.Fatalf("空集合应是空数组，得到 %s", got)
+	}
+}

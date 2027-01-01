@@ -24,7 +24,7 @@ export { voteDistribution, hasDisagreement, DRILL_MODES, parseDrillMode } from "
 
 import type {
   Bank, BankDetail, Tag, QuestionDetail, QuestionPage, AttemptResult, DrillMode,
-  Progress, TagStat, Resume, DrillContext, Overview, StudySession,
+  Progress, TagStat, Resume, DrillContext, Overview, StudySession, Activity, ActivityRange, TopicMap, QuestionStatusSet,
   SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUserPage, AdminUserDetail, Lockouts, MailReport, CurrentBank, SetSummary, TermSummary, TermDetail,
 } from "./claims";
 
@@ -136,6 +136,10 @@ export function listQuestions(
 export const summarizeQuestions = (slug: string, opts: ListParams) =>
   get<SetSummary>(`/banks/${slug}/questions/summary?${drillQuery(opts)}`, 0, true);
 
+/** 一个题目集合里每道题做得怎样（不带题干）：第 i 项就是 listQuestions 的第 i 题。条件与它同一套。 */
+export const listQuestionStatuses = (slug: string, opts: ListParams) =>
+  get<QuestionStatusSet>(`/banks/${slug}/questions/status?${drillQuery(opts)}`, 0, true);
+
 /** ListParams → 查询串。⚠️ 两个标签参数：tag = 交集（旧入口），anyTag = 并集（P9）。 */
 function drillQuery(o: ListParams): URLSearchParams {
   const q = new URLSearchParams();
@@ -180,6 +184,9 @@ export const getMyProgress = (bank?: string) => get<Progress>(`/me/progress${ban
 export const getMyResume = (bank?: string) => get<Resume>(`/me/resume${bankQuery(bank)}`, 0, true);
 export const getMyTagStats = (type: Tag["type"], minAttempts = 3, bank?: string) =>
   get<TagStat[]>(`/me/tag-stats?type=${type}&minAttempts=${minAttempts}${bank ? `&bank=${encodeURIComponent(bank)}` : ""}`, 0, true);
+export const getMyTopicMap = (bank?: string) => get<TopicMap>(`/me/topic-map${bankQuery(bank)}`, 0, true);
+export const getMyActivity = (range: ActivityRange, bank?: string) =>
+  get<Activity>(`/me/activity?range=${range}${bank ? `&bank=${encodeURIComponent(bank)}` : ""}`, 0, true);
 export const getMyOverview = () => get<Overview>("/me/overview", 0, true);
 export const getMyRecent = (limit = 5) => get<StudySession[]>(`/me/recent?limit=${limit}`, 0, true);
 

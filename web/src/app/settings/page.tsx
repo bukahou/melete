@@ -39,15 +39,6 @@ function Block({ id, icon, title, hint, children }: {
   return <Section id={id} icon={icon} title={title} side={hint}><div className="px-4 pb-1 pt-3">{children}</div></Section>;
 }
 
-function Field(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <input
-      {...props}
-      className="w-full rounded-lg border border-transparent bg-surface px-3 py-2 text-sm outline-none transition-colors focus:border-accent-ink"
-    />
-  );
-}
-
 /**
  * 设置页的提交按钮。⭐ 2026-10-08 改版：淡底而不是强调色实底 ——
  * 设置页每一节的「保存」地位相同，都不是这一屏唯一最该点的东西（层级规则 1）；
@@ -56,7 +47,7 @@ function Field(props: React.InputHTMLAttributes<HTMLInputElement>) {
 function Submit({ children, tone = "cta" }: { children: React.ReactNode; tone?: "cta" | "warn" }) {
   const style = tone === "warn"
     ? { borderColor: "var(--color-warn)", color: "var(--color-warn)" }
-    : { background: "var(--color-accent-soft)", color: "var(--color-accent-ink)" };
+    : { background: "var(--color-sel)", color: "var(--color-accent-ink)" };
   return (
     <button
       type="submit"
@@ -159,7 +150,7 @@ export default async function SettingsPage({
           <select
             name="locale"
             defaultValue={locale}
-            className="w-full rounded-lg border border-transparent bg-surface px-3 py-2 text-sm outline-none transition-colors focus:border-accent-ink"
+            className="w-full rounded-lg border-[1.5px] border-line bg-paper px-3 py-2 text-sm outline-none transition-colors focus:border-accent-ink"
           >
             {LOCALES.map((l) => (
               <option key={l} value={l}>
@@ -176,7 +167,7 @@ export default async function SettingsPage({
         <form method="POST" action="/settings/theme-form" className="flex flex-wrap items-center gap-2">
           {THEMES.map((th) => (
             <label key={th}
-                   className="flex cursor-pointer items-center gap-2 rounded-lg bg-surface px-3.5 py-2 text-sm has-[:checked]:bg-accent-soft has-[:checked]:font-semibold">
+                   className="flex cursor-pointer items-center gap-2 rounded-lg border-[1.5px] border-line bg-paper px-3.5 py-2 text-sm has-[:checked]:border-level-4 has-[:checked]:bg-sel has-[:checked]:font-semibold">
               <input type="radio" name="theme" value={th} defaultChecked={th === theme} className="accent-[var(--color-accent-ink)]" />
               {t(`theme_${th}`)}
             </label>

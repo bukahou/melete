@@ -26,6 +26,14 @@ type Service interface {
 	LocateAfter(ctx context.Context, bankID int64, f ListFilter, questionID int64) (offset, total int, err error)
 	// SummarizeSet 是集合的本轮小结：多大、做过几道、最近一次答对几道（P9 #19）。
 	SummarizeSet(ctx context.Context, bankID int64, f ListFilter) (*SetSummary, error)
+	// ListStatuses 是集合里每道题做得怎样，第 i 项就是 ListQuestions 的第 i 题；合计与 SummarizeSet 是同一组数。
+	ListStatuses(ctx context.Context, bankID int64, f ListFilter) (*StatusSet, error)
+}
+
+// StatusSet 见 ListStatuses。
+type StatusSet struct {
+	SetSummary
+	Items []Status
 }
 
 // SetSummary 见 SummarizeSet。
@@ -87,6 +95,27 @@ func (s *service) LocateAfter(ctx context.Context, bankID int64, f ListFilter, q
 		}
 	}
 	return 0, len(ids), nil
+}
+
+func (s *service) ListStatuses(ctx context.Context, bankID int64, f ListFilter) (*StatusSet, error) {
+	if f.AccountID == "" {
+		return nil, ErrModeNeedsAccount
+	}
+	items, err := s.repo.ListStatuses(ctx, bankID, f)
+	if err != nil {
+		return nil, err
+	}
+	set := &StatusSet{SetSummary: SetSummary{Total: len(items)}, Items: items}
+	for _, it := range items {
+		if it.LastCorrect == nil {
+			continue
+		}
+		set.Answered++
+		if *it.LastCorrect {
+			set.Correct++
+		}
+	}
+	return set, nil
 }
 
 func (s *service) SummarizeSet(ctx context.Context, bankID int64, f ListFilter) (*SetSummary, error) {

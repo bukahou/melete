@@ -1,5 +1,6 @@
 {
   "bank": "ipa-ip",
+  "short_name": "ITパスポート",
   "visibility": "public",
   "_note_visibility": "公开题库：任何登录用户都能看（P9 #27 #30）。不写即 private —— AWS 两个题库就是靠缺省成为 private 的。",
   "explanation_locale": "ja",

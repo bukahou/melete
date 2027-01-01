@@ -13,7 +13,7 @@ export default async function NotFound() {
       <h1 className="display mt-2 text-[1.4rem]">{t("common.notFoundTitle")}</h1>
       <p className="mt-3 text-[0.9rem] text-muted">{t("common.notFoundBody")}</p>
       <Link href="/" className="mt-7 inline-block rounded-lg px-5 py-2.5 text-[0.9rem] font-semibold"
-            style={{ background: "var(--color-accent-soft)", color: "var(--color-accent-ink)" }}>
+            style={{ background: "var(--color-sel)", color: "var(--color-accent-ink)" }}>
         {t("nav.backHome")}
       </Link>
     </div>
