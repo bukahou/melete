@@ -1,0 +1,129 @@
+/* 首页。数字与尺寸以设计稿为准；手机与电脑的分界同外框。 */
+
+/* ── 最上面：现在考怎么样 + 继续 ── */
+.home-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: end; }
+.home-top h1 { font-size: 29px; line-height: 1.45; font-weight: 600; text-wrap: balance; word-break: auto-phrase; }
+.home-top h1 b { font: 600 46px/1 var(--font-num); padding: 0 3px; vertical-align: -3px; }
+.go { display: flex; gap: 16px; align-items: center; padding: 13px 22px; border-radius: 9px; background: var(--color-accent); color: var(--color-accent-fg); }
+.go:hover { background: var(--color-accent-hi); }
+.go strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.35; white-space: nowrap; }
+.go small { display: block; font-size: 13.5px; }
+
+/* 刻度尺：0–100，合格线与安全线往右各有一段粗线，针指着现在的位置 */
+.exam-ruler { position: relative; height: 66px; margin-bottom: 28px; }
+.exam-ruler-ticks { position: absolute; inset: 30px 0 auto; height: 11px; opacity: .42;
+                    background: repeating-linear-gradient(90deg, var(--color-muted) 0 1px, transparent 1px 2%); }
+.exam-ruler-line { position: absolute; inset: 30px 0 auto; height: 1.5px; background: var(--color-rule); }
+.exam-ruler-zone { position: absolute; right: 0; top: 26px; height: 5px; }
+.exam-ruler-pin { position: absolute; top: -4px; width: 13px; transform: translateX(-50%); fill: var(--color-accent); }
+.exam-ruler-label { position: absolute; top: 44px; font-size: 13px; line-height: 1.5; color: var(--color-muted); white-space: nowrap; }
+.exam-ruler-label b { margin-left: 4px; font: 600 15px/1 var(--font-num); color: var(--color-ink); }
+
+.home-cols { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 36px; }
+.home-low { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; margin-top: 34px; padding-top: 22px; border-top: 1.5px solid var(--color-rule); }
+.section-head { display: flex; justify-content: space-between; align-items: center; gap: 6px 20px; margin-bottom: 12px; }
+
+/* ── 知识地图 ── */
+.map-legend { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-muted); }
+.map-legend i { width: 20px; height: 11px; }
+.level-0 { color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-line);
+           background: repeating-linear-gradient(135deg, var(--color-level-0) 0 4px, var(--color-hatch) 4px 5px); }
+.level-1 { background: var(--color-level-1); color: var(--color-on-level-1); }
+.level-2 { background: var(--color-level-2); color: var(--color-on-level-2); }
+.level-3 { background: var(--color-level-3); color: var(--color-on-level-3); }
+.level-4 { background: var(--color-level-4); color: var(--color-on-level-4); }
+.level-5 { background: var(--color-level-5); color: var(--color-on-level-5); }
+
+/*
+ * 每个格子带着三套位置（--narrow / --medium / --wide，都是 inset 的写法），按地图自己的宽度取一套。
+ * 界线 520、740 与 lib/topicMapLayout.ts 的 FITS 说的是同一件事，两边一起改。
+ */
+.topic-map { container-type: inline-size; }
+.map-area { position: relative; height: var(--height-narrow); }
+.map-group, .map-tile { position: absolute; inset: var(--narrow); }
+@container (width >= 520px) {
+  .map-area { height: var(--height-medium); }
+  .map-group, .map-tile { inset: var(--medium); }
+}
+@container (width >= 740px) {
+  .map-area { height: var(--height-wide); }
+  .map-group, .map-tile { inset: var(--wide); }
+}
+.map-group { overflow: hidden; font-size: 12.5px; line-height: 18px; color: var(--color-muted); white-space: nowrap; text-overflow: ellipsis; }
+
+.map-tile { container-type: size; display: grid; align-content: start; justify-items: start; padding: 4px 6px; overflow: hidden; border-radius: 2px;
+            font: 500 14px/1.2 var(--font-num); white-space: nowrap;
+            text-rendering: geometricPrecision; /* ⛔ 不能去掉：否则有的系统把字宽凑成整像素，估好放得下的名字会被切掉一截 */ }
+.map-tile:hover, .map-tile:focus-visible { z-index: 1; outline: 2.5px solid var(--color-spark); outline-offset: -1px; }
+
+/*
+ * 格子里写什么，看放不放得下：全名 → 短名 → 折成两行的全名 → 都放不下就不写，也不写题数。
+ * --full / --short / --wrap 是各种写法一行要几个字宽（lib/labelWidth.ts 估的），缩到 12px 放得下就算放得下。
+ *
+ * 「放得下」「放不下」都写成长度：成立就乘成整格，不成立就是 0，宽高一起收掉 —— 窗口变宽变窄时不用脚本重算。
+ */
+.map-tile > * { overflow: hidden; max-width: var(--on);
+  --full-on: clamp(0px, (100cqw - 12px * var(--full)) * 9999, 100cqw);
+  --full-off: clamp(0px, (12px * var(--full) - 100cqw) * 9999, 100cqw);
+  --short-on: clamp(0px, (100cqw - 12px * var(--short)) * 9999, 100cqw);
+  --short-off: clamp(0px, (12px * var(--short) - 100cqw) * 9999, 100cqw);
+  --wrap-on: clamp(0px, (100cqw - 12px * var(--wrap)) * 9999, 100cqw); }
+.map-name, .map-short, .map-wrap { grid-area: 1 / 1; max-height: min(var(--on), var(--lines, 1) * 1.25em); font-size: clamp(12px, 100cqw / var(--em), 14px); line-height: 1.25; }
+.map-name { --on: var(--full-on); --em: var(--full); }
+.map-short { --on: min(var(--short-on), var(--full-off)); --em: var(--short); }
+.map-wrap { --on: min(var(--wrap-on), var(--full-off), var(--short-off)); --em: var(--wrap); --lines: 2; white-space: normal; word-break: auto-phrase; }
+.map-count { --on: max(var(--full-on), var(--short-on), var(--wrap-on)); display: none; font-size: 12px; line-height: 1.3; font-weight: 400; opacity: .86; }
+@container (width > 30px) and (height > 34px) { .map-count { display: block; } }
+@container (height < 32px) { .map-wrap { display: none; } }
+@container (height < 17px) { .map-name, .map-short { display: none; } }
+
+.rank { display: block; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--color-accent); color: var(--color-accent-fg);
+        font: 600 15px/24px var(--font-num); text-align: center; }
+.map-tile .rank { position: absolute; right: 6px; bottom: 6px; max-width: none; }
+
+.map-tip { position: fixed; z-index: 30; left: 0; top: 0; max-width: 280px; padding: 9px 13px; border-radius: 7px; pointer-events: none;
+           background: #0a1c20; color: #fff; font-size: 13.5px; line-height: 1.55; white-space: pre-line; }
+.map-tip::first-line { font: 600 16px/1.5 var(--font-num); }
+
+/* ── 先补这三块 ── */
+.weakest li { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; min-height: 72px; padding: 10px 0; border-top: 1px solid var(--color-line); }
+.weakest li:last-child { border-bottom: 1px solid var(--color-line); }
+.weakest strong { display: block; font: 600 18px/1.3 var(--font-num); }
+.weakest p { font-size: 13.5px; color: var(--color-muted); }
+
+/* ── 换一种练法 ── */
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+.ways a { padding: 10px 0; border-top: 1px solid var(--color-line); }
+.ways strong { display: block; font-size: 15.5px; font-weight: 600; word-break: auto-phrase; }
+.ways small { display: block; word-break: auto-phrase; font-size: 13px; color: var(--color-muted); }
+.ways a:hover strong { color: var(--color-accent-ink); }
+
+/* ── 最近 30 天 ── */
+.day-bars { display: flex; align-items: flex-end; gap: 5px; height: 104px; }
+.day-bars i { flex: 1; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--color-level-3); }
+.day-bars .lately { background: var(--color-level-5); }
+.day-bars .none { background: var(--color-line); }
+
+/* ── 考纲域 ── */
+.domains { display: grid; gap: 13px; }
+.domains > div > span:first-child { display: flex; word-break: auto-phrase; justify-content: space-between; gap: 16px; margin-bottom: 5px; font-size: 14px; }
+.domains .num { color: var(--color-muted); white-space: nowrap; }
+
+@media (width < 1141px) { /* 再窄的话地图不到 520，会变成手机上那种一长条 */
+  .home-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (width < 861px) {
+  .home-top { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .home-top h1 { font-size: 23px; }
+  .home-top h1 b { font-size: 40px; }
+  .go { justify-content: space-between; }
+  .exam-ruler { margin: 10px 0 18px; }
+  .exam-ruler-ticks { background: repeating-linear-gradient(90deg, var(--color-muted) 0 1px, transparent 1px 5%); }
+  .exam-ruler-end { display: none; }
+  /* 手机上先给要补的，再给整张地图 */
+  .home-cols { gap: 30px; }
+  .home-cols > :last-child { order: -1; }
+  .section-head { flex-wrap: wrap; }
+  .home-low { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .day-bars { gap: 3px; }
+}
