@@ -10,6 +10,9 @@ export type QuestionItem = { id: number; no: number; stem: string; last: boolean
 
 const STEM_MAX = 120;
 
+/** 自选条件与书签的列表一次取这么多行。 */
+export const LIST_PAGE = 50;
+
 export const toQuestionItem = (q: QuestionSummary): QuestionItem => ({
   id: q.id, no: q.externalNo, stem: q.stem.replace(/\s+/g, " ").trim().slice(0, STEM_MAX), last: q.lastCorrect ?? null, bookmarked: q.bookmarked ?? false,
 });

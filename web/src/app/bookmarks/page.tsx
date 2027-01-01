@@ -5,7 +5,7 @@ import { BookmarkList } from "@/components/BookmarkList";
 import { listQuestions, resolveStudyBank, summarizeQuestions } from "@/lib/api";
 import type { DrillContext } from "@/lib/claims";
 import { drillHref, listParams, practiceHref } from "@/lib/drillSpec";
-import { toQuestionItem } from "@/lib/questionSet";
+import { LIST_PAGE, toQuestionItem } from "@/lib/questionSet";
 
 export const revalidate = 0;
 
@@ -16,7 +16,7 @@ export default async function BookmarksPage() {
   const slug = await resolveStudyBank();
   if (!slug) redirect("/");
   const params = listParams(CONTEXT);
-  const [t, sum, page] = await Promise.all([getTranslations("bookmarks"), summarizeQuestions(slug, params), listQuestions(slug, { ...params, limit: 50, fresh: true })]);
+  const [t, sum, page] = await Promise.all([getTranslations("bookmarks"), summarizeQuestions(slug, params), listQuestions(slug, { ...params, limit: LIST_PAGE, fresh: true })]);
   const { total, wrong } = sum;
 
   return (

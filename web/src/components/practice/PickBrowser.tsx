@@ -5,7 +5,7 @@ import { ChevronDown, Shuffle, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { drillHref } from "@/lib/drillSpec";
 import { pickContextFromForm, rangeValue, selectionOf, selectionQuery, type PickSelection } from "@/lib/pickForm";
-import type { QuestionItem } from "@/lib/questionSet";
+import { LIST_PAGE, type QuestionItem } from "@/lib/questionSet";
 import { QuestionList, useRemovedBookmarks } from "../QuestionList";
 import { FilterDialog, type FilterOption } from "./FilterDialog";
 import { StartDock } from "./StartDock";
@@ -111,34 +111,47 @@ const treeValues = (options: FilterOption[]) => options.flatMap((o) => [o.value,
 const nameOf = (options: FilterOption[], value: string) =>
   options.flatMap((o) => [o, ...(o.children ?? [])]).find((o) => o.value === value)?.label;
 
+type Listed = { key: string; items: QuestionItem[]; total: number };
+
+/** 上一次列出来的那一批。用浏览器的后退回来时先摆出它，页面够高，才回得到刚才看的那一行。 */
+let lastListed: Listed | undefined;
+
 /** 条件变了就重新取，并把条件写进地址。晚到的旧结果作废：连点几下时它会盖掉新的。 */
 function usePickedQuestions(slug: string, query: string, removed: number, onReload: () => void) {
-  const [items, setItems] = useState<QuestionItem[]>([]);
-  const [total, setTotal] = useState<number>();
+  const key = `${slug}?${query}`;
+  const [listed, setListed] = useState<Listed | undefined>(() => (lastListed?.key === key ? lastListed : undefined));
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
 
   useEffect(() => {
-    window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
+    const search = query ? `?${query}` : "";
+    // 没变就不写：多写一次，后退回来时的滚动位置就没了
+    if (search !== window.location.search) window.history.replaceState(null, "", search || window.location.pathname);
     const ctl = new AbortController();
     setState("loading");
-    fetchPage(slug, query, 0, ctl.signal)
-      .then((page) => { setItems(page.items); setTotal(page.total); onReload(); setState("ready"); })
-      .catch(() => { if (!ctl.signal.aborted) { setItems([]); setTotal(undefined); setState("failed"); } });
+    // 后退回来的：刚才列到第几页就重新取到第几页，做过的题对错已经变了
+    const pages = lastListed?.key === key ? Math.max(1, Math.ceil(lastListed.items.length / LIST_PAGE)) : 1;
+    Promise.all(Array.from({ length: pages }, (_, i) => fetchPage(slug, query, i * LIST_PAGE, ctl.signal)))
+      .then((got) => { setListed({ key, items: got.flatMap((p) => p.items), total: got[0].total }); onReload(); setState("ready"); })
+      .catch(() => { if (!ctl.signal.aborted) { setListed(undefined); setState("failed"); } });
     return () => ctl.abort();
-  }, [slug, query, onReload]);
+  }, [slug, query, key, onReload]);
+  useEffect(() => { lastListed = listed; }, [listed]);
 
+  const items = listed?.items ?? NOTHING;
   async function more() {
     try {
       // 当场取消收藏的已经不在集合里了，接着取的位置要跟着往前
       const page = await fetchPage(slug, query, items.length - removed);
-      setItems((now) => [...now, ...page.items.filter((q) => !now.some((x) => x.id === q.id))]);
+      setListed((now) => now && { ...now, items: [...now.items, ...page.items.filter((q) => !now.items.some((x) => x.id === q.id))] });
       setState("ready");
     } catch {
       setState("failed");
     }
   }
-  return { items, total, state, more };
+  return { items, total: listed?.total, state, more };
 }
+
+const NOTHING: QuestionItem[] = [];
 
 export async function fetchPage(slug: string, query: string, offset: number, signal?: AbortSignal): Promise<{ total: number; items: QuestionItem[] }> {
   const res = await fetch(`/banks/${slug}/practice/pick/list?${query}&offset=${offset}`, { signal });
