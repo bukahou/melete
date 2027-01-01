@@ -13,7 +13,7 @@ export function QuestionRow({ href, id, no, label, last, bookmarked }: {
 }) {
   const t = useTranslations("practice");
   return (
-    <li className="mx-2 flex items-center border-b border-line-2 pr-1 transition-colors hover:bg-accent-soft">
+    <li className="mx-2 flex items-center border-b border-line-2 pr-1 transition-colors hover:bg-sel">
       <Link href={href} className="flex min-h-14 min-w-0 flex-1 items-center gap-4 py-2 pl-3">
         <span className="w-14 shrink-0 tabular-nums">#{no}</span>
         <span className="min-w-0 flex-1 truncate text-[0.92rem]">{label}</span>
@@ -24,7 +24,7 @@ export function QuestionRow({ href, id, no, label, last, bookmarked }: {
         </span>
       </Link>
       {/* 同 it-pass：列表里直接收藏 / 取消（不进题也能整理） */}
-      <BookmarkToggle key={`${id}-${bookmarked}`} questionId={id} initial={bookmarked} compact />
+      <BookmarkToggle key={`${id}-${bookmarked}`} questionId={id} initial={bookmarked} look="icon" />
     </li>
   );
 }

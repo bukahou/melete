@@ -14,5 +14,5 @@ export async function Markdown({ children }: { children: string }) {
   const html = String(
     await remark().use(remarkGfm, { singleTilde: false }).use(remarkCjkFriendly).use(remarkHtml).process(children),
   );
-  return <div className="prose-cn text-[0.92rem]" dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div className="prose-cn" dangerouslySetInnerHTML={{ __html: html }} />;
 }

@@ -1,36 +1,12 @@
 import Link from "next/link";
 import type { Tag } from "@/lib/claims";
 
-/**
- * 角色色是通用的（三条轴各一色，且与来源色复用同一组 token），
- * 文案不是 —— 文案走 tagTypeLabel(bank.meta, type)，这里不出现任何题库词。
- */
-export const TAG_TYPE_COLOR: Record<Tag["type"], string> = {
-  domain: "var(--color-src-bank)",
-  topic: "var(--color-src-community)",
-  concept: "var(--color-src-ai)",
-};
-
-/** concept 标签跨题库共享 —— 它回答「缺的是 AWS 知识还是底层原理」。 */
-export function TagChip({ tag, slug }: { tag: Tag; slug?: string }) {
-  const color = TAG_TYPE_COLOR[tag.type];
-  // 名字由后端按请求语言挑好（Tag.name），这里只显示
-  const name = tag.name;
-  const chip = (
-    <span className="inline-flex items-center gap-1.5 rounded-sm border border-line bg-raise px-2.5 py-1 text-xs text-ink transition-colors">
-      <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} aria-hidden />
-      {name}
-      {tag.questionCount != null && (
-        <span className="tabular-nums text-muted">{tag.questionCount}</span>
-      )}
-    </span>
-  );
-  return slug ? (
-    <Link href={`/banks/${slug}/drill?tag=${tag.id}`} className="transition-opacity hover:opacity-70">
-      {chip}
+/** 一个标签，点了去练挂着它的题。名字由接口按请求的语言挑好（Tag.name），这里只显示。 */
+export function TagChip({ tag, slug }: { tag: Tag; slug: string }) {
+  return (
+    <Link href={`/banks/${slug}/drill?tag=${tag.id}`}
+          className="inline-flex min-h-11 items-center rounded-md bg-sel px-3 text-[0.84rem] transition-colors hover:bg-cell hover:text-accent-ink md:min-h-8">
+      {tag.name}
     </Link>
-  ) : (
-    chip
   );
 }
-
