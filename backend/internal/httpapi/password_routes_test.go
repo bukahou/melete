@@ -2,6 +2,9 @@ package httpapi
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -25,11 +28,8 @@ func TestEveryAuthRouteIsClassified(t *testing.T) {
 	notPassword := map[string]bool{
 		"/auth/refresh":                true, // 第三方登录后同样要刷新
 		"/auth/logout":                 true,
-		"/auth/sso":                    true, // 用第三方的 id_token 换本站 token
 		"/auth/sessions":               true, // 登录设备
 		"/auth/sessions/revoke-others": true,
-		"/auth/email/code":             true, // 改邮箱：账号资料，不是密码
-		"/auth/email/confirm":          true,
 	}
 	password := map[string]bool{}
 	for _, p := range PasswordRoutes() {
@@ -70,5 +70,71 @@ func TestEveryAuthRouteIsClassified(t *testing.T) {
 		if !seen[p] {
 			t.Errorf("notPassword 里的 %s 不是契约里的端点（契约删了它？那就从清单里去掉）", p)
 		}
+	}
+}
+
+// 不用登录就能调的，契约里写着的与代码里放行的是同一份：多放一个，要登录的接口就敞开了；少放一个，没登录的人用不了。
+func TestPublicPasswordRoutesMatchContract(t *testing.T) {
+	inContract := map[string]bool{}
+	raw, err := os.ReadFile(filepath.Join("..", "..", "api", "openapi", "melete.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := strings.Split(string(raw), "\ncomponents:")[0]
+	for _, block := range regexp.MustCompile(`(?m)^  /`).Split(paths, -1)[1:] {
+		path, _, _ := strings.Cut(block, ":")
+		if operations := strings.Count(block, "operationId:"); strings.Count(block, "security: []") == operations {
+			inContract["/"+path] = true
+		} else if strings.Contains(block, "security: []") {
+			t.Errorf("/%s 有的方法要登录、有的不要：放行是按地址的，分不开", path)
+		}
+	}
+	password := map[string]bool{}
+	for _, p := range PasswordRoutes() {
+		password[p] = true
+	}
+	public := map[string]bool{}
+	for _, p := range PublicPasswordRoutes() {
+		public[p] = true
+		if !inContract[p] {
+			t.Errorf("%s 放行了，而契约里写着要登录", p)
+		}
+	}
+	for p := range inContract {
+		if password[p] && !public[p] {
+			t.Errorf("%s 契约里写着不用登录，却没有放行", p)
+		}
+	}
+	if len(public) != 7 || len(password) != 13 {
+		t.Errorf("对照：不用登录的 %d 个，一共 %d 个", len(public), len(password))
+	}
+}
+
+// 契约里 /admin/ 下的每一个端点也要归类：归邮箱 + 密码账号的开关管（关着时 404），或者两种账号都用得着、一直开着。
+func TestEveryAdminRouteIsClassified(t *testing.T) {
+	always := map[string]bool{"GET /admin/users": true, "PUT /admin/users/{userId}/tier": true}
+	switched := map[string]bool{}
+	for _, p := range AccountAdminRoutes() {
+		switched[p] = true
+	}
+	r, seen := chi.NewRouter(), 0
+	api.HandlerFromMux(api.NewStrictHandler(routesOnly{}, nil), r)
+	if err := chi.Walk(r, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if !strings.HasPrefix(route, "/admin/") {
+			return nil
+		}
+		seen++
+		one := method + " " + route
+		if hidden := switched[one] || switched[route]; hidden == always[one] {
+			t.Errorf("%s 要么归开关管、要么一直开着，只能是一种", one)
+		}
+		delete(switched, one)
+		delete(switched, route)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(switched) != 0 || seen != 9 {
+		t.Errorf("清单里不是契约端点的：%v；对照：/admin/ 下一共 %d 个", switched, seen)
 	}
 }

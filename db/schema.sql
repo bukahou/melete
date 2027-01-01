@@ -300,27 +300,24 @@ CREATE TABLE IF NOT EXISTS bookmark (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ═══════════════════════════════════════════════════════════════════
--- localauth 认证域（2026-09-06 起）
+-- 账号与登录
 --
--- ⚠️ 这一段与上方的 account / account_session 【并存】是过渡态：
---    localauth 接入的阶段 6 才 DROP 旧表（见接入计划 §9.1 —— melete 已上线，
---    先删后建会让中间过程登录不可用，且丢掉「旧的怎么做的」这个参照物）。
---
--- ⚠️ 本段显式钉死 COLLATE，而上方的旧表【没有】—— 这个不一致是有意留下的：
---    给存量表改排序规则是一次影响数据的 DDL，不属于建表这一步。
+-- 本段显式钉死 COLLATE，上方的旧表没有：给存量表改排序规则是一次影响数据的 DDL，不属于建表这一步。
 -- ═══════════════════════════════════════════════════════════════════
--- ── users（§22.2 定稿，15 列，⛔ 无 role）──────────────────────────
+
+-- ── users（⛔ 无 role）────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS users (
   id                   BINARY(16)    NOT NULL,   -- UUIDv7（时间有序，避免 v4 的页分裂）
-  username             VARCHAR(64)   NOT NULL,   -- 唯一登录标识（OIDC 可能没邮箱，但一定有它）
+  username             VARCHAR(64)   NOT NULL,   -- 内部的唯一值，建号时由后端生成；⛔ 不显示、不能登录
   status               TINYINT       NOT NULL,   -- 1 active / 2 inactive / 3 banned
   created_at           DATETIME      NOT NULL,
   updated_at           DATETIME      NOT NULL,
   password_hash        VARCHAR(255)  NULL,       -- NULL = 纯 OIDC 账号
   password_changed_at  DATETIME      NULL,       -- ⭐ 吊销判定用它，不是逐条删 session
-  email                VARCHAR(255)  NULL,       -- ⚠️ 只能由「向本应用完成邮箱验证」写入
+  email                VARCHAR(255)  NULL,       -- 邮箱 + 密码账号登录用的邮箱；没验证过的（见下一列）不能用来登录与找回，验证过的不能再换
   email_verified       TINYINT(1)    NOT NULL DEFAULT 0,
   upstream_email       VARCHAR(255)  NULL,       -- ⛔ 永不自动提升为 email，即使字面相同
+  -- 名字，界面上只显示它，可以重复。本地账号必填，本人能改；第三方账号每次登录照上游的刷新
   display_name         VARCHAR(128)  NULL,
   avatar_url           VARCHAR(500)  NULL,
   locale               VARCHAR(16)   NULL,
@@ -328,12 +325,24 @@ CREATE TABLE IF NOT EXISTS users (
   last_login_ip        VARBINARY(16) NULL,       -- ⚠️ 必须是解析后的可信 IP
   deleted_at           DATETIME      NULL,
   current_bank_id      BIGINT        NULL,       -- P9：首页显示哪个题库。NULL = 没选过（⛔ 不给默认值）
+  -- 账号种类：0 未知 / 1 本地（邮箱 + 密码）/ 2 第三方。建号时写下，之后不变。
+  -- ⛔ 零值是「未知」，不属于任何一种：漏写种类的账号经身份内核登不进来，而不是被当成某一种。
+  kind                 TINYINT       NOT NULL DEFAULT 0,
+  -- 第三方账号的稳定键，由身份内核在建号时给出。没有就存 NULL，⛔ 不存空串（会撞唯一约束）；不外泄、不进日志
+  internal_id          VARCHAR(64)   CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+  -- 上游说这个邮箱验证过没有。⛔ 与 email_verified 无关：那是用户向本应用证明过的
+  upstream_email_verified TINYINT(1) NOT NULL DEFAULT 0,
+  -- 下次登录要先改口令。只对本地账号有意义，由身份内核读写
+  must_change          TINYINT(1)    NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY uk_username (username),
-  -- 🔴 安全相关，⛔ 不是整洁问题：模块的 UserByVerifiedAddress 返回单个
-  --    userID，两个账号验证同一邮箱会让找回密码改到错误的账号。
-  --    ⭐ MySQL 的 UNIQUE 允许多行 NULL，纯 OIDC 账号照常并存。
-  UNIQUE KEY uk_email (email)
+  -- 🔴 安全相关：一个【验证过的】邮箱只能属于一个账号 —— 两个账号验证同一个地址，找回密码会改到错误的那个。
+  --    没验证过的不受约束：它没被证明属于谁，⛔ 不能因此占住别人的地址。唯一约束因此建在下面这个生成列上
+  --    （没验证的是 NULL，NULL 之间不冲突）；TiDB 的表达式索引不收 IF，所以不写成函数索引。
+  verified_email       VARCHAR(255)  GENERATED ALWAYS AS (IF(email_verified = 1, email, NULL)) VIRTUAL,
+  UNIQUE KEY uk_verified_email (verified_email),
+  KEY idx_email (email),
+  UNIQUE KEY uk_internal_id (internal_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ── user_sessions ─────────────────────────────────────────────────
@@ -354,6 +363,10 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   -- ⭐ 用 revoked_at 而不是 is_valid：时间点比布尔多一份审计信息，
   --    「什么时候被吊销的」在排查会话异常时是关键线索。
   revoked_at     DATETIME      NULL,
+  -- 这条会话是哪一刻、经哪里认证的：敏感操作要「不久前认证过」时看它，续期不改它。
+  -- NULL = 不知道（加列之前就有的会话），等于要先再认证一次
+  authenticated_at DATETIME    NULL,
+  upstream       VARCHAR(32)   NULL,   -- 经哪个上游登录，如 'google'；NULL = 邮箱 + 密码，或不知道
   PRIMARY KEY (id),
   UNIQUE KEY uk_refresh (refresh_hash),
   KEY idx_prev_refresh (prev_refresh_hash),
@@ -365,6 +378,9 @@ CREATE TABLE IF NOT EXISTS user_sessions (
 -- ⚠️ melete 初始权限集为空，表照建（用户裁决 ④）：
 --    DDL 是三家共享模板，建了将来加权限零改表；不建则验收覆盖不到 §22.4。
 -- ⭐ 2026-10-08 起有 granted_by：三档用户的升降级由 admin 在 web 上做，要记是谁做的（P9 #27）。
+-- ⚠️ 直接写库给一个邮箱 + 密码的账号 user:manage 时，把他待用的设定码一并删掉：先写权限，再
+--    DELETE FROM idp_local_codes WHERE purpose = 'setup_password' AND subject = '<账号编号，带连字符的写法>';
+--    拿着设定码的人能设那个账号的密码。应用里给不了别人这个权限。
 CREATE TABLE IF NOT EXISTS user_permissions (
   user_id     BINARY(16)  NOT NULL,
   permission  VARCHAR(64) NOT NULL,   -- <资源>:<动作>，或单个 *
@@ -389,34 +405,119 @@ CREATE TABLE IF NOT EXISTS identities (
   KEY idx_identity_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- ── login_failures（Guard 的两个 FailureStore 共用一张表）──────────
--- ⭐ 模块要两个独立的 FailureStore 实例（IP 维度 / 账号维度），
---    但它不关心它们是不是同一张表 —— 隔离由 scope 列保证。
-CREATE TABLE IF NOT EXISTS login_failures (
-  scope    VARCHAR(8)   NOT NULL,   -- 'ip' | 'account'
-  fail_key VARCHAR(255) NOT NULL,   -- 解析后的 IP 文本 或 username
-  fails    INT          NOT NULL,
-  first_at DATETIME     NOT NULL,
-  last_at  DATETIME     NOT NULL,
-  PRIMARY KEY (scope, fail_key),
-  KEY idx_last (last_at)            -- 过期清理
+-- ── upstream_identities（直连上游的身份：上游 + 上游编号 → 账号）──────
+-- 身份内核按这张表找人；上面那张 identities 只给「经 akasha 登录」那条路用。
+-- ⭐ 为什么不共用一张：内核要求 (provider, subject) 按字节比较 —— 大小写、重音、全半角不同就是另一个人，
+--    而 identities 的排序规则不分大小写，TiDB 又不能改主键列的排序规则。
+-- ⭐ 一个账号在两张表里都有行时，两条路进的是同一个账号。
+CREATE TABLE IF NOT EXISTS upstream_identities (
+  provider   VARCHAR(32)  NOT NULL,   -- 上游的名字，如 'google'
+  subject    VARCHAR(255) NOT NULL,   -- 上游给这个人的编号
+  user_id    BINARY(16)   NOT NULL,
+  created_at DATETIME     NOT NULL,
+  PRIMARY KEY (provider, subject),
+  KEY idx_upstream_identity_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- ── mail_deliveries（寄信的记录）──────────────────────────────────
+-- 每往发信服务器交一封记一行，给管理员看发信好不好。信在回答之后才寄，页面上看不出没寄出去。
+-- ⛔ 不记收件地址与信的内容。保留多久、最多多少行见 internal/maillog，每小时清一次。
+CREATE TABLE IF NOT EXISTS mail_deliveries (
+  id       BINARY(16)  NOT NULL,   -- UUIDv7
+  sent_at  DATETIME    NOT NULL,
+  letter   VARCHAR(64) NOT NULL,   -- 哪种信，如 code:register、notice:email_changed
+  locale   VARCHAR(16) NOT NULL,   -- 用哪种语言写的
+  failure  VARCHAR(32) NULL,       -- 没寄出去的原因大类；NULL = 发信服务器收下了
+  PRIMARY KEY (id),
+  KEY idx_mail_sent_at (sent_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- ── verification_tokens（注册 / 找回 / 改邮箱共用）─────────────────
--- ⛔ 只存 verifier 的摘要，不存验证码明文。
-CREATE TABLE IF NOT EXISTS verification_tokens (
-  id            BINARY(16)   NOT NULL,
-  purpose       VARCHAR(32)  NOT NULL,   -- register | recovery | email_change
-  subject       VARCHAR(255) NOT NULL,   -- 归属：已有用户用 userID，注册时用 email
-  -- ⭐ 附带数据：change_email 时是新地址，recover 时是码发往的地址。
-  --    ⚠️ 与 subject 不同 —— subject 是归属，payload 是本次操作的目标。
-  payload       VARCHAR(255) NULL,
-  verifier_hash BINARY(32)   NOT NULL,
-  attempts      INT          NOT NULL DEFAULT 0,
-  created_at    DATETIME     NOT NULL,
-  expires_at    DATETIME     NOT NULL,
-  consumed_at   DATETIME     NULL,       -- ⭐ 一次性消费
-  PRIMARY KEY (id),
-  KEY idx_pending (purpose, subject, consumed_at),
-  KEY idx_expires (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+-- ── 身份内核（akasha pkg/idp/localaccount）的表 ────────────────────
+-- 登录失败与发码的计数、验证码、流程状态、吊销纪元。
+--
+-- ⛔ 下面的语句由内核给出，一个字都不能改：测试逐条比对，启动时核对版本，不够就起不来。
+--    内核升级要改表时，把它新给的那一步追加在后面，并另写一份迁移。
+-- 其中口令表与会话表本应用不用（口令在 users，会话在 user_sessions），但它们属于同一步，照建。
+CREATE TABLE IF NOT EXISTS idp_schema_versions (
+  component VARCHAR(32) NOT NULL,
+  version   INT         NOT NULL,
+  PRIMARY KEY (component, version)
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+CREATE TABLE idp_local_passwords (
+  user_id       VARBINARY(128) NOT NULL PRIMARY KEY,
+  password_hash VARBINARY(255) NOT NULL,
+  must_change   TINYINT        NOT NULL DEFAULT 0,
+  changed_at    BIGINT         NULL,
+  CHECK (LENGTH(user_id) >= 1),
+  CHECK (must_change IN (0, 1))
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+CREATE TABLE idp_local_flows (
+  flow_key   VARBINARY(128) NOT NULL PRIMARY KEY,
+  value      BLOB           NOT NULL,
+  nonce      VARBINARY(64)  NOT NULL,
+  expires_at BIGINT         NOT NULL,
+  KEY idp_local_flows_expires (expires_at),
+  CHECK (LENGTH(flow_key) >= 1)
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+CREATE TABLE idp_local_counters (
+  dimension     VARBINARY(32)  NOT NULL,
+  counter_key   VARBINARY(255) NOT NULL,
+  fail_count    BIGINT         NOT NULL,
+  first_fail_at BIGINT         NOT NULL,
+  decay_from    BIGINT         NOT NULL,
+  PRIMARY KEY (dimension, counter_key),
+  KEY idp_local_counters_decay (decay_from),
+  CHECK (LENGTH(dimension) >= 1)
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+CREATE TABLE idp_local_codes (
+  purpose     VARBINARY(64)   NOT NULL,
+  subject     VARBINARY(255)  NOT NULL,
+  id          VARBINARY(64)   NOT NULL,
+  code_hash   VARBINARY(64)   NOT NULL,
+  payload     VARBINARY(1024) NOT NULL DEFAULT '',
+  attempts    BIGINT          NOT NULL DEFAULT 0,
+  expires_at  BIGINT          NOT NULL,
+  consumed_at BIGINT          NULL,
+  PRIMARY KEY (purpose, subject),
+  UNIQUE KEY idp_local_codes_id (id),
+  KEY idp_local_codes_subject (subject),
+  KEY idp_local_codes_expires (expires_at),
+  CHECK (LENGTH(purpose) >= 1)
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+CREATE TABLE idp_local_sessions (
+  id                 VARBINARY(64)  NOT NULL PRIMARY KEY,
+  user_id            VARBINARY(128) NOT NULL,
+  refresh_hash       VARBINARY(64)  NOT NULL,
+  prev_hash          VARBINARY(64)  NULL,
+  family_hash        VARBINARY(64)  NULL,
+  created_at         BIGINT         NOT NULL,
+  last_active_at     BIGINT         NOT NULL,
+  expires_at         BIGINT         NOT NULL,
+  rotated_at         BIGINT         NULL,
+  device_description VARBINARY(1024) NOT NULL DEFAULT '',
+  device_source      VARBINARY(255) NOT NULL DEFAULT '',
+  methods            VARBINARY(255) NOT NULL DEFAULT '',
+  assurance_level    INT            NOT NULL DEFAULT 0,
+  authenticated_at   BIGINT         NULL,
+  revoked            TINYINT        NOT NULL DEFAULT 0,
+  UNIQUE KEY idp_local_sessions_hash (refresh_hash),
+  UNIQUE KEY idp_local_sessions_family (family_hash),
+  KEY idp_local_sessions_user (user_id),
+  KEY idp_local_sessions_prev (prev_hash),
+  KEY idp_local_sessions_expires (expires_at),
+  CHECK (LENGTH(user_id) >= 1),
+  CHECK (revoked IN (0, 1))
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+CREATE TABLE idp_local_epochs (
+  epoch_key VARBINARY(128) NOT NULL PRIMARY KEY,
+  epoch     BIGINT         NOT NULL,
+  KEY idp_local_epochs_epoch (epoch)
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin;
+
+INSERT INTO idp_schema_versions (component, version) VALUES ('localaccount', 1);

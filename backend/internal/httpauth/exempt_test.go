@@ -1,6 +1,7 @@
 package httpauth
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,7 +11,7 @@ import (
 
 type okParser struct{}
 
-func (okParser) ParseAccessToken(string) (auth.Claims, error) {
+func (okParser) Authenticate(context.Context, string) (auth.Claims, error) {
 	return auth.Claims{UserID: "u", SessionID: "s"}, nil
 }
 

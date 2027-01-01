@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
-import { ChevronRight, LogOut, Monitor, Settings, ShieldCheck } from "lucide-react";
+import { ChevronRight, KeyRound, LogOut, Monitor, Settings, ShieldCheck } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
-import { getMyProfile, getSessions, listBanks, type Bank, type SessionInfo, type Tier } from "@/lib/api";
+import { AccountSection } from "@/components/account/AccountSection";
+import { getAccountAvailability, type AccountOptions } from "@/lib/accountOptions";
+import { ApiError, getAccountOverview, getMyProfile, getSessions, listBanks, type AccountOverview, type Bank, type SessionInfo } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
+import { TierPill } from "@/components/admin/TierPill";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Page, Section } from "@/components/Page";
 
@@ -14,32 +17,40 @@ export async function generateMetadata() {
 }
 
 /**
- * 我的（2026-10-09 用户裁定，P9 #31）：管「这个账号」—— 资料 · 档位 · 能看的题库 · 登录设备 · 登出。
+ * 我的（2026-10-09 用户裁定，P9 #31）：管「这个账号」—— 资料 · 档位 · 登录方式 · 能看的题库 · 登录设备 · 登出。
  * 「设置」只管「这个应用的偏好」（题库 / 语言 / 外观）。
  *
- * ⭐ 资料来自第三方账号、每次登录同步；Melete 里 ⛔ 没有修改资料的入口（P9 #25）。
+ * ⭐ 第三方账号的资料来自上游、每次登录同步，这里 ⛔ 不能改；邮箱 + 密码的账号在「登录方式」那一段改名字、密码、邮箱。
  * ⭐ 登出只在这里（这一页唯一的实底按钮）—— 侧栏图标与设置页底部的登出已去掉，同一件事只留一个地方。
- * ⚠️ 登出后能否「换账号」取决于上游：现在只登出 Melete（并联动第三方的 end_session）；
- *    「换个账号登录」需要 akasha 的 oidcrp 支持 prompt=select_account。
+ * ⚠️ 登出只登出 Melete。再登录时能不能换一个账号，取决于上游的授权页给不给选。
  */
 const NOTICE: Record<string, { key: string; tone: "ok" | "warn" }> = {
   "sess-ok": { key: "noticeSessOk", tone: "ok" },
   fail: { key: "noticeFail", tone: "warn" },
 };
 
-function TierPill({ tier, label }: { tier: Tier; label: string }) {
-  const style =
-    tier === "admin" ? "bg-ink text-raise" :
-    tier === "advanced" ? "bg-accent-soft text-accent-ink" :
-    "bg-line-2 text-muted";
-  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[0.72rem] font-semibold ${style}`}>{label}</span>;
+/** 「登录方式」那一段：off = 这个环境没开邮箱 + 密码的账号，整段不出现，资料照旧注明来自第三方。 */
+type SignInMethod = { state: "on"; account: AccountOverview; options: AccountOptions } | { state: "off" | "failed" };
+
+async function loadSignInMethod(): Promise<SignInMethod> {
+  const [account, availability] = await Promise.all([
+    getAccountOverview().catch((e) => {
+      unstable_rethrow(e); // ⛔ 先放行 Next 的内部信号，否则 401 时的续期会被吞掉
+      if (e instanceof ApiError && e.status === 404) return null;
+      return "failed" as const;
+    }),
+    getAccountAvailability(),
+  ]);
+  if (account === null) return { state: "off" };
+  return account === "failed" || availability.state !== "on" ? { state: "failed" } : { state: "on", account, options: availability.options };
 }
 
-export default async function MePage({ searchParams }: { searchParams: Promise<{ n?: string }> }) {
+export default async function MePage({ searchParams }: { searchParams: Promise<{ n?: string; change?: string }> }) {
   const sp = await searchParams;
-  const [t, locale, profile, banks] = await Promise.all([
-    getTranslations("me"), getLocale(), getMyProfile(), listBanks(),
+  const [t, account, locale, profile, banks, signIn] = await Promise.all([
+    getTranslations("me"), getTranslations("account"), getLocale(), getMyProfile(), listBanks(), loadSignInMethod(),
   ]);
+  const email = profile.email ?? (signIn.state === "on" ? signIn.account.email : undefined);
   const notice = sp.n ? NOTICE[sp.n] : undefined;
 
   // 登录设备：取不到不让整页 500（⛔ 先放行 Next 的内部信号，否则 401 时的续期会被吞掉）
@@ -64,7 +75,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
         </div>
       )}
 
-      {/* 资料：来自第三方账号，只读 */}
+      {/* 资料：只看，要改的在下面「登录方式」 */}
       <section className="flex items-center gap-4 px-4 pt-1">
         <UserAvatar name={profile.displayName} url={profile.avatarUrl} size={56} />
         <div className="min-w-0 flex-1">
@@ -72,7 +83,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
             <span className="truncate text-[1.1rem] font-semibold">{profile.displayName}</span>
             <TierPill tier={profile.tier} label={t(`tier_${profile.tier}`)} />
           </p>
-          {profile.email && <p className="truncate text-[0.82rem] text-muted">{profile.email}</p>}
+          {email && <p className="truncate text-[0.82rem] text-muted">{email}</p>}
           <p className="text-[0.74rem] text-muted">
             {t("joined", { when: timeAgo(profile.createdAt, locale) })}
             {" · "}
@@ -80,7 +91,20 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
           </p>
         </div>
       </section>
-      <p className="mx-4 mb-8 mt-4 border-t border-line-2 pt-3 text-[0.74rem] text-muted">{t("profileNote")}</p>
+      {signIn.state === "off" ? (
+        <p className="mx-4 mb-8 mt-4 border-t border-line-2 pt-3 text-[0.74rem] text-muted">{t("profileNote")}</p>
+      ) : (
+        <div className="my-8">
+          {signIn.state === "on" ? (
+            <AccountSection account={signIn.account} options={signIn.options} thirdPartyEmail={profile.email}
+                            initialPanel={sp.change === "password" ? "password" : undefined} />
+          ) : (
+            <Section icon={<KeyRound size={15} />} title={account("mine.title")}>
+              <p className="px-4 pt-3 text-sm text-muted">{account("mine.unavailable")}</p>
+            </Section>
+          )}
+        </div>
+      )}
 
       {/* 我的题库：只列看得到的。⛔ 不写「普通账号只能看公开题库」之类的话 —— 那等于告诉他还有看不到的题库（2026-10-09 用户） */}
       <Section title={t("banksTitle")}>

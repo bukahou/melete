@@ -89,15 +89,29 @@ var (
 	ErrNotAdmin = errors.New("需要 admin")
 )
 
-// User 是 admin 页面上的一行。显示名与邮箱都来自 Akasha，只用于辨认，⛔ 不用于认证。
+// User 一个用户给人看的样子。第三方账号的显示名与邮箱来自上游，只用于辨认，⛔ 不用于认证。
 type User struct {
 	ID          userid.UserID
 	DisplayName string
-	Email       string // upstream_email（Akasha 带来的）；没有则为空
+	Email       string // 第三方账号的来自上游；邮箱 + 密码的账号只有 ListUsers、FindUser 才带
 	AvatarURL   string
 	Tier        Tier
 	CreatedAt   time.Time
 	LastLoginAt *time.Time
+	SignIn      SignIn // 只有 ListUsers、FindUser 才带
+}
+
+// SignIn 一个账号用什么登录。
+type SignIn struct {
+	// Kind 见 account.Kind*
+	Kind int
+	// Provider 第三方账号经哪个上游登录，如 "google"、"akasha"；不知道的是空串
+	Provider string
+	// Username 内部的唯一值，只给还在读它的旧客户端。它与 EmailVerified、PasswordSet 只有邮箱 + 密码的账号才有意义。EmailVerified：确认过是本人的邮箱
+	Username                   string
+	EmailVerified, PasswordSet bool
+	// Active 能不能登录：没停用
+	Active bool
 }
 
 // Service 是 access 的门面。
@@ -112,6 +126,10 @@ type Service interface {
 	// Profile：自己的资料与档位（「我的」页面）。
 	Profile(ctx context.Context, userID userid.UserID) (User, error)
 
+	// RequireAdmin：不是 admin ⇒ ErrNotAdmin。
+	RequireAdmin(ctx context.Context, actorID userid.UserID) error
+	// FindUser：admin 页面上的一个人；没有、已删除 ⇒ ErrNotFound。⚠️ 不核对谁在看，由调用方先 RequireAdmin。
+	FindUser(ctx context.Context, userID userid.UserID) (User, error)
 	// ListUsers：admin 页面的用户列表，按注册时间倒序分页。
 	ListUsers(ctx context.Context, actorID userid.UserID, page, pageSize int) ([]User, int, error)
 	// SetTier：admin 把普通 / 高级用户升降级。目标是 admin（含自己）⇒ ErrTargetIsAdmin。

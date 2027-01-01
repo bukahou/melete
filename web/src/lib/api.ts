@@ -18,14 +18,14 @@ export type {
   Bank, BankDetail, Tag, QuestionSummary, QuestionDetail, QuestionPage,
   AnswerClaim, Choice, Reference, AttemptResult, ScheduleResult, DrillMode,
   Progress, Grade, TagStat, Resume, FocusCursor, DrillContext, Overview, StudySession,
-  SessionInfo, MyAccess, MyProfile, AdminUser, AdminUserPage, Tier, CurrentBank, SetSummary, DrillCursor, BankSession, TermSummary, TermDetail,
+  SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUser, AdminUserPage, AdminUserDetail, Lockouts, MailReport, Tier, CurrentBank, SetSummary, DrillCursor, BankSession, TermSummary, TermDetail,
 } from "./claims";
 export { voteDistribution, hasDisagreement, DRILL_MODES, parseDrillMode } from "./claims";
 
 import type {
   Bank, BankDetail, Tag, QuestionDetail, QuestionPage, AttemptResult, DrillMode,
   Progress, TagStat, Resume, DrillContext, Overview, StudySession,
-  SessionInfo, MyAccess, MyProfile, AdminUserPage, CurrentBank, SetSummary, TermSummary, TermDetail,
+  SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUserPage, AdminUserDetail, Lockouts, MailReport, CurrentBank, SetSummary, TermSummary, TermDetail,
 } from "./claims";
 
 import { headers } from "next/headers";
@@ -224,11 +224,22 @@ export async function chooseMyBank(bankSlug: string): Promise<{ ok: true } | { o
 /** 我的档位：普通 / 高级 / admin。界面只用它决定显不显示管理入口 —— 门在后端。 */
 export const getMyAccess = () => get<MyAccess>("/me/access", 0, true);
 
-/** 我的资料（「我的」页面、侧栏头像）：显示名 · 邮箱 · 头像 · 档位 · 注册 / 最后登录。来自第三方账号，Melete 里不能改。 */
+/** 我的资料（「我的」页面、侧栏头像）：显示名 · 邮箱 · 头像 · 档位 · 注册 / 最后登录。第三方账号的来自上游，Melete 里不能改；邮箱 + 密码的账号没有邮箱这一项，见 getAccountOverview。 */
 export const getMyProfile = () => get<MyProfile>("/me/profile", 0, true);
 
 /** admin：用户列表。非 admin 拿到 404。 */
 export const listAdminUsers = (page = 1) => get<AdminUserPage>(`/admin/users?page=${page}&pageSize=50`, 0, true);
+
+// 下面三个这个环境没开邮箱 + 密码的账号时也是 404。新建账号、发设定码、解锁要转交访客地址、可能换令牌，在 lib/accountRelay.ts。
+
+/** admin：一个用户，另有能不能重置密码、锁没锁着。 */
+export const getAdminUser = (userId: string) => get<AdminUserDetail>(`/admin/users/${encodeURIComponent(userId)}`, 0, true);
+
+/** admin：现在因为连错太多次锁着的账号与来源。 */
+export const getLockouts = () => get<Lockouts>("/admin/lockouts", 0, true);
+
+/** admin：最近寄信的情况。 */
+export const getMailReport = () => get<MailReport>("/admin/mail", 0, true);
 
 /** 服务端调用：升级 / 降级（admin 页面表单 → BFF 路由 → 这里）。409 = 目标是 admin。 */
 export async function setUserTier(userId: string, tier: "basic" | "advanced"): Promise<{ ok: true } | { ok: false; status: number }> {
@@ -240,13 +251,15 @@ export async function setUserTier(userId: string, tier: "basic" | "advanced"): P
   return res.ok ? { ok: true } : { ok: false, status: res.status };
 }
 
-// ---- 账号设置（阶段 5 的端点，2026-09-07 接前端）----
+// ---- 我的账号 ----
 //
-// ⭐ 登录只用 Akasha，账号信息不再可改 ⇒ 改密 / 改邮箱 / 找回的封装已删，
-//   只剩登录设备两项。后端端点暂留（待确认 iOS 不用后再删）。
+// ⭐ 这里只有读的，与登出其它设备。登录、注册、改密码、验证邮箱要写 cookie、要转交访客地址，在 lib/accountRelay.ts。
 //
 // ⚠️ 全部 personalized=true（no-store）：因人而异，⛔ 绝不进共享缓存。
 // 会话列表尤其如此 —— 缓存串号意味着看到别人的登录设备。
+
+/** 我用什么登录、能改什么。这个环境没开邮箱 + 密码的账号时是 404（ApiError）。 */
+export const getAccountOverview = () => get<AccountOverview>("/auth/account", 0, true);
 
 /** 我的登录设备。⛔ 返回值不含任何 token/hash，那是后端的类型层面保证。 */
 export const getSessions = () => get<SessionInfo[]>("/auth/sessions", 0, true);

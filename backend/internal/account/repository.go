@@ -2,12 +2,9 @@ package account
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
-	"math/big"
-	"regexp"
 	"strings"
 	"time"
 
@@ -32,10 +29,11 @@ type FederatedProfile struct {
 
 // Repository 是账号数据的读写契约。
 type Repository interface {
-	FindByUsername(ctx context.Context, username string) (*Account, error)
 	FindByID(ctx context.Context, id string) (*Account, error)
 	// EstablishFederated 幂等确立联邦账号：按 (provider, subject) 找，找不到则建（建号时写入上游资料）。
 	EstablishFederated(ctx context.Context, provider string, p FederatedProfile) (*Account, error)
+	// UpstreamOf 第三方账号经哪个上游登录，如 "google"、"akasha"；没有上游身份的是空串。
+	UpstreamOf(ctx context.Context, id string) (string, error)
 	// TouchLogin 记一次成功登录（users.last_login_at）。
 	TouchLogin(ctx context.Context, id string) error
 }
@@ -50,6 +48,7 @@ type userRow struct {
 	ID           []byte         `db:"id"`
 	Username     string         `db:"username"`
 	PasswordHash sql.NullString `db:"password_hash"`
+	ChangedAt    sql.NullTime   `db:"password_changed_at"`
 	DisplayName  sql.NullString `db:"display_name"`
 	Status       int            `db:"status"`
 }
@@ -59,7 +58,7 @@ func (r userRow) toAccount() (*Account, error) {
 	if err != nil {
 		return nil, fmt.Errorf("账号 id: %w", err)
 	}
-	a := &Account{ID: id, Username: r.Username, Status: r.Status}
+	a := &Account{ID: id, Username: r.Username, Status: r.Status, PasswordChangedAt: r.ChangedAt.Time}
 	if r.PasswordHash.Valid {
 		a.PasswordHash = &r.PasswordHash.String
 	}
@@ -69,20 +68,7 @@ func (r userRow) toAccount() (*Account, error) {
 	return a, nil
 }
 
-const userCols = `id, username, password_hash, display_name, status`
-
-func (r *mysqlRepository) FindByUsername(ctx context.Context, username string) (*Account, error) {
-	var row userRow
-	err := r.db.GetContext(ctx, &row,
-		`SELECT `+userCols+` FROM users WHERE username = ? AND deleted_at IS NULL`, username)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("查询账号 %q: %w", username, err)
-	}
-	return row.toAccount()
-}
+const userCols = `id, username, password_hash, password_changed_at, display_name, status`
 
 func (r *mysqlRepository) FindByID(ctx context.Context, id string) (*Account, error) {
 	bin, err := userid.Encode(id)
@@ -130,7 +116,9 @@ func (r *mysqlRepository) EstablishFederated(ctx context.Context, provider strin
 	if strings.TrimSpace(display) == "" {
 		display = "学习者" // 上游没给任何名字时的兜底 —— 只在建号时用，⛔ 不参与同步
 	}
-	username, err := r.generateFederatedUsername(ctx, provider, display)
+	username, err := GenerateUsername(provider, display, func(name string) (bool, error) {
+		return usernameTaken(ctx, r.db, name)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -143,12 +131,12 @@ func (r *mysqlRepository) EstablishFederated(ctx context.Context, provider strin
 		return nil, err
 	}
 
-	err = r.inTx(ctx, func(tx *sqlx.Tx) error {
+	err = inTx(ctx, r.db, func(tx *sqlx.Tx) error {
 		now := time.Now().UTC()
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO users (id, username, status, created_at, updated_at, display_name, upstream_email, avatar_url)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			bin, username, StatusActive, now, now, nullStr(display), nullStr(p.Email), nullStr(p.AvatarURL)); err != nil {
+			INSERT INTO users (id, username, kind, status, created_at, updated_at, display_name, upstream_email, avatar_url)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			bin, username, KindThirdParty, StatusActive, now, now, nullStr(display), nullStr(p.Email), nullStr(p.AvatarURL)); err != nil {
 			return fmt.Errorf("建立联邦账号: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `
@@ -209,10 +197,31 @@ func (r *mysqlRepository) TouchLogin(ctx context.Context, id string) error {
 	return nil
 }
 
+// UpstreamOf 直连上游的与经 akasha 的，身份各记在一张表里；两张都有的（先经 akasha、后来改成直连的）算直连的那家。
+// ⚠️ 要写明次序：没有 ORDER BY 时，库交回哪一行是不定的。
+func (r *mysqlRepository) UpstreamOf(ctx context.Context, id string) (provider string, err error) {
+	bin, err := userid.Encode(id)
+	if err != nil {
+		return "", err
+	}
+	err = r.db.GetContext(ctx, &provider, `
+		SELECT provider FROM (
+		  SELECT provider, 0 AS via_akasha FROM upstream_identities WHERE user_id = ?
+		  UNION ALL SELECT provider, 1 FROM identities WHERE user_id = ?
+		) known ORDER BY via_akasha, provider LIMIT 1`, bin, bin)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("读账号的上游: %w", err)
+	}
+	return provider, nil
+}
+
 func (r *mysqlRepository) findByIdentity(ctx context.Context, provider, subject string) (*Account, error) {
 	var row userRow
 	err := r.db.GetContext(ctx, &row, `
-		SELECT u.id, u.username, u.password_hash, u.display_name, u.status
+		SELECT u.id, u.username, u.password_hash, u.password_changed_at, u.display_name, u.status
 		  FROM identities i JOIN users u ON u.id = i.user_id
 		 WHERE i.provider = ? AND i.subject = ? AND u.deleted_at IS NULL`, provider, subject)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -224,58 +233,8 @@ func (r *mysqlRepository) findByIdentity(ctx context.Context, provider, subject 
 	return row.toAccount()
 }
 
-var usernameCleaner = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
-
-// generateFederatedUsername 给联邦账号造一个 username。
-//
-// ⚠️ users.username 是 NOT NULL（§22：「oidc 可能没邮箱，但 username 必须有」），
-// 而上游给的 display 可能是中文 —— 清洗后会变成空串。
-// ⇒ 兜底用 provider 前缀 + 随机后缀。⛔ 不用 subject 派生：
-// subject 是 pairwise 的身份信息，不该出现在一个会被展示的字段里。
-func (r *mysqlRepository) generateFederatedUsername(ctx context.Context, provider, display string) (string, error) {
-	base := usernameCleaner.ReplaceAllString(display, "")
-	if len(base) > 32 {
-		base = base[:32]
-	}
-	if base == "" {
-		base = provider + "_user"
-	}
-	if taken, err := r.usernameTaken(ctx, base); err != nil {
-		return "", err
-	} else if !taken {
-		return base, nil
-	}
-	// ⚠️ 只试 3 次就放弃：撞 3 次说明要么基名极其常见、要么有人在刷，
-	// ⛔ 无限重试会把一次登录变成一个可被拖住的循环。
-	for range 3 {
-		n, err := rand.Int(rand.Reader, big.NewInt(10000))
-		if err != nil {
-			return "", fmt.Errorf("生成用户名后缀: %w", err)
-		}
-		cand := fmt.Sprintf("%s_%04d", base, n.Int64())
-		if taken, err := r.usernameTaken(ctx, cand); err != nil {
-			return "", err
-		} else if !taken {
-			return cand, nil
-		}
-	}
-	return "", errors.New("用户名生成冲突次数过多，请重试登录")
-}
-
-func (r *mysqlRepository) usernameTaken(ctx context.Context, name string) (bool, error) {
-	var one int
-	err := r.db.GetContext(ctx, &one, `SELECT 1 FROM users WHERE username = ?`, name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("查用户名是否占用: %w", err)
-	}
-	return true, nil
-}
-
-func (r *mysqlRepository) inTx(ctx context.Context, fn func(*sqlx.Tx) error) error {
-	tx, err := r.db.BeginTxx(ctx, nil)
+func inTx(ctx context.Context, db *sqlx.DB, fn func(*sqlx.Tx) error) error {
+	tx, err := db.BeginTxx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("开启事务: %w", err)
 	}

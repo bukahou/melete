@@ -11,6 +11,7 @@ package httpauth
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/bukahou/melete/backend/internal/auth"
@@ -23,9 +24,9 @@ const (
 	sessionKey
 )
 
-// TokenParser 是本包对认证域的全部依赖 —— 接口定义在使用方，便于测试替换。
-type TokenParser interface {
-	ParseAccessToken(raw string) (auth.Claims, error)
+// Authenticator 核对一张访问令牌：签名、有效期、有没有被吊销 —— 接口定义在使用方，便于测试替换。
+type Authenticator interface {
+	Authenticate(ctx context.Context, raw string) (auth.Claims, error)
 }
 
 // AccountID 从请求上下文取出已认证的账号 id（canonical UUID 文本）。
@@ -44,8 +45,8 @@ func AccountID(ctx context.Context) (string, bool) {
 // 【当前这张票】。⛔ 绝不能由客户端在请求体里指定，否则任何人都能构造
 // 一个「保留别人的会话、踢掉我的」的请求。
 //
-// ⚠️ 可能为空（阶段 3 之前签发的票没有 sid）。调用方必须处理空值，
-// ⛔ 且不得在空值时退化成「登出全部」——那会把一次误操作放大成全员掉线。
+// ⚠️ 可能为空（令牌里没写）。调用方必须处理空值，
+// ⛔ 且不得在空值时退化成「登出全部」。
 func SessionID(ctx context.Context) (string, bool) {
 	id, ok := ctx.Value(sessionKey).(string)
 	return id, ok && id != ""
@@ -69,7 +70,7 @@ func SessionID(ctx context.Context) (string, bool) {
 // 而加端点的人不会去读中间件。改成完整路径之后，
 // 忘记登记的新端点会【要求认证】而不是【放弃认证】——
 // ⇒ 默认值通向安全的那一侧，与模块把 RotateUnknown 放在零值位同源。
-func RequireUserExcept(parser TokenParser, exempt ...string) func(http.Handler) http.Handler {
+func RequireUserExcept(tokens Authenticator, exempt ...string) func(http.Handler) http.Handler {
 	allow := make(map[string]bool, len(exempt))
 	for _, p := range exempt {
 		allow[p] = true
@@ -85,7 +86,7 @@ func RequireUserExcept(parser TokenParser, exempt ...string) func(http.Handler) 
 				writeJSONError(w, http.StatusUnauthorized, "缺少访问令牌")
 				return
 			}
-			claims, err := parser.ParseAccessToken(raw)
+			claims, err := tokens.Authenticate(r.Context(), raw)
 			if err != nil {
 				// 401 是给客户端的信号：拦截器见到它会自动去 refresh
 				writeJSONError(w, http.StatusUnauthorized, "访问令牌无效或已过期")
@@ -122,6 +123,44 @@ func HidePaths(paths ...string) func(http.Handler) http.Handler {
 	}
 }
 
+// HideRoutes 同 HidePaths，给两种写不成一个完整路径的：路径里有编号的（/admin/users/{userId}/unlock），
+// 与同一个地址上只藏某个方法的（POST /admin/users）。写法同 http.ServeMux，base 是 API 的根路径。
+func HideRoutes(base string, patterns ...string) func(http.Handler) http.Handler {
+	hidden := http.NewServeMux()
+	for _, p := range patterns {
+		method, path, both := strings.Cut(p, " ")
+		if !both {
+			method, path = "", p
+		}
+		hidden.Handle(strings.TrimSpace(method+" "+base+path), http.NotFoundHandler())
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			trimmed := r.Clone(r.Context())
+			trimmed.URL.Path = strings.TrimSuffix(r.URL.Path, "/")
+			if _, pattern := hidden.Handler(trimmed); pattern != "" {
+				writeJSONError(w, http.StatusNotFound, "未找到")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// NoStore 这几个前缀下的回答都不许缓存：里面有令牌、设备凭据、设定码，或看得出一个人的账号。
+//
+// ⭐ 按前缀、不逐条列：漏登记一条的后果在这里是「多禁了一个缓存」，反过来才是令牌留在别人的缓存里。
+func NoStore(prefixes ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(r.URL.Path, p) }) {
+				w.Header().Set("Cache-Control", "no-store")
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 func bearerToken(r *http.Request) (string, bool) {
 	h := r.Header.Get("Authorization")
 	const prefix = "Bearer "
@@ -137,35 +176,12 @@ func writeJSONError(w http.ResponseWriter, code int, msg string) {
 	_, _ = w.Write([]byte(`{"message":"` + msg + `"}`))
 }
 
-// ── 可信客户端 IP ────────────────────────────────────────────────
-
-const clientIPKey ctxKey = 2
-
-// ClientIP 取出中间件解析好的可信客户端 IP。
-func ClientIP(ctx context.Context) (string, bool) {
-	ip, ok := ctx.Value(clientIPKey).(string)
-	return ip, ok && ip != ""
-}
-
-// ResolveClientIP 用模块的策略解析一次客户端 IP 并放进上下文。
-//
-// ⭐ 为什么解析在中间件而不是在守卫里：解析需要 HTTP 头，而模块的调用方
-// 常常隔着一次 RPC。模块因此只收结果不做解析（见其 Guard.Login ① 的注释）。
-//
-// ⚠️ 解析失败【不阻断请求】——它意味着请求没走预期链路（例如没有 CF 头）。
-// 模块收到空串会降级成「只按账号维度退避」，⛔ 而不是拒绝服务。
-// ⚠️ 但失败必须留痕：⛔ 不得逐个请求告警（不需要任何凭据就能触发，
-// 逐个告警本身是 DoS），所以这里只写 debug 级。
-func ResolveClientIP(strategy interface {
-	ClientIP(r *http.Request) (string, error)
-}) func(http.Handler) http.Handler {
+// LimitBody 请求体最大多少字节；超过的读到一半就断，由解析那一步报请求不合法。
+func LimitBody(maxBytes int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip, err := strategy.ClientIP(r)
-			if err != nil {
-				ip = ""
-			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientIPKey, ip)))
+			r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+			next.ServeHTTP(w, r)
 		})
 	}
 }
