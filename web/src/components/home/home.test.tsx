@@ -110,7 +110,7 @@ describe("首页 · 继续上次 / 开始做题", () => {
   it("有记录：接着接口给的那一组、那一题", () => {
     const { text, hrefs } = button({ cursor: { context: { mode: "year", session: "", noFrom: 101, noTo: 200 }, offset: 42, total: 100, finished: false, lastAt: "" } });
     expect(text).toBe("继续上次 做过 742 题，还有 276 题");
-    expect(hrefs).toEqual(["/banks/demo/drill?m=year&s=&from=101&to=200&i=42"]);
+    expect(hrefs).toEqual(["/banks/demo/drill?m=year&s=&from=101&to=200&i=42&via=home"]);
   });
 
   it("那一组做完了：去看小结", () => {
@@ -122,7 +122,7 @@ describe("首页 · 继续上次 / 开始做题", () => {
   it("没有记录：从第一组开始", () => {
     const { text, hrefs } = button({});
     expect(text).toBe("开始做题 从第 1–100 题开始");
-    expect(hrefs).toEqual(["/banks/demo/drill?m=year&s=&from=1&to=100"]);
+    expect(hrefs).toEqual(["/banks/demo/drill?m=year&s=&from=1&to=100&via=home"]);
   });
 });
 
@@ -164,7 +164,7 @@ describe("首页 · 知识地图", () => {
   });
 
   it("点一格去练那个考点；并成一格的带上里面全部考点", () => {
-    expect(hrefs).toEqual(["/banks/demo/practice/set?m=domain&t=7", "/banks/demo/practice/set?m=domain&t=8", "/banks/demo/practice/set?m=domain&t=9%2C10"]);
+    expect(hrefs).toEqual(["/banks/demo/practice/set?m=domain&t=7&via=home", "/banks/demo/practice/set?m=domain&t=8&via=home", "/banks/demo/practice/set?m=domain&t=9%2C10&via=home"]);
   });
 
   it("三套位置都写好了，浏览器不用等脚本", () => {
@@ -184,7 +184,7 @@ describe("首页 · 先补哪几块", () => {
     const { text, hrefs } = show(<WeakestTopics t={translator()} slug="demo" weakest={map().weakest} />);
     expect(text).toContain("先补这一块");
     expect(text).toContain("做过 30 题，还错 12");
-    expect(hrefs).toEqual(["/banks/demo/drill?m=pick&t=7&st=wrong"]);
+    expect(hrefs).toEqual(["/banks/demo/drill?m=pick&t=7&st=wrong&via=home"]);
   });
 
   it("刚开始：给题最多的，去练，⛔ 不说重做错题", () => {
@@ -192,7 +192,7 @@ describe("首页 · 先补哪几块", () => {
     const { text, hrefs } = show(<WeakestTopics t={translator()} slug="demo" weakest={{ basis: "size", topics }} />);
     expect(text).toContain("这三块题最多");
     expect(text).not.toContain("错");
-    expect(hrefs[0]).toBe("/banks/demo/drill?m=domain&t=1");
+    expect(hrefs[0]).toBe("/banks/demo/drill?m=domain&t=1&via=home");
   });
 
   it("一块都没有就整段不出现", () => {

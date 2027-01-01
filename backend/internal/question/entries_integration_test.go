@@ -138,8 +138,8 @@ func TestDrillEntriesIntegration(t *testing.T) {
 	attempt(t, db, me, q["s1#2"], 0)
 	attempt(t, db, other, q["s1#3"], 1)
 	sum, err := svc.SummarizeSet(ctx, bankID, ListFilter{AccountID: me, Session: &s1})
-	if err != nil || *sum != (SetSummary{Total: 3, Answered: 2, Correct: 1}) {
-		t.Fatalf("s1 小结应为 3/2/1，得到 %+v %v", sum, err)
+	if err != nil || *sum != (SetSummary{Total: 3, Answered: 2, Correct: 1, Wrong: 1}) {
+		t.Fatalf("s1 小结应为 3 题、做过 2、对 1、错 1，得到 %+v %v", sum, err)
 	}
 	// 列表上的「最近一次对错」（4.3 列表的 ✓ / ✕）：s1#1 先错后对 ⇒ true，s1#2 ⇒ false，s1#3 我没做过 ⇒ nil
 	// ⭐ s1#3 另一个账号做对过 —— 漏了 user_id 它就会显示成 true

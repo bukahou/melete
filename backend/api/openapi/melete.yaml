@@ -1012,8 +1012,10 @@ paths:
           schema: { type: string, enum: [domain, topic, concept] }
         - name: minAttempts
           in: query
-          description: 至少做过几道才纳入（样本太小的标签正确率没有意义）
-          schema: { type: integer, minimum: 1, default: 3 }
+          description: |
+            至少做过几道才纳入（样本太小的标签正确率没有意义）。0 = 一道没做过的也列出来。
+            次序：掌握得差的在前；一道没做过的排在最后，题多的在前。
+          schema: { type: integer, minimum: 0, default: 3 }
       responses:
         "200":
           description: OK
@@ -1078,6 +1080,31 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/StudySession" }
+
+  /me/random-rounds:
+    get:
+      tags: [study]
+      summary: 最近几轮随机
+      description: |
+        一轮 = 同一个题库里同一个种子抽出来的那一批题，中间隔多久都算同一轮。从新到旧。
+        answered / correct 只看这一轮里的作答，同一道题在这一轮里答过几次只看最后一次；
+        之后在别处重做对了，这里的数不变 —— 它说的是「那一轮做得怎样」。
+        （`/me/recent` 按 30 分钟的间隔切会话：接连两轮会并成一条，中途歇久了又会断成两条。）
+      operationId: listMyRandomRounds
+      parameters:
+        - $ref: "#/components/parameters/BankQuery"
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 20, default: 5 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RandomRound" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /me/activity:
     get:
@@ -1210,6 +1237,8 @@ paths:
         - $ref: "#/components/parameters/NoFromQuery"
         - $ref: "#/components/parameters/NoToQuery"
         - $ref: "#/components/parameters/AnyTagQuery"
+        - $ref: "#/components/parameters/WithinTagQuery"
+        - $ref: "#/components/parameters/TermQuery"
         - $ref: "#/components/parameters/BookmarkedQuery"
         - $ref: "#/components/parameters/SeedQuery"
         - $ref: "#/components/parameters/TakeQuery"
@@ -1251,6 +1280,8 @@ paths:
         - $ref: "#/components/parameters/NoFromQuery"
         - $ref: "#/components/parameters/NoToQuery"
         - $ref: "#/components/parameters/AnyTagQuery"
+        - $ref: "#/components/parameters/WithinTagQuery"
+        - $ref: "#/components/parameters/TermQuery"
         - $ref: "#/components/parameters/BookmarkedQuery"
         - $ref: "#/components/parameters/SeedQuery"
         - $ref: "#/components/parameters/TakeQuery"
@@ -1286,6 +1317,8 @@ paths:
         - $ref: "#/components/parameters/NoFromQuery"
         - $ref: "#/components/parameters/NoToQuery"
         - $ref: "#/components/parameters/AnyTagQuery"
+        - $ref: "#/components/parameters/WithinTagQuery"
+        - $ref: "#/components/parameters/TermQuery"
         - $ref: "#/components/parameters/BookmarkedQuery"
         - $ref: "#/components/parameters/SeedQuery"
         - $ref: "#/components/parameters/TakeQuery"
@@ -1388,6 +1421,20 @@ components:
       schema:
         type: array
         items: { type: integer, format: int64 }
+    WithinTagQuery:
+      name: withinTag
+      in: query
+      description: |
+        标签 id，可重复；命中其中任意一个，**并且**满足其余条件（与 `anyTag` 取交集）。
+        自选条件同时选了考点与考纲域时用：`anyTag` = 那几个考点，`withinTag` = 那几个考纲域。
+      schema:
+        type: array
+        items: { type: integer, format: int64 }
+    TermQuery:
+      name: term
+      in: query
+      description: 只要这个术语出现过的题（用语集「练这几道题」）。别的题库的术语在这里一道题也没有
+      schema: { type: integer, format: int64 }
     BookmarkedQuery:
       name: bookmarked
       in: query
@@ -1579,7 +1626,7 @@ components:
       description: |
         grade 是本标签的合格等级（与 PassGrade 同一套界线，但按掌握率 correct / total 分）。只有考纲域（type = domain）才有，
         且要做过的题够多（后端的门槛）、题库有官方及格线；否则缺省，界面显示「—」。
-      required: [tagId, type, value, name, localized, total, correct, rate]
+      required: [tagId, type, value, name, localized, questionCount, total, correct, wrong, rate]
       properties:
         tagId:   { type: integer, format: int64 }
         type:    { type: string, enum: [domain, topic, concept] }
@@ -1590,9 +1637,11 @@ components:
           type: object
           description: 各语言的名字（原始数据）。显示请用 name
           additionalProperties: { type: string }
+        questionCount: { type: integer, description: 该标签下的题数 }
         total:   { type: integer, description: 该标签下做过的题数 }
-        correct: { type: integer }
-        rate:    { type: number, format: float, description: 正确率 0-100 }
+        correct: { type: integer, description: 其中最近一次作答为对的 }
+        wrong:   { type: integer, description: 其中最近一次作答为错的 }
+        rate:    { type: number, format: float, description: 正确率 0-100；一道没做过时为 0，要看 total 才分得清 }
         grade: { $ref: "#/components/schemas/Grade" }
 
     Resume:
@@ -1647,6 +1696,9 @@ components:
           required: [bankSlug, definition, questions]
           properties:
             bankSlug: { type: string }
+            practice:
+              description: 练这个术语出现过的那几道题用的出处，原样交给做题页。没有题、或挂不上任何考点时缺省
+              allOf: [{ $ref: "#/components/schemas/DrillContext" }]
             definition:
               type: object
               description: locale → 一两句的通用释义（IPA 只有 ja）
@@ -1665,11 +1717,12 @@ components:
 
     SetSummary:
       type: object
-      required: [total, answered, correct]
+      required: [total, answered, correct, wrong]
       properties:
         total:    { type: integer, description: 集合大小 }
         answered: { type: integer, description: 其中做过的题数 }
         correct:  { type: integer, description: 其中最近一次作答为对的题数 }
+        wrong:    { type: integer, description: 其中最近一次作答为错的题数（「还错几题」）。与同一组条件加上 mode=wrong 取到的是同一批 }
 
     QuestionStatusSet:
       allOf:
@@ -1677,6 +1730,11 @@ components:
         - type: object
           required: [items]
           properties:
+            firstUnseenOffset:
+              type: integer
+              description: |
+                第一道没做过的题在这个集合里的位置（从 0 数起，与列表的 `offset` 同一种数法）：「接着做」从这里开始。
+                全都做过时缺省；集合为空时也缺省。
             items:
               type: array
               description: 与题目列表同一个顺序
@@ -1738,7 +1796,9 @@ components:
           type: integer
           minimum: 0
           maximum: 5
-          description: 掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端
+          description: |
+            掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端。
+            做过的题太少时最高只到 3：一两道题的对错说明不了拿稳没有。本来就没几道题、又全做过的不受此限。
 
     TopicMapWeakest:
       type: object
@@ -1845,6 +1905,17 @@ components:
         firstNo:   { type: integer, description: 顺序刷时的起止题号，便于显示 "#400–#413" }
         lastNo:    { type: integer }
 
+    RandomRound:
+      type: object
+      required: [context, lastAt, total, answered, correct, rate]
+      properties:
+        context:  { $ref: "#/components/schemas/DrillContext" }
+        lastAt:   { type: string, format: date-time, description: 这一轮最后一次作答的时间 }
+        total:    { type: integer, description: 这一轮有几题 }
+        answered: { type: integer, description: 做了几题；比 total 少就是没做完 }
+        correct:  { type: integer, description: 对了几题 }
+        rate:     { type: integer, description: 对的占做了的百分之几（0–100，四舍五入） }
+
     SequentialCursor:
       type: object
       required: [doneCount, totalCount]
@@ -1897,6 +1968,18 @@ components:
           description: pick 的状态条件。wrong / unseen 是【会缩短】的集合 —— 做完就离开
         seed:    { type: integer, format: int64, description: random / pick 的打乱种子（pick 可选：4.3 列表「打乱顺序」） }
         count:   { type: integer, description: random 一轮的题数 }
+        withinTagIds:
+          type: array
+          description: |
+            pick 同时选了考点与考纲域时的考纲域：在 tagIds 的并集里再只留命中其中任意一个的。
+            不认得这个字段的客户端得到的是 tagIds 那个更大的集合。
+          items: { type: integer, format: int64 }
+        termId:
+          type: integer
+          format: int64
+          description: |
+            按术语练：集合就是这个术语出现过的题。mode 仍是 domain，这时 tagIds 不参与取题 ——
+            它是这个术语所属的考点，留给不认得 termId 的客户端当退路。整个出处由 `GET /terms/{id}` 的 practice 给，客户端原样使用。
 
     AttemptInput:
       type: object

@@ -10,8 +10,10 @@ import { useTranslations } from "next-intl";
  * look：icon 列表的一行里，只有图标；bar 做题页的深色顶栏；button 普通页面上的描边按钮。
  * 点了立刻变，失败再退回并说出来 —— 点了没反应的话，人会再点一次，结果正好把它取消掉。
  */
-export function BookmarkToggle({ questionId, initial, look }: {
+export function BookmarkToggle({ questionId, initial, look, onChange }: {
   questionId: number; initial: boolean; look: "icon" | "bar" | "button";
+  /** 存上之后才叫：收藏列表据此知道哪一题已经不在里面了 */
+  onChange?: (on: boolean) => void;
 }) {
   const t = useTranslations("bookmark");
   const [on, setOn] = useState(initial);
@@ -27,6 +29,7 @@ export function BookmarkToggle({ questionId, initial, look }: {
     try {
       const res = await fetch(`/api/bookmarks/${questionId}`, { method: next ? "PUT" : "DELETE" });
       if (!res.ok) throw new Error(String(res.status));
+      onChange?.(next);
     } catch {
       setOn(!next);
       setFailed(true);

@@ -1,0 +1,197 @@
+import { createElement, type ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Activity, Progress, TagStat } from "@/lib/claims";
+import { renderPage } from "@/testing/renderPage";
+
+// 整页一起画：接口给什么，页面就该是什么样。接口、跳转、地址栏都是假的。
+const nav = vi.hoisted(() => ({ search: "" }));
+vi.mock("next/link", () => ({
+  default: ({ prefetch: _p, replace: _r, scroll: _s, ...props }: Record<string, unknown> & { children?: ReactNode }) => createElement("a", props),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => { throw new Error(`去 ${to}`); },
+  notFound: () => { throw new Error("找不到"); },
+  unstable_rethrow: () => undefined,
+  useRouter: () => ({ refresh: () => undefined }),
+  useSearchParams: () => new URLSearchParams(nav.search),
+}));
+vi.mock("next-intl/server", async () => {
+  const { createTranslator } = await import("next-intl");
+  const { default: zh } = await import("@/messages/zh.json");
+  return { getLocale: async () => "zh", getTranslations: async (namespace: string) => createTranslator({ locale: "zh", messages: zh, namespace: namespace as never }) };
+});
+const api = vi.hoisted(() => {
+  const names = ["getBank", "getMyActivity", "getMyOverview", "getMyProgress", "getMyTagStats", "summarizeQuestions", "listQuestions", "resolveStudyBank", "getTerm", "listTerms"] as const;
+  return Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>;
+});
+vi.mock("@/lib/api", () => ({ ...api, ApiError: class extends Error { constructor(readonly status: number) { super(); } } }));
+
+const { default: HistoryPage } = await import("./banks/[slug]/page");
+const { default: BookmarksPage } = await import("./bookmarks/page");
+const { default: TermPage } = await import("./banks/[slug]/glossary/[id]/page");
+const { default: GlossaryPage } = await import("./banks/[slug]/glossary/page");
+
+const bank = {
+  slug: "demo", name: "示例", stats: { questionCount: 200, sessions: [{ session: "", noFrom: 1, noTo: 200, questionCount: 200 }] },
+  meta: { tagTypes: { domain: { label: { zh: "考纲域" }, weights: { "1": 30 } }, topic: { label: { zh: "考点" } } } },
+};
+const progress = (over: Partial<Progress>): Progress => ({
+  bankSlug: "demo", questionCount: 200, seenCount: 120, unseenCount: 80, correctCount: 90, wrongCount: 30, unsureCount: 0, attemptCount: 345, attemptCorrectCount: 200, dueCount: 0,
+  recent: { windowDays: 7, attemptCount: 40, rate: 60 }, estimate: { rate: 69, remaining: 0 },
+  passGrade: { grade: "C", remaining: 0, passRate: 72, safetyRate: 82, next: { line: "pass", points: 3 }, bands: [] }, ...over,
+});
+const stats = (attemptCount: number) => ({ attemptCount, correctCount: 0, wrongCount: 0 });
+const activity = (range: Activity["range"], counts: number[], bucket: Activity["bucket"] = "day"): Activity => ({
+  range, bucket, timezone: "UTC", total: stats(counts.reduce((a, b) => a + b, 0)),
+  buckets: counts.map((n, i) => ({ date: `2026-01-0${i + 1}`, endDate: `2026-01-0${i + 1}`, ...stats(n), ...(n > 0 ? { rate: 50 } : {}) })),
+});
+const stat = (tagId: number, name: string, total: number, questionCount: number, correct: number): TagStat =>
+  ({ tagId, type: "topic", value: name, name, localized: true, total, questionCount, correct, wrong: total - correct, rate: total ? (correct / total) * 100 : 0 });
+const at = <T extends object>(search: T) => ({ params: Promise.resolve({ slug: "demo" }), searchParams: Promise.resolve(search) });
+
+beforeEach(() => {
+  nav.search = "";
+  api.getBank.mockResolvedValue(bank);
+  api.getMyProgress.mockResolvedValue(progress({}));
+  api.getMyActivity.mockImplementation(async (range: Activity["range"]) => (range === "7d" ? activity("7d", [9, 9, 4]) : activity(range, [3, 0, 2])));
+  api.getMyOverview.mockResolvedValue({ todayCount: 1, streakDays: 12, seenTotal: 1 });
+  api.getMyTagStats.mockImplementation(async (type: string) => (type === "domain"
+    ? [{ ...stat(1, "甲域", 10, 40, 4), type: "domain", value: "domain-1" }]
+    : [stat(5, "弱的", 10, 20, 2), stat(6, "没做过的", 0, 9, 0)]));
+});
+
+describe("学习履历", () => {
+  const page = async (search: { range?: string; all?: string } = {}) => renderPage(await HistoryPage(at(search)));
+
+  it("一句话与首页同一套说法，一排数都是接口给的", async () => {
+    const { text, html } = await page();
+    expect(text).toContain("现在去考，预计能答对69%，离合格线还差 3 点。");
+    expect(html).toContain("预计 69%；合格线 72%，安全线 82%");
+    for (const s of ["做过的题，共 200 120", "总解答数 345", "近 7 天解答数 22", "连续在做 12 天"]) expect(text, s).toContain(s);
+    expect(text).not.toContain("前 ±"); // 没得比的时候不写
+  });
+  it.each([
+    [{ rate: undefined, remaining: 53 }, { remaining: 53, passRate: 72, safetyRate: 82, bands: [] }, "再做 53 题，就能知道离合格线还有多远。"],
+    [{ rate: 46, remaining: 0 }, { grade: "D", remaining: 0, passRate: 72, safetyRate: 82, next: { line: "pass", points: 26 }, bands: [] }, "离合格线还差 26 点，先打基础。"],
+    [{ rate: 76, remaining: 0 }, { grade: "B", remaining: 0, passRate: 72, safetyRate: 82, next: { line: "safety", points: 6 }, bands: [] }, "过了合格线但还不稳，离安全线差 6 点。"],
+    [{ rate: 90, remaining: 0 }, { grade: "A", remaining: 0, passRate: 72, safetyRate: 82, bands: [] }, "过了安全线，比较稳。"],
+    [{ rate: 58, remaining: 0 }, undefined, "这个题库没有官方合格线。"],
+  ])("其余五种情况：%j", async (estimate, passGrade, said) => {
+    api.getMyProgress.mockResolvedValue(progress({ estimate, passGrade } as Partial<Progress>));
+    const { text, html } = await page();
+    expect(text).toContain(said);
+    expect(html.includes('class="safety"')).toBe(passGrade !== undefined); // 没有安全线就不画
+  });
+  it("预计比两周前变了多少，负数也写得清", async () => {
+    api.getMyProgress.mockResolvedValue(progress({ estimate: { rate: 60, remaining: 0, change: { days: 14, points: -4 } } }));
+    expect((await page()).text).toContain("预计比两周前 −4 点");
+  });
+  it("期间写在地址里，缺省与认不出的都是近 30 天；换期间、展开考点互不丢", async () => {
+    const { links } = await page({ range: "90d", all: "1" });
+    expect(api.getMyActivity).toHaveBeenCalledWith("90d", "demo");
+    expect(links.filter((l) => ["近 30 天", "近 90 天", "全部"].includes(l.name)).map((l) => [l.href, l.current])).toEqual([
+      ["/banks/demo?all=1", undefined], ["/banks/demo?range=90d&all=1", "true"], ["/banks/demo?range=all&all=1", undefined],
+    ]);
+    expect((await page({ range: "1y" })).links.find((l) => l.current)?.name).toBe("近 30 天");
+  });
+  it("图：说的是作答次数，⛔ 不说题数；没有作答的日子不画点，读屏的表也不列", async () => {
+    const { html, text } = await page();
+    expect(text).toContain("每天的作答次数");
+    expect(html.match(/class="chart-rate".*?<\/div>/)?.[0].match(/<i /g)).toHaveLength(2);
+    expect(html).not.toContain("<polyline"); // 中间断了一天，两头连不起来
+    expect(text).toContain("1月1日 3 50% 1月3日 2 50%");
+    expect(html).toContain('aria-valuetext="1月3日，2 次 · 正确率 50%"');
+  });
+  it("按周、按月时标题跟着变", async () => {
+    api.getMyActivity.mockResolvedValue(activity("all", [3, 1], "week"));
+    expect((await page({ range: "all" })).text).toContain("每周的作答次数");
+  });
+  it("这段时间没作答：说一句，给全部；⛔ 不画空图", async () => {
+    api.getMyActivity.mockResolvedValue(activity("30d", [0, 0, 0]));
+    const { html, text, links } = await page();
+    expect(text).toContain("这段时间没有作答");
+    expect(html).not.toContain("role=\"slider\"");
+    expect(links.some((l) => l.name === "看全部" && l.href === "/banks/demo?range=all")).toBe(true);
+  });
+  it("新用户：不画空图，给做第一题；考纲域照列", async () => {
+    api.getMyProgress.mockResolvedValue(progress({ seenCount: 0, attemptCount: 0, estimate: { remaining: 65 }, passGrade: { remaining: 65, passRate: 72, safetyRate: 82, bands: [] } }));
+    const { html, text, links } = await page();
+    expect(html).not.toContain("role=\"slider\"");
+    expect(links.find((l) => l.name === "做第一题")?.href).toBe("/banks/demo/drill?m=year&s=&from=1&to=100&via=history");
+    expect(text).toContain("1 个考纲域 "); // 谁都还看不出弱不弱，不说「弱的在前」
+    expect(text).toContain("甲域");
+    expect(text).not.toContain("弱的在前");
+  });
+  it("表：一行点了去练那一块，退出回履历；没做过的写 —，⛔ 不写 0%", async () => {
+    const { links } = await page();
+    expect(links.filter((l) => l.href.includes("/drill"))).toMatchObject([
+      { href: "/banks/demo/drill?m=domain&t=1&via=history", name: "甲域 占考试 30% 10 / 40 题 40%" },
+      { href: "/banks/demo/drill?m=domain&t=5&via=history", name: "弱的 10 / 20 题 20%" },
+      { href: "/banks/demo/drill?m=domain&t=6&via=history", name: "没做过的 0 / 9 题 —" },
+    ]);
+  });
+  it("考纲再往下分的：分组列在考纲域下面，练的是它那几个考点", async () => {
+    api.getBank.mockResolvedValue({ ...bank, meta: { ...bank.meta, topicTree: [{ domain: "domain-1", groups: [{ name: "一组", topics: ["弱的", "没做过的"] }] }] } });
+    api.summarizeQuestions.mockResolvedValue({ total: 29, answered: 10, correct: 2, wrong: 8 });
+    const { links } = await page();
+    expect(links.find((l) => l.name.startsWith("一组"))).toMatchObject({ href: "/banks/demo/drill?m=domain&t=5%2C6&via=history", name: "一组 10 / 29 题 20%" });
+  });
+});
+
+describe("书签", () => {
+  const question = (id: number) => ({ id, externalNo: id, stem: `题干 ${id}`, tagIds: [], lastCorrect: false, bookmarked: true });
+  beforeEach(() => api.resolveStudyBank.mockResolvedValue("demo"));
+
+  it("收藏了几题、几题上次做错，能整批做一遍，退出回书签", async () => {
+    api.summarizeQuestions.mockResolvedValue({ total: 2, answered: 2, correct: 1, wrong: 1 });
+    api.listQuestions.mockResolvedValue({ total: 2, items: [question(3), question(8)] });
+    const { text, links } = await renderPage(await BookmarksPage());
+    expect(text).toContain("收藏了 2 题，其中 1 题上次做错。");
+    expect(links[0]).toMatchObject({ name: "把这些做一遍", href: "/banks/demo/drill?m=pick&st=bookmarked&via=bookmarks" });
+    expect(links[2].href).toBe("/banks/demo/drill?m=pick&st=bookmarked&i=1&via=bookmarks");
+  });
+  it("空的时候说怎么收藏，⛔ 不给「做一遍」", async () => {
+    api.summarizeQuestions.mockResolvedValue({ total: 0, answered: 0, correct: 0, wrong: 0 });
+    api.listQuestions.mockResolvedValue({ total: 0, items: [] });
+    const { text, links } = await renderPage(await BookmarksPage());
+    expect(text).toContain("做题时点「收藏」");
+    expect(links.map((l) => l.name)).toEqual(["去做题"]);
+  });
+  it("还没选题库：回首页去选", async () => {
+    api.resolveStudyBank.mockResolvedValue(undefined);
+    await expect(BookmarksPage()).rejects.toThrow("去 /");
+  });
+});
+
+describe("用语集", () => {
+  const term = (id: number, slug: string, category: string, questionCount: number, lead = false) => ({ id, slug, names: { zh: slug }, category, lead, questionCount });
+  const detail = { ...term(4, "乙", "VM Import/Export", 7), bankSlug: "demo", definition: { zh: "乙的释义" }, questions: [], practice: { mode: "domain", tagIds: [9], termId: 4 } };
+  beforeEach(() => {
+    api.listTerms.mockResolvedValue([term(3, "甲", "X", 9), term(4, "乙", "VM Import/Export", 7), term(5, "丙", "X", 1)]);
+    api.getTerm.mockResolvedValue(detail);
+    api.listQuestions.mockResolvedValue({ total: 7, items: [{ id: 30, externalNo: 12, stem: "题干", tagIds: [] }] });
+  });
+
+  it("旧地址 /glossary/<id>：到用语集里打开它，停在它的分类", async () => {
+    const open = (id: string) => TermPage({ params: Promise.resolve({ slug: "demo", id }) });
+    await expect(open("4")).rejects.toThrow("去 /banks/demo/glossary?c=VM+Import%2FExport&term=4");
+    api.getTerm.mockResolvedValue({ ...detail, bankSlug: "别的题库" });
+    await expect(open("4")).rejects.toThrow("找不到");
+  });
+  it("第一屏：分类、这一批术语、选中的那个，与练它的按钮", async () => {
+    nav.search = "term=4";
+    const { text, links } = await renderPage(await GlossaryPage(at({ term: "4" })));
+    expect(text).toContain("3 个术语");
+    expect(text).toContain("乙的释义");
+    expect(text).toContain("在 7 道题里出现过");
+    expect(links.find((l) => l.name === "练这 7 道题")?.href).toBe("/banks/demo/drill?m=domain&t=9&term=4");
+    expect(links.find((l) => l.href === "/questions/30")).toBeDefined();
+    expect(links.find((l) => l.current && l.href.includes("term="))?.name).toContain("乙");
+  });
+  it("没有点过术语：给列表里的第一个；挂不上考点的没有练的按钮", async () => {
+    api.getTerm.mockResolvedValue({ ...detail, practice: undefined });
+    const { links } = await renderPage(await GlossaryPage(at({})));
+    expect(api.getTerm).toHaveBeenLastCalledWith(3);
+    expect(links.some((l) => l.name.startsWith("练这"))).toBe(false);
+  });
+});

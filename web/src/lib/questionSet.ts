@@ -1,11 +1,31 @@
-/**
- * 题目列表的两条规则（P9 #44）—— 列表页（历年 / 分组、按考纲域点进来那一页）与「自选条件」共用。
- * 这个文件不 import 服务端模块：客户端组件（PickBrowser）也要用。
- */
+import type { QuestionSummary } from "./claims";
 
 /**
- * 一行「这题考什么」：考点名（AWS = 服务，IPA = 中分類）按权重用「 · 」连起来；没有考点退回题干开头。
- * ⭐ 为什么不用题干：AWS 的题干几乎都以「一家公司…」开头，一列看下来认不出哪道是哪道。
+ * 题目列表的规则：题目列表页、自选条件、书签、用语集共用。
+ * 这个文件不 import 服务端模块：客户端组件也要用。
+ */
+
+/** 列表里的一行要的东西。题干只留一行放得下的长度：列表是用来认出这道题的，⛔ 不是用来读题的。 */
+export type QuestionItem = { id: number; no: number; stem: string; last: boolean | null; bookmarked: boolean };
+
+const STEM_MAX = 120;
+
+/** 自选条件与书签的列表一次取这么多行。 */
+export const LIST_PAGE = 50;
+
+export const toQuestionItem = (q: QuestionSummary): QuestionItem => ({
+  id: q.id, no: q.externalNo, stem: q.stem.replace(/\s+/g, " ").trim().slice(0, STEM_MAX), last: q.lastCorrect ?? null, bookmarked: q.bookmarked ?? false,
+});
+
+/**
+ * 列表第 index 行点进去是第几道。收藏的题里当场取消了几道的话，那几道已经不在集合里了，后面的要往前挪 ——
+ * ⛔ 不挪就会点第 5 行进到别的题，而且不报错。
+ */
+export const offsetInSet = (items: readonly QuestionItem[], index: number, removed: ReadonlySet<number>): number =>
+  index - items.slice(0, index).filter((q) => removed.has(q.id)).length;
+
+/**
+ * 一句「这题考什么」（小结里错的那几题用）：考点名按权重用「 · 」连起来；没有考点退回题干开头。
  * topicName 只认考点 —— 考纲域等别的标签返回 undefined，自然被滤掉。
  */
 export function questionLabel(

@@ -29,6 +29,8 @@ func TestListStatusesMatchesList(t *testing.T) {
 	mustExec(t, db, `INSERT INTO bookmark (user_id,question_id,created_at) VALUES (?,?,UTC_TIMESTAMP()),(?,?,UTC_TIMESTAMP())`,
 		me, q["s2#1"], other, q["s2#3"])
 
+	term := mkTerm(t, db, bankID, "t", "{}", false, q["s1#3"], q["s1#1"], q["s2#1"]) // 与哪个标签都对不上的一批题
+
 	s1, seed := "s1", int64(7)
 	filters := map[string]ListFilter{
 		"整个题库":    {},
@@ -36,6 +38,8 @@ func TestListStatusesMatchesList(t *testing.T) {
 		"题号段":     {NoFrom: 2, NoTo: 3},
 		"标签交集":    {TagIDs: []int64{tagA, tagB}},
 		"标签并集":    {AnyTagIDs: []int64{tagA, tagB}},
+		"两组标签取交集": {AnyTagIDs: []int64{tagA, tagB}, WithinTagIDs: []int64{tagB}},
+		"按术语":     {TermID: term},
 		"收藏":      {OnlyBookmarked: true},
 		"有分歧":     {OnlyContested: true},
 		"错题":      {Mode: "wrong"},
@@ -63,6 +67,21 @@ func TestListStatusesMatchesList(t *testing.T) {
 			if !slices.EqualFunc(set.Items, want, sameStatus) {
 				t.Fatalf("得到 %v\n期望（题目列表）%v", showStatuses(set.Items), showStatuses(want))
 			}
+			// 接着做的位置：列表里第一道没做过的；拿它当 offset 去取，取到的就是那一题
+			first := slices.IndexFunc(page.Items, func(q Summary) bool { return q.LastCorrect == nil })
+			if (first < 0) != (set.FirstUnseen == nil) || first >= 0 && *set.FirstUnseen != first {
+				t.Fatalf("第一道没做过的得到 %v，期望 %d", set.FirstUnseen, first)
+			}
+			// 还错几题：与同一组条件再加上「只要错题」是同一批
+			if f.Mode == "" {
+				wrong := f
+				wrong.Mode, wrong.Seed, wrong.Take = "wrong", nil, 0
+				if f.Take == 0 {
+					if p, err := svc.ListQuestions(ctx, bankID, wrong); err != nil || p.Total != set.Wrong {
+						t.Fatalf("还错 %d 题，错题列表有 %d 题（%v）", set.Wrong, p.Total, err)
+					}
+				}
+			}
 			sum, err := svc.SummarizeSet(ctx, bankID, f)
 			if err != nil || set.SetSummary != *sum {
 				t.Fatalf("合计得到 %+v，小结是 %+v（%v）", set.SetSummary, sum, err)
@@ -78,8 +97,13 @@ func TestListStatusesMatchesList(t *testing.T) {
 	if got, want := showStatuses(set.Items), []string{"1✓", "2✕", "3-", "1-★", "2-", "3-"}; !slices.Equal(got, want) {
 		t.Fatalf("得到 %v，期望 %v", got, want)
 	}
-	if want := (SetSummary{Total: 6, Answered: 2, Correct: 1}); set.SetSummary != want {
+	if want := (SetSummary{Total: 6, Answered: 2, Correct: 1, Wrong: 1}); set.SetSummary != want {
 		t.Fatalf("合计得到 %+v，期望 %+v", set.SetSummary, want)
+	}
+	// 两组标签：命中第一组里的任意一个，并且命中第二组里的任意一个
+	both, err := svc.ListStatuses(ctx, bankID, ListFilter{AccountID: me, AnyTagIDs: []int64{tagA}, WithinTagIDs: []int64{tagB}})
+	if err != nil || len(both.Items) != 1 || both.Items[0].ID != q["s2#2"] {
+		t.Fatalf("应只有两组都命中的那一题，得到 %+v（%v）", both, err)
 	}
 
 	if _, err := svc.ListStatuses(ctx, bankID, ListFilter{}); !errors.Is(err, ErrModeNeedsAccount) {
@@ -183,10 +207,6 @@ func TestQuestionTerms(t *testing.T) {
 	ctx := context.Background()
 	repo := NewMySQLRepository(db)
 	bankID, q := entriesFixture(t, db)
-	t.Cleanup(func() {
-		_, _ = db.Exec(`DELETE x FROM term_question x JOIN term t ON t.id=x.term_id WHERE t.bank_id=?`, bankID)
-		_, _ = db.Exec(`DELETE FROM term WHERE bank_id=?`, bankID)
-	})
 	all := []int64{q["s1#1"], q["s1#2"], q["s1#3"], q["s2#1"]}
 	mkTerm(t, db, bankID, "常见", `{"zh":"常见","ja":"よくある"}`, false, all[:3]...)
 	mkTerm(t, db, bankID, "专门", `{"zh":"专门"}`, false, all[0])
@@ -214,14 +234,84 @@ func TestQuestionTerms(t *testing.T) {
 	}
 }
 
-func mkTerm(t *testing.T, db *sqlx.DB, bankID int64, slug, names string, lead bool, qids ...int64) {
+func mkTerm(t *testing.T, db *sqlx.DB, bankID int64, slug, names string, lead bool, qids ...int64) int64 {
 	t.Helper()
 	r, err := db.Exec(`INSERT INTO term (bank_id,slug,names,definition,category,is_lead) VALUES (?,?,?,'{}','x',?)`, bankID, slug, names, lead)
 	if err != nil {
 		t.Fatal(err)
 	}
 	id, _ := r.LastInsertId()
+	t.Cleanup(func() {
+		_, _ = db.Exec(`DELETE FROM term_question WHERE term_id=?`, id)
+		_, _ = db.Exec(`DELETE FROM term WHERE id=?`, id)
+	})
 	for _, qid := range qids {
 		mustExec(t, db, `INSERT INTO term_question (term_id,question_id) VALUES (?,?)`, id, qid)
 	}
+	return id
+}
+
+// 按术语取题：只有它出现过的题，次序与题目列表一致；别的题库的术语在这个题库里一道题也没有。
+func TestListByTerm(t *testing.T) {
+	db := openDueTestDB(t)
+	ctx := context.Background()
+	svc := NewService(NewMySQLRepository(db))
+	bankID, q := entriesFixture(t, db)
+	otherBank, oq := entriesFixture(t, db)
+	term := mkTerm(t, db, bankID, "t", "{}", false, q["s2#3"], q["s1#2"])
+	foreign := mkTerm(t, db, otherBank, "t", "{}", false, oq["s1#1"])
+
+	list := func(f ListFilter) []int64 {
+		t.Helper()
+		page, err := svc.ListQuestions(ctx, bankID, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []int64{}
+		for _, it := range page.Items {
+			ids = append(ids, it.ID)
+		}
+		return ids
+	}
+	if got, want := list(ListFilter{TermID: term}), []int64{q["s1#2"], q["s2#3"]}; !slices.Equal(got, want) {
+		t.Fatalf("得到 %v，期望 %v", got, want)
+	}
+	if got := list(ListFilter{TermID: foreign}); len(got) != 0 {
+		t.Fatalf("别的题库的术语取到了 %v", got)
+	}
+}
+
+// 第一道没做过的题：整组没做是第 0 道，做完了就没有；题号有缺时数的是第几道，不是题号。
+func TestFirstUnseen(t *testing.T) {
+	db := openDueTestDB(t)
+	ctx := context.Background()
+	svc := NewService(NewMySQLRepository(db))
+	bankID, q := entriesFixture(t, db)
+	me := mkUser(t, db, "fu-"+randSuffix())
+	mustExec(t, db, `UPDATE question SET external_no = external_no * 10 WHERE bank_id = ?`, bankID) // 10、20、30，中间都缺
+	s1 := "s1"
+	check := func(step string, f ListFilter, want int) {
+		t.Helper()
+		f.AccountID, f.Session = me, &s1
+		set, err := svc.ListStatuses(ctx, bankID, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := -1
+		if set.FirstUnseen != nil {
+			got = *set.FirstUnseen
+		}
+		if got != want {
+			t.Fatalf("%s：得到 %d，期望 %d", step, got, want)
+		}
+	}
+	check("整组没做", ListFilter{}, 0)
+	attempt(t, db, me, q["s1#1"], 0)
+	attempt(t, db, me, q["s1#3"], 1)
+	check("做了第 1、3 题", ListFilter{}, 1)
+	check("从 20 号起的一段", ListFilter{NoFrom: 20, NoTo: 30}, 0)
+	check("从 30 号起的一段，都做过了", ListFilter{NoFrom: 30}, -1)
+	attempt(t, db, me, q["s1#2"], 1)
+	check("整组做完", ListFilter{}, -1)
+	check("一道题都没有", ListFilter{NoFrom: 999}, -1)
 }

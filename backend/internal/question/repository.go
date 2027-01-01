@@ -29,8 +29,8 @@ type Repository interface {
 	ListStatuses(ctx context.Context, bankID int64, f ListFilter) ([]Status, error)
 	// ListQuestionIDs 返回整个集合的 id，顺序与 ListQuestions 完全一致。
 	ListQuestionIDs(ctx context.Context, bankID int64, f ListFilter) ([]int64, error)
-	// SummarizeAnswers 统计这些题里该账号做过几道、最近一次答对几道。
-	SummarizeAnswers(ctx context.Context, account userid.UserID, ids []int64) (answered, correct int, err error)
+	// SummarizeAnswers 统计这些题里该账号做过几道、最近一次答对几道、答错几道。Total 由调用方填。
+	SummarizeAnswers(ctx context.Context, account userid.UserID, ids []int64) (SetSummary, error)
 }
 
 type mysqlRepository struct{ db *sqlx.DB }
@@ -112,13 +112,20 @@ func buildFilter(bankID int64, f ListFilter) (where string, args []any) {
 		conds = append(conds, "q.external_no <= ?")
 		args = append(args, f.NoTo)
 	}
-	if len(f.AnyTagIDs) > 0 {
+	for _, anyOf := range [][]int64{f.AnyTagIDs, f.WithinTagIDs} {
+		if len(anyOf) == 0 {
+			continue
+		}
 		// 并集用 EXISTS 而不是 JOIN：JOIN 会让命中两个标签的题出现两次，分页与计数都会错。
 		conds = append(conds, "EXISTS (SELECT 1 FROM question_tag qa WHERE qa.question_id = q.id AND qa.tag_id IN (?"+
-			strings.Repeat(",?", len(f.AnyTagIDs)-1)+"))")
-		for _, id := range f.AnyTagIDs {
+			strings.Repeat(",?", len(anyOf)-1)+"))")
+		for _, id := range anyOf {
 			args = append(args, id)
 		}
+	}
+	if f.TermID > 0 {
+		conds = append(conds, "q.id IN (SELECT tq.question_id FROM term_question tq WHERE tq.term_id = ?)")
+		args = append(args, f.TermID)
 	}
 	if f.OnlyBookmarked {
 		conds = append(conds, "EXISTS (SELECT 1 FROM bookmark bm WHERE bm.user_id = ? AND bm.question_id = q.id)")
@@ -312,27 +319,29 @@ func (r *mysqlRepository) ListStatuses(ctx context.Context, bankID int64, f List
 	return out, nil
 }
 
-// SummarizeAnswers 统计这些题里该账号做过几道、最近一次答对几道。
-func (r *mysqlRepository) SummarizeAnswers(ctx context.Context, account userid.UserID, ids []int64) (answered, correct int, err error) {
+func (r *mysqlRepository) SummarizeAnswers(ctx context.Context, account userid.UserID, ids []int64) (SetSummary, error) {
+	var sum SetSummary
 	for i := 0; i < len(ids); i += 500 { // 分批：IN 列表别无限长
 		chunk := ids[i:min(i+500, len(ids))]
 		q, args, err := sqlx.In(`
-			SELECT COUNT(*) AS answered, COALESCE(SUM(last.correct = 1), 0) AS correct
+			SELECT COUNT(*) AS answered, COALESCE(SUM(last.correct = 1), 0) AS correct, COALESCE(SUM(last.correct = 0), 0) AS wrong
 			FROM (`+LatestAttempts+`) last WHERE last.question_id IN (?)`, account, chunk)
 		if err != nil {
-			return 0, 0, err
+			return SetSummary{}, err
 		}
 		var row struct {
 			Answered int `db:"answered"`
 			Correct  int `db:"correct"`
+			Wrong    int `db:"wrong"`
 		}
 		if err := r.db.GetContext(ctx, &row, r.db.Rebind(q), args...); err != nil {
-			return 0, 0, fmt.Errorf("统计作答: %w", err)
+			return SetSummary{}, fmt.Errorf("统计作答: %w", err)
 		}
-		answered += row.Answered
-		correct += row.Correct
+		sum.Answered += row.Answered
+		sum.Correct += row.Correct
+		sum.Wrong += row.Wrong
 	}
-	return answered, correct, nil
+	return sum, nil
 }
 
 // FindQuestionByID 拉取单题的全部关联数据。

@@ -22,7 +22,6 @@ const ITEMS: Record<NavKey, NavItem> = {
   practice: { key: "practice", icon: NotebookPen, href: (b) => (b ? `/banks/${b}/practice/year` : "/settings#bank"), current: (p) => PRACTICE.test(p) || p.startsWith("/questions/") },
   history: { key: "history", icon: ChartColumn, href: () => "/history", current: (p) => p.startsWith("/history") || /^\/banks\/[^/]+$/.test(p) },
   glossary: { key: "glossary", icon: BookOpen, href: () => "/glossary", current: (p) => p.startsWith("/glossary") || /^\/banks\/[^/]+\/glossary(\/|$)/.test(p) },
-  // 书签会跳到「自选条件 · 收藏」，到了那里高亮的是练题
   bookmarks: { key: "bookmarks", icon: Bookmark, href: () => "/bookmarks", current: (p) => p.startsWith("/bookmarks") },
   mine: { key: "mine", icon: UserRound, href: () => "/me", current: (p) => p.startsWith("/me") || p.startsWith("/settings") || p.startsWith("/admin") },
 };

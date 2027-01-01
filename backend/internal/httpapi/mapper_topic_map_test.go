@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/bukahou/melete/backend/internal/glossary"
 	"github.com/bukahou/melete/backend/internal/httplocale"
 	"github.com/bukahou/melete/backend/internal/question"
 	"github.com/bukahou/melete/backend/internal/study"
@@ -81,16 +82,28 @@ func TestToAPIDetailTerms(t *testing.T) {
 }
 
 func TestToAPIStatusSet(t *testing.T) {
-	yes := true
+	yes, second := true, 1
 	got := jsonOf(t, toAPIStatusSet(&question.StatusSet{
-		SetSummary: question.SetSummary{Total: 2, Answered: 1, Correct: 1},
-		Items:      []question.Status{{ID: 5, ExternalNo: 1, LastCorrect: &yes, Bookmarked: true}, {ID: 6, ExternalNo: 2}},
+		SetSummary:  question.SetSummary{Total: 2, Answered: 1, Correct: 1, Wrong: 0},
+		Items:       []question.Status{{ID: 5, ExternalNo: 1, LastCorrect: &yes, Bookmarked: true}, {ID: 6, ExternalNo: 2}},
+		FirstUnseen: &second,
 	}))
-	want := `{"answered":1,"correct":1,"items":[{"bookmarked":true,"externalNo":1,"id":5,"lastCorrect":true},{"bookmarked":false,"externalNo":2,"id":6}],"total":2}`
+	want := `{"answered":1,"correct":1,"firstUnseenOffset":1,"items":[{"bookmarked":true,"externalNo":1,"id":5,"lastCorrect":true},{"bookmarked":false,"externalNo":2,"id":6}],"total":2,"wrong":0}`
 	if got != want {
 		t.Fatalf("得到 %s\n期望 %s", got, want)
 	}
 	if got := jsonOf(t, toAPIStatusSet(&question.StatusSet{}).Items); got != `[]` {
 		t.Fatalf("空集合应是空数组，得到 %s", got)
+	}
+}
+
+// 按术语练的出处：旧客户端不认得 termId，照 tagIds 去练那个考点，所以两样都要有；给不出退路、没有题的，整个不给。
+func TestTermPractice(t *testing.T) {
+	d := &glossary.Detail{Summary: glossary.Summary{ID: 9}, Questions: []glossary.QuestionRef{{ID: 1}}, TopicIDs: []int64{4}}
+	if got, want := jsonOf(t, termPractice(d)), `{"mode":"domain","tagIds":[4],"termId":9}`; got != want {
+		t.Fatalf("得到 %s，期望 %s", got, want)
+	}
+	if termPractice(&glossary.Detail{Questions: d.Questions}) != nil || termPractice(&glossary.Detail{TopicIDs: d.TopicIDs}) != nil {
+		t.Fatal("没有考点、或没有题时不该给")
 	}
 }

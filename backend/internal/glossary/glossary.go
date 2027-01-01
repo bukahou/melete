@@ -45,6 +45,9 @@ type Detail struct {
 	Definition map[string]string `db:"-"`
 	DefRaw     []byte            `db:"definition"`
 	Questions  []QuestionRef     `db:"-"`
+	// TopicIDs 是这个术语所属的考点：与分类同名的那一个；没有就取它出现过的题里最常见的；那些题都没有考点时退到考纲域。
+	// 给不认得「按术语练」的客户端当退路用。一个标签都没有时为空。
+	TopicIDs []int64 `db:"-"`
 }
 
 // Service 是用语集的门面。
@@ -99,7 +102,38 @@ func (s *service) GetTerm(ctx context.Context, id int64, locale string) (*Detail
 	if err != nil {
 		return nil, fmt.Errorf("查询术语 %d 的出题历史: %w", id, err)
 	}
+	if d.TopicIDs, err = s.findTopic(ctx, d.Summary); err != nil {
+		return nil, err
+	}
 	return &d, nil
+}
+
+// findTopic 见 Detail.TopicIDs。分类与标签的名字在两张表里排序规则不同，⛔ 不在 SQL 里直接比。
+func (s *service) findTopic(ctx context.Context, t Summary) ([]int64, error) {
+	var tags []struct {
+		ID    int64  `db:"id"`
+		Value string `db:"value"`
+	}
+	err := s.db.SelectContext(ctx, &tags, `
+		SELECT tag.id, tag.value
+		FROM term_question tq
+		JOIN question_tag qt ON qt.question_id = tq.question_id
+		JOIN tag             ON tag.id = qt.tag_id AND tag.type IN ('topic', 'domain')
+		WHERE tq.term_id = ?
+		GROUP BY tag.id
+		ORDER BY tag.type = 'domain', COUNT(*) DESC, tag.id`, t.ID)
+	if err != nil {
+		return nil, fmt.Errorf("查询术语 %d 的考点: %w", t.ID, err)
+	}
+	for _, tag := range tags {
+		if tag.Value == t.Category {
+			return []int64{tag.ID}, nil
+		}
+	}
+	if len(tags) == 0 {
+		return nil, nil
+	}
+	return []int64{tags[0].ID}, nil
 }
 
 // decode 把 JSON 列解成 map；坏数据给空 map —— 一个术语的名字缺失不该让整页报错。

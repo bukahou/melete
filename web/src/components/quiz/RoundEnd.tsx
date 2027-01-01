@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { listQuestions } from "@/lib/api";
 import type { DrillContext, Tag } from "@/lib/claims";
-import { drillHref, listParams } from "@/lib/drillSpec";
+import { drillHref, listParams, type Via } from "@/lib/drillSpec";
 import { questionLabel } from "@/lib/questionSet";
 import { loadRound } from "@/lib/round";
 import { RoundCells } from "./RoundPanel";
@@ -14,7 +14,7 @@ const PAGE = 100;
  * 一轮做完的小结：对几题、每题对错、错的那几题再做一次。
  * 按每道题最近一次作答算，⛔ 不另存「一轮」—— 学习侧只存事实。
  */
-export async function RoundSummary({ slug, context, label, tags }: { slug: string; context: DrillContext; label: string; tags: Tag[] }) {
+export async function RoundSummary({ slug, context, via, label, tags }: { slug: string; context: DrillContext; via?: Via; label: string; tags: Tag[] }) {
   const t = await getTranslations("quiz");
   const page = await listQuestions(slug, { ...listParams(context), limit: PAGE, offset: 0, fresh: true });
   const round = await loadRound(slug, context, page.total);
@@ -24,7 +24,7 @@ export async function RoundSummary({ slug, context, label, tags }: { slug: strin
   const wrong = round.cells ? page.items.map((q, i) => ({ q, i })).filter(({ q }) => q.lastCorrect === false) : [];
   const again = context.mode === "random"
     ? `/banks/${slug}/practice/random/start?n=${context.count ?? 10}` // 再来一轮 = 换一批题
-    : drillHref(slug, context, { i: 0 });
+    : drillHref(slug, context, { via });
 
   return (
     <main className="quiz-end">
@@ -38,7 +38,7 @@ export async function RoundSummary({ slug, context, label, tags }: { slug: strin
       {wrong.length > 0 && (
         <div className="redo-list mb-8">
           {wrong.map(({ q, i }) => (
-            <Link key={q.id} href={drillHref(slug, context, { i })}>
+            <Link key={q.id} href={drillHref(slug, context, { i, via })}>
               <b>{i + 1}</b><span>{questionLabel(q.tagIds, (id) => topic.get(id), q.stem)}</span><em>{t("redoOne")}</em>
             </Link>
           ))}

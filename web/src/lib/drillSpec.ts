@@ -1,5 +1,6 @@
 import type { DrillContext } from "./claims";
 import { parseDrillMode } from "./claims";
+import { pickQuery } from "./pickForm";
 
 /**
  * 出题入口的唯一翻译层（P9 第 4 步）：URL ⇄ DrillContext ⇄ 出题条件。
@@ -8,14 +9,15 @@ import { parseDrillMode } from "./claims";
  *   （P9 #13：不存游标表）。所以刷题页、首页、各入口页都只经过这里：
  *   · contextFromSearch  URL → 出处（刷题页）
  *   · drillHref          出处 → URL（入口页 / 继续 / 翻页）
- *   · setHref            出处 → 题目列表页 URL（历年 / 分组、按考纲域点进来的那一页，#44）
+ *   · setHref            出处 → 题目列表页 URL（历年 / 分组、按考纲域点进来的那一页）
+ *   · backHref           从做题页、题目列表页返回时去哪
  *   · listParams         出处 → 取题参数（与后端 drillQueryFromContext 是同一张表）
  * ⛔ 任何一处自己拼 URL，「继续」就可能回到别的集合上，而且不报错。
  *
- * 这个文件不 import 服务端模块 —— 客户端组件（DrillCard）也要用它。
+ * 这个文件不 import 服务端模块 —— 客户端组件也要用它。
  */
 
-/** URL 上的短键。⚠️ i / done 是位置，不属于集合 —— 不进 DrillContext。 */
+/** URL 上的短键。⚠️ i / done 是位置、via 是从哪来的，都不属于集合 —— 不进 DrillContext。 */
 type Search = Record<string, string | string[] | undefined>;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -47,20 +49,22 @@ export function contextFromSearch(sp: Search): DrillContext {
     ...(noTo ? { noTo } : {}),
   };
   const tagIds = ids(sp.t);
+  const termId = int(sp.term);
+  const withinTagIds = ids(sp.d);
 
   switch (m) {
     case "year":
       if (Object.keys(range).length > 0) return { mode: "year", ...range };
       break;
     case "domain":
-      if (tagIds.length > 0) return { mode: "domain", tagIds };
+      if (tagIds.length > 0 || termId) return { mode: "domain", tagIds, ...(termId ? { termId } : {}) };
       break;
     case "pick": {
       const st = one(sp.st);
       const status: Status = (STATUSES as readonly string[]).includes(st ?? "") ? (st as Status) : "all";
       const seed = Number(one(sp.seed));
       return {
-        mode: "pick", status, ...(tagIds.length ? { tagIds } : {}), ...range,
+        mode: "pick", status, ...(tagIds.length ? { tagIds } : {}), ...(withinTagIds.length ? { withinTagIds } : {}), ...range,
         ...(one(sp.seed) != null && Number.isInteger(seed) && seed >= 0 ? { seed } : {}),
       };
     }
@@ -93,6 +97,8 @@ function contextQuery(c: DrillContext): URLSearchParams {
       if (c.noFrom) q.set("from", String(c.noFrom));
       if (c.noTo) q.set("to", String(c.noTo));
       if (c.tagIds?.length) q.set("t", c.tagIds.join(","));
+      if (c.withinTagIds?.length) q.set("d", c.withinTagIds.join(","));
+      if (c.termId) q.set("term", String(c.termId));
       if (c.mode === "pick" && c.status && c.status !== "all") q.set("st", c.status);
       if (c.seed != null) q.set("seed", String(c.seed));
       if (c.count) q.set("n", String(c.count));
@@ -111,28 +117,99 @@ function contextQuery(c: DrillContext): URLSearchParams {
   return q;
 }
 
-/** 出处 → 刷题页 URL。pos 是位置（i = offset，done = 会缩短的集合里已做几题）。 */
-export function drillHref(slug: string, c: DrillContext, pos: { i?: number; done?: number } = {}): string {
+/** 出处 → 刷题页 URL。pos 是位置（i = offset，done = 会缩短的集合里已做几题）与从哪一页来的。 */
+export function drillHref(slug: string, c: DrillContext, pos: { i?: number; done?: number; via?: Via } = {}): string {
   const q = contextQuery(c);
   if (pos.i) q.set("i", String(pos.i));
   if (pos.done) q.set("done", String(pos.done));
+  if (pos.via) q.set("via", pos.via);
   const qs = q.toString();
   return `/banks/${slug}/drill${qs ? `?${qs}` : ""}`;
 }
 
 /**
- * 出处 → 题目列表页 URL（P9 #44）：先看这一组有哪些题、各自做得怎样，点哪题从哪题开始。
+ * 出处 → 题目列表页 URL：先看这一组有哪些题、各自做得怎样，点哪题从哪题开始。
  * 只给「历年 / 分组」「按考纲域」两种入口 —— 列表第 i 行 = 刷题页 offset i（同一个出处、同一个 listParams）。
  */
-export function setHref(slug: string, c: DrillContext): string {
-  const qs = contextQuery(c).toString();
+export function setHref(slug: string, c: DrillContext, via?: Origin): string {
+  const q = contextQuery(c);
+  if (via) q.set("via", via);
+  const qs = q.toString();
   return `/banks/${slug}/practice/set${qs ? `?${qs}` : ""}`;
 }
+
+/** 自选条件页 URL，条件照出处摆好。 */
+export function pickHref(slug: string, c: DrillContext): string {
+  const qs = pickQuery(c).toString();
+  return `/banks/${slug}/practice/pick${qs ? `?${qs}` : ""}`;
+}
+
+/** 用语集里的一个术语。 */
+export const termHref = (slug: string, termId: number) => `/banks/${slug}/glossary/${termId}`;
+
+/**
+ * 从哪一页来的，写在地址里（via=），返回时回到那里。
+ * 只认这几个名字，⛔ 不收地址 —— 不然别人给的链接能把「退出」指到任何地方去。
+ * 没写的时候按出处推得出来：见 backHref。set:… 是从题目列表页来的，后半截是那张列表自己从哪来的。
+ */
+const ORIGINS = ["home", "history", "year", "bookmarks"] as const;
+export type Origin = (typeof ORIGINS)[number];
+export type Via = Origin | `set:${Origin}`;
+
+const isOrigin = (v: string | undefined): v is Origin => (ORIGINS as readonly string[]).includes(v ?? "");
+
+export function parseOrigin(v: string | string[] | undefined): Origin | undefined {
+  const raw = one(v);
+  return isOrigin(raw) ? raw : undefined;
+}
+
+export function parseVia(v: string | string[] | undefined): Via | undefined {
+  const raw = one(v);
+  if (!raw?.startsWith("set:")) return parseOrigin(raw);
+  const from = parseOrigin(raw.slice(4));
+  return from && `set:${from}`;
+}
+
+/** 练题四种练法里的一种。 */
+export const practiceHref = (slug: string, way: "year" | "domain" | "pick" | "random") => `/banks/${slug}/practice/${way}`;
+
+function originHref(slug: string, origin: Origin): string {
+  switch (origin) {
+    case "home": return "/";
+    case "history": return `/banks/${slug}`;
+    case "year": return practiceHref(slug, "year");
+    case "bookmarks": return "/bookmarks";
+  }
+}
+
+/** 做题页退出去哪：写了从哪来就回哪；没写的，照这批题是从哪个入口出的推。 */
+export function backHref(slug: string, c: DrillContext, via?: Via): string {
+  if (isOrigin(via)) return originHref(slug, via);
+  const listFrom = parseOrigin(via?.slice(4));
+  switch (c.mode) {
+    case "year":
+      return setHref(slug, c, listFrom);
+    case "domain":
+      return c.termId ? termHref(slug, c.termId) : setHref(slug, c, listFrom);
+    case "pick":
+      return pickHref(slug, c);
+    case "random":
+      return practiceHref(slug, "random");
+    default:
+      return "/";
+  }
+}
+
+/** 题目列表页返回去哪。 */
+export const setBackHref = (slug: string, c: DrillContext, origin?: Origin) =>
+  origin ? originHref(slug, origin) : practiceHref(slug, c.mode === "year" ? "year" : "domain");
 
 /** 出处 → 取题参数。⚠️ 与后端 httpapi/drill.go 的 drillQueryFromContext 是同一张表，两边一起改。 */
 export type ListParams = {
   tags?: number[];
   anyTag?: number[];
+  withinTag?: number[];
+  term?: number;
   contested?: boolean;
   bookmarked?: boolean;
   mode?: "wrong" | "unsure" | "unseen" | "due";
@@ -149,9 +226,11 @@ export function listParams(c: DrillContext): ListParams {
     case "year":
       return range;
     case "domain":
-      return { anyTag: c.tagIds ?? [] };
+      // 按术语练：tagIds 是留给不认得 termId 的客户端的，⛔ 不一起用
+      return c.termId ? { term: c.termId } : { anyTag: c.tagIds ?? [] };
     case "pick": {
-      const p: ListParams = { ...range, anyTag: c.tagIds?.length ? c.tagIds : undefined, seed: c.seed ?? undefined };
+      const p: ListParams = { ...range, anyTag: c.tagIds?.length ? c.tagIds : undefined,
+        withinTag: c.withinTagIds?.length ? c.withinTagIds : undefined, seed: c.seed ?? undefined };
       if (c.status === "wrong" || c.status === "unseen") p.mode = c.status;
       if (c.status === "bookmarked") p.bookmarked = true;
       if (c.status === "contested") p.contested = true;
@@ -174,8 +253,8 @@ export function listParams(c: DrillContext): ListParams {
 }
 
 /**
- * 会缩短的集合：做完的题离开集合，答完之后回 offset 0（见 DrillCard 的 nav 注释）。
- * ⭐ 其余集合（按题号 / 按种子）是「一轮」：做到最后给本轮小结（P9 #19）。
+ * 会缩短的集合：做完的题离开集合，答完之后回 offset 0。
+ * 其余集合（按题号 / 按种子）是「一轮」：做到最后给本轮小结。
  */
 export function isShrinking(c: DrillContext): boolean {
   const m = listParams(c).mode;

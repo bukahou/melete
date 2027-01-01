@@ -59,7 +59,7 @@ func (s *Server) GetTerm(ctx context.Context, req api.GetTermRequestObject) (api
 	out := api.GetTerm200JSONResponse{
 		Id: sum.Id, Slug: sum.Slug, Names: sum.Names, Reading: sum.Reading,
 		Category: sum.Category, Lead: sum.Lead, QuestionCount: sum.QuestionCount,
-		BankSlug: d.BankSlug, Definition: d.Definition,
+		BankSlug: d.BankSlug, Definition: d.Definition, Practice: termPractice(d),
 	}
 	for _, q := range d.Questions {
 		out.Questions = append(out.Questions, struct {
@@ -70,6 +70,17 @@ func (s *Server) GetTerm(ctx context.Context, req api.GetTermRequestObject) (api
 		}{ExternalNo: q.ExternalNo, Id: q.ID, Session: q.Session, Stem: q.Stem})
 	}
 	return out, nil
+}
+
+// termPractice 是练这个术语那几道题的出处。
+//
+// mode 用 domain 加一个 termId，⛔ 不新开一种 mode：mode 是封闭的取值，装在手机上的旧客户端读到新值会整段解不出来。
+// 它们会忽略 termId、照 tagIds 去练那个考点 —— 题多一些，但还是同一块内容；所以挂不上考点的术语不给。
+func termPractice(d *glossary.Detail) *api.DrillContext {
+	if len(d.Questions) == 0 || len(d.TopicIDs) == 0 {
+		return nil
+	}
+	return &api.DrillContext{Mode: api.DrillContextModeDomain, TagIds: &d.TopicIDs, TermId: &d.ID}
 }
 
 func toAPITermSummary(t glossary.Summary) api.TermSummary {

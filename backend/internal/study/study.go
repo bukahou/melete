@@ -89,6 +89,8 @@ type Service interface {
 	// LoadActivity 作答推移（履历页的图表）：见 activity.go。
 	LoadActivity(ctx context.Context, accountID userid.UserID, slug string, r ActivityRange) (*Activity, error)
 	LoadRecentSessions(ctx context.Context, accountID userid.UserID, scope access.Scope, limit int) ([]Session, error)
+	// LoadRandomRounds 最近几轮随机：见 random_rounds.go。
+	LoadRandomRounds(ctx context.Context, accountID userid.UserID, slug string, limit int) ([]RandomRound, error)
 	LoadDueSummary(ctx context.Context, accountID userid.UserID) ([]DueSummary, error)
 	// 当前题库（P9）：首页显示哪一个，跟着账号走。见 current_bank.go。
 	LoadCurrentBank(ctx context.Context, accountID userid.UserID, scope access.Scope) (*CurrentBank, error)

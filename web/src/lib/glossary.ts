@@ -1,75 +1,119 @@
 import { localized, type BankMeta, type TermSummary } from "./claims";
 
 /**
- * 用语集的目录结构（P9 第 6 步，2026-10-08 用户裁定：照 it-pass，分类成独立页面）。
+ * 用语集：左边大类 › 分类，中间这一批术语，右边选中的那个。三样选的是什么、检索词，全在地址里（GlossaryView）——
+ * 刷新、后退、别人发来的链接都回到原处。
  *
- *   目录页   大类标题 › 分类行（N 个术语）      /banks/<slug>/glossary
- *   分类页   该分类下的术语                     /banks/<slug>/glossary?c=<分类>
- *   详情页   释义 + 出题历史                    /banks/<slug>/glossary/<id>
+ * 大类从哪来：考纲再往下分的题库用考纲的分组（topicTree）；有 topicFamilies 的用它；都没有就一个无标题的组。
+ * 不在任何大类里的分类收进「其他」，⛔ 不让它们消失。
  *
- * ⭐ 位置全部在 URL 里 —— 浏览器返回、面包屑、刷新都回到原处（旧版的展开状态只在内存里，返回即丢）。
- * 分类用查询参数而非路径段：AWS 服务名含「/」（VM Import/Export），放进路径段要过一层编码歧义。
- *
- * 大类从哪来：IPA = 考纲树的大分類（topicTree）；AWS = 官方服务类别（topicFamilies）。
- * 都没有 ⇒ 一个无标题的组。不在任何大类里的分类收进「其他」，⛔ 不让它们消失。
+ * 目录一次全给浏览器，挑哪些、排什么次序在这里做完，服务端画第一屏与浏览器里换分类、检索用的是同一份。
  */
+
+/** 目录里的一条，名字已按语言挑好。find 是检索用的：正式名、各语言名、读音，小写，一行一个。 */
+export type GlossaryTerm = { id: number; name: string; sub?: string; category: string; lead: boolean; count: number; find: string };
 export type GlossaryRow = { category: string; label: string; count: number };
-export type GlossarySection = { heading?: string; rows: GlossaryRow[] };
+/** key 写在地址里（f=），所以不跟着界面语言变。 */
+export type GlossarySection = { key: string; heading?: string; count: number; rows: GlossaryRow[] };
+/** c 分类 · f 大类 · q 检索词 · term 选中的术语 */
+export type GlossaryView = { c?: string; f?: string; q?: string; term?: number };
 
 export const GENERAL = "General";
+const OTHER = "other";
 
-/** 术语行的副标题：IPA 给读音；AWS 的显示名与正式名不同时给正式名（同名不重复）。 */
-export const termSub = (x: TermSummary, name: string) => x.reading ?? (name !== x.slug ? x.slug : undefined);
+/** 术语行的副标题：有读音给读音；显示名与正式名不同时给正式名（同名不重复）。 */
+export const termSub = (x: { slug: string; reading?: string }, name: string) => x.reading ?? (name !== x.slug ? x.slug : undefined);
 
-export function categoryHref(slug: string, category: string) {
-  return `/banks/${slug}/glossary?c=${encodeURIComponent(category)}`;
+/** 其他语言的名字。与已经写出来的只差全角半角、空格的不算另一个名字。 */
+export function otherNames(names: Record<string, string>, locale: string, shown: (string | undefined)[]): string[] {
+  const plain = (s: string) => s.replace(/（/g, "(").replace(/）/g, ")").replace(/\s+/g, "");
+  const seen = new Set(shown.filter((x): x is string => x != null).map(plain));
+  return Object.entries(names).filter(([l]) => l !== locale).map(([, v]) => v).filter((v) => !seen.has(plain(v)) && Boolean(seen.add(plain(v))));
 }
 
-export function categoryLabel(category: string, generalLabel: string) {
-  return category === GENERAL ? generalLabel : category;
+export const categoryLabel = (category: string, general: string) => (category === GENERAL ? general : category);
+
+/** 目录：常考的在前，一样多的按读音或名字。之后无论怎么挑，都保持这个次序。 */
+export function glossaryTerms(terms: readonly TermSummary[], locale: string): GlossaryTerm[] {
+  const collator = new Intl.Collator(locale);
+  return terms
+    .map((x) => {
+      const name = localized(x.names, locale, x.slug);
+      const find = [x.slug, ...Object.values(x.names ?? {}), x.reading ?? ""].map((s) => s.toLowerCase()).join("\n");
+      return { term: { id: x.id, name, sub: termSub(x, name), category: x.category, lead: x.lead, count: x.questionCount, find }, order: x.reading ?? name };
+    })
+    .sort((a, b) => b.term.count - a.term.count || collator.compare(a.order, b.order))
+    .map((x) => x.term);
 }
 
-export function glossarySections(meta: BankMeta, terms: TermSummary[], locale: string, labels: { general: string; other: string }): GlossarySection[] {
+export function glossarySections(meta: BankMeta, terms: readonly { category: string }[], locale: string, labels: { general: string; other: string }): GlossarySection[] {
   const count = new Map<string, number>();
   for (const t of terms) count.set(t.category, (count.get(t.category) ?? 0) + 1);
   const used = new Set<string>();
-  const rowsOf = (cats: string[], sort: boolean): GlossaryRow[] => {
-    const rows = cats
+  const rowsOf = (categories: string[], sort: boolean): GlossaryRow[] => {
+    const rows = categories
       .filter((c) => count.has(c) && !used.has(c))
       .map((c) => (used.add(c), { category: c, label: categoryLabel(c, labels.general), count: count.get(c)! }));
     return sort ? rows.sort((a, b) => a.label.localeCompare(b.label, "en")) : rows;
   };
 
-  const sections: GlossarySection[] = [];
+  const sections: Omit<GlossarySection, "count">[] = [];
   const tree = meta.topicTree ?? [];
-  const families = meta.topicFamilies ?? [];
   if (tree.length > 0) {
-    for (const d of tree) for (const g of d.groups) sections.push({ heading: g.name, rows: rowsOf(g.topics, false) });
-  } else if (families.length > 0) {
-    for (const f of families) sections.push({ heading: localized(f.name, locale), rows: rowsOf(f.topics, true) });
+    for (const d of tree) for (const g of d.groups) sections.push({ key: g.name, heading: g.name, rows: rowsOf(g.topics, false) });
+  } else {
+    for (const f of meta.topicFamilies ?? []) sections.push({ key: localized(f.name, "en"), heading: localized(f.name, locale), rows: rowsOf(f.topics, true) });
   }
   const rest = rowsOf([...count.keys()], true);
-  if (rest.length > 0) sections.push({ heading: sections.length > 0 ? labels.other : undefined, rows: rest });
-  return sections.filter((s) => s.rows.length > 0);
+  if (rest.length > 0) sections.push({ key: OTHER, heading: sections.length > 0 ? labels.other : undefined, rows: rest });
+  return sections.filter((s) => s.rows.length > 0).map((s) => ({ ...s, count: s.rows.reduce((n, r) => n + r.count, 0) }));
 }
 
-/**
- * 分类页的排法（2026-10-08 用户裁定，三项都按推荐）：
- *   lead  主条目（分类本身那一条）置顶 —— 先回答「EC2 是什么」
- *   main  其余按出题数从多到少（同数按读音 / 名称）—— 常考的在前
- *   rest  只出现过 1 次的折叠起来 —— SAA 有 45% 的术语只在 1 道题里出现
- *
- * ⚠️ 折叠只在「折完还剩够多」时才做：IPA 的术语几乎都只出现 1 次，一律折叠会把整页折没。
- */
-export const FOLD_MIN_MAIN = 5;
+/** 只出现过一次的另起一段，前面够多时才分：术语几乎都只出现一次的题库，分了整页都在下面那一段。 */
+const ONCE_MIN_BEFORE = 5;
 
-export function arrangeCategory<T extends TermSummary>(terms: T[], nameOf: (x: T) => string, locale: string) {
-  const lead = terms.find((x) => x.lead);
-  const others = terms
-    .filter((x) => x !== lead)
-    .sort((a, b) => b.questionCount - a.questionCount || (a.reading ?? nameOf(a)).localeCompare(b.reading ?? nameOf(b), locale));
-  const frequent = others.filter((x) => x.questionCount >= 2);
-  return frequent.length >= FOLD_MIN_MAIN
-    ? { lead, main: frequent, rest: others.filter((x) => x.questionCount < 2) }
-    : { lead, main: others, rest: [] as T[] };
+/**
+ * 现在该列哪些。检索时在全部术语里找，以检索词开头的在前；选了分类时主条目（分类本身那一条）置顶 —— 先回答「它是什么」。
+ * onceFrom：从第几条起都只在一道题里出现过。
+ */
+export function visibleTerms(terms: readonly GlossaryTerm[], sections: readonly GlossarySection[], view: GlossaryView): { rows: GlossaryTerm[]; onceFrom?: number } {
+  const needle = view.q?.trim().toLowerCase();
+  if (needle) {
+    const hits = terms.filter((x) => x.find.includes(needle));
+    const starts = (x: GlossaryTerm) => `\n${x.find}`.includes(`\n${needle}`);
+    return { rows: [...hits.filter(starts), ...hits.filter((x) => !starts(x))] };
+  }
+  let rows = [...terms];
+  if (view.c) {
+    rows = terms.filter((x) => x.category === view.c);
+    rows = [...rows.filter((x) => x.lead), ...rows.filter((x) => !x.lead)];
+  } else if (view.f) {
+    const within = new Set(sections.find((s) => s.key === view.f)?.rows.map((r) => r.category));
+    rows = terms.filter((x) => within.has(x.category));
+  }
+  const once = rows.findIndex((x) => x.count < 2 && !x.lead);
+  return { rows, onceFrom: once >= ONCE_MIN_BEFORE ? once : undefined };
+}
+
+/** 展开的是哪个大类：直接选了它，或者选了它下面的分类。 */
+export const openSection = (sections: readonly GlossarySection[], view: GlossaryView) =>
+  view.c ? sections.find((s) => s.rows.some((r) => r.category === view.c))?.key : view.f;
+
+type Search = { get(key: string): string | null };
+
+/** 地址 → 现在看的是什么。c=* 是以前「全部术语」的写法。 */
+export function glossaryView(q: Search): GlossaryView {
+  const text = (key: string) => q.get(key) || undefined;
+  const c = text("c"), term = Number(q.get("term"));
+  return { c: c === "*" ? undefined : c, f: text("f"), q: text("q"), term: Number.isInteger(term) && term > 0 ? term : undefined };
+}
+
+export function glossaryHref(slug: string, { c, f, q, term }: GlossaryView): string {
+  const s = new URLSearchParams();
+  if (c) s.set("c", c);
+  if (f) s.set("f", f);
+  if (q) s.set("q", q);
+  if (term) s.set("term", String(term));
+  const qs = s.toString();
+  return `/banks/${slug}/glossary${qs ? `?${qs}` : ""}`;
 }

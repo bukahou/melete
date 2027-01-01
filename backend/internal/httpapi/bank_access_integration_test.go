@@ -143,6 +143,9 @@ func TestBankAccessIntegration(t *testing.T) {
 		{"GET /me/topic-map?bank=", func(c context.Context) (any, error) {
 			return srv.GetMyTopicMap(c, api.GetMyTopicMapRequestObject{Params: api.GetMyTopicMapParams{Bank: sp}})
 		}},
+		{"GET /me/random-rounds?bank=", func(c context.Context) (any, error) {
+			return srv.ListMyRandomRounds(c, api.ListMyRandomRoundsRequestObject{Params: api.ListMyRandomRoundsParams{Bank: &slug}})
+		}},
 		{"GET /me/activity?bank=", func(c context.Context) (any, error) {
 			return srv.GetMyActivity(c, api.GetMyActivityRequestObject{Params: api.GetMyActivityParams{Bank: sp}})
 		}},
@@ -160,7 +163,8 @@ func TestBankAccessIntegration(t *testing.T) {
 			api.GetQuestion404JSONResponse, api.AddBookmark404JSONResponse, api.RemoveBookmark404JSONResponse,
 			api.RecordAttempt404JSONResponse, api.RateAttempt404JSONResponse, api.GetMyProgress404JSONResponse,
 			api.GetMyTagStats404JSONResponse, api.GetMyActivity404JSONResponse, api.GetMyResume404JSONResponse,
-			api.ChooseMyBank404JSONResponse, api.ListQuestionStatuses404JSONResponse, api.GetMyTopicMap404JSONResponse:
+			api.ChooseMyBank404JSONResponse, api.ListQuestionStatuses404JSONResponse, api.GetMyTopicMap404JSONResponse,
+			api.ListMyRandomRounds404JSONResponse:
 			return true
 		}
 		return false

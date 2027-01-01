@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandStats, bandsByDomain, questionLabel } from "./questionSet";
+import { bandStats, bandsByDomain, offsetInSet, questionLabel, toQuestionItem, type QuestionItem } from "./questionSet";
 
 describe("questionLabel：一行「这题考什么」", () => {
   const topics = new Map([[11, "S3"], [12, "CloudFront"]]);
@@ -47,5 +47,24 @@ describe("bandStats：已答 / 掌握率（每题最近一次）", () => {
   });
   it("一题都没做 → 掌握率为空（界面写 —）", () => {
     expect(bandStats([null, null])).toEqual({ total: 2, answered: 0, rate: null });
+  });
+});
+
+describe("收藏里当场取消了几题", () => {
+  const items = [1, 2, 3, 4, 5].map((id): QuestionItem => ({ id, no: id, stem: "", last: null, bookmarked: true }));
+  it("后面的往前挪：点进去的还是看到的那一题", () => {
+    const removed = new Set([2, 4]);
+    // 取消之后集合里剩 1、3、5，它们分别是第 0、1、2 道
+    expect([0, 2, 4].map((i) => offsetInSet(items, i, removed))).toEqual([0, 1, 2]);
+    expect(offsetInSet(items, 4, new Set())).toBe(4);
+  });
+});
+
+describe("列表里的一行", () => {
+  it("题干压成一行、只留开头；没做过与没收藏是明确的值", () => {
+    const row = toQuestionItem({ id: 9, externalNo: 3, stem: ` 第一行\n\n第二行 ${"长".repeat(300)}`, tagIds: [] } as never);
+    expect(row).toMatchObject({ id: 9, no: 3, last: null, bookmarked: false });
+    expect(row.stem).toMatch(/^第一行 第二行 长+$/);
+    expect(row.stem.length).toBe(120);
   });
 });

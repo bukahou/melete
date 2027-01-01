@@ -44,12 +44,15 @@ func (p Progress) UnseenCount() int { return p.QuestionCount - p.SeenCount }
 
 // TagStat 是某个标签下的正确率。
 type TagStat struct {
-	TagID   int64          `db:"tag_id"`
-	Type    string         `db:"type"`
-	Value   string         `db:"value"`
-	I18n    sql.NullString `db:"i18n"`
-	Total   int            `db:"total"`
-	Correct int            `db:"correct"`
+	TagID int64          `db:"tag_id"`
+	Type  string         `db:"type"`
+	Value string         `db:"value"`
+	I18n  sql.NullString `db:"i18n"`
+	// Questions 挂着这个标签的题数；Total 其中做过的；Correct / Wrong 做过的里面最近一次答对 / 答错的
+	Questions int `db:"question_count"`
+	Total     int `db:"total"`
+	Correct   int `db:"correct"`
+	Wrong     int `db:"wrong"`
 	// Grade 按掌握率（Correct / Total）分档；只有考纲域才有，且要做过的题够多、题库有官方及格线（见 passgrade.DomainGrade）。
 	Grade *passgrade.Grade `db:"-"`
 }
@@ -186,21 +189,23 @@ func (s *service) loadCounts(ctx context.Context, accountID userid.UserID, slug 
 	return &p, nil
 }
 
-// LoadTagStats 按标签聚合正确率 —— 「我哪里不会」的数据来源。
+// LoadTagStats 按标签聚合正确率 —— 「我哪里不会」的数据来源。minAttempts 为 0 时，一道没做过的标签也列出来。
+// 次序：掌握得差的在前，一样的做得多的在前；没做过的排最后，题多的在前。
 func (s *service) LoadTagStats(ctx context.Context, accountID userid.UserID, slug, tagType string, minAttempts int) ([]TagStat, error) {
 	out := []TagStat{}
 	err := s.db.SelectContext(ctx, &out, `
 		SELECT t.id AS tag_id, t.type, t.value, t.i18n,
-		       COUNT(*) AS total, SUM(la.correct) AS correct
-		FROM (`+question.LatestAttempts+`) la
-		JOIN question q      ON q.id = la.question_id
+		       COUNT(*) AS question_count, COUNT(la.question_id) AS total,
+		       COALESCE(SUM(la.correct = 1), 0) AS correct, COALESCE(SUM(la.correct = 0), 0) AS wrong
+		FROM question q
 		JOIN bank b          ON b.id = q.bank_id AND b.slug = ?
 		JOIN question_tag qt ON qt.question_id = q.id
 		JOIN tag t           ON t.id = qt.tag_id AND t.type = ?
+		LEFT JOIN (`+question.LatestAttempts+`) la ON la.question_id = q.id
 		GROUP BY t.id
 		HAVING total >= ?
-		ORDER BY (SUM(la.correct) / COUNT(*)) ASC, total DESC`,
-		accountID, slug, tagType, minAttempts)
+		ORDER BY COUNT(la.question_id) = 0, SUM(la.correct = 1) / COUNT(la.question_id), total DESC, question_count DESC, t.value`,
+		slug, tagType, accountID, minAttempts)
 	if err != nil {
 		return nil, fmt.Errorf("统计标签正确率: %w", err)
 	}

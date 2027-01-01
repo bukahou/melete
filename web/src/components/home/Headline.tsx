@@ -20,7 +20,7 @@ export function Headline({ t, estimate, passGrade, action }: {
   return (
     <section>
       <div className="home-top">
-        <h1>{sentence(t, estimate, passGrade)}</h1>
+        <h1>{estimateSentence(t, estimate, passGrade, { b: (c) => <b>{c}</b>, br: () => <br /> })}</h1>
         {action}
       </div>
       <ExamRuler t={t} rate={estimate.rate}
@@ -29,8 +29,10 @@ export function Headline({ t, estimate, passGrade, action }: {
   );
 }
 
-function sentence(t: HomeT, { rate, remaining }: Progress["estimate"], passGrade: Progress["passGrade"]) {
-  const marks = { b: (c: React.ReactNode) => <b>{c}</b>, br: () => <br /> };
+type Marks = { b: (c: React.ReactNode) => React.ReactNode; br: () => React.ReactNode };
+
+/** 那一句话本身：学习履历用的是同一句，只是不放大数字、不折行（marks）。 */
+export function estimateSentence(t: HomeT, { rate, remaining }: Progress["estimate"], passGrade: Progress["passGrade"], marks: Marks) {
   if (rate == null) return t.rich(passGrade ? "waiting" : "waitingNoLine", { ...marks, n: remaining });
   const expected = { ...marks, rate };
   if (!passGrade?.grade) return t.rich("expectedNoLine", expected);

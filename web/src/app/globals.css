@@ -2,9 +2,13 @@
 @import "./styles/frame.css" layer(components);
 @import "./styles/home.css" layer(components);
 @import "./styles/quiz.css" layer(components);
+@import "./styles/practice.css" layer(components);
+@import "./styles/history.css" layer(components);
+@import "./styles/glossary.css" layer(components);
 
 /*
- * Melete 的设计变量与公用部件。各块画面自己的样式在 styles/ 下：frame 外框、home 首页、quiz 做题。
+ * Melete 的设计变量与公用部件。各块画面自己的样式在 styles/ 下：frame 外框、home 首页、quiz 做题、practice 练题与题目列表、
+ * history 学习履历、glossary 用语集。
  *
  * 改任何页面前先对照：
  *   1. 实底的强调色（accent）一屏最多一处，只给「最该点」的那一个；其余能点的用 accent-ink 的文字或描边
@@ -158,31 +162,15 @@ body {
   .prose-cn blockquote { border-left: 2px solid var(--color-line); padding-left: 1em; color: var(--color-muted); margin: 0.8em 0; }
 }
 
-/* ---- 还没改版的页在用的部件（学习履历、练题、用语集、设置、我的、用户管理、登录一族）。改到哪一页就删掉它用的 ---- */
+/* ---- 还没改版的页在用的部件（设置、我的、用户管理、登录一族）。改到哪一页就删掉它用的 ---- */
 @theme {
   --color-raise: var(--color-paper);
   --color-tile: var(--color-paper);
   --color-line-2: var(--color-line);
-  --color-track: var(--color-cell);
 }
 @layer components {
   .display { font-weight: 600; line-height: 1.35; text-wrap: balance; }
-  .card { background: var(--color-paper); border-radius: 0.75rem; }
-  /* 一节的标题、列表的列头：白底一条 */
+  /* 一节的标题：白底一条 */
   .band { background: var(--color-paper); min-height: 2.25rem; padding-inline: 1rem; font-size: 0.94rem; font-weight: 600; }
-  /* 白底描边的大按钮 */
-  .tile { background: var(--color-paper); border: 1.5px solid var(--color-line); border-radius: 0.75rem; transition: border-color .15s; }
-  .tile:hover { border-color: var(--color-accent); }
   .mark-em { font-style: normal; background: linear-gradient(transparent 64%, color-mix(in oklab, var(--color-spark) 38%, transparent) 0); padding: 0 0.06em; }
-
-  /* 合格判定的横条（学习履历页）：合格线往右是绿色区，过了安全线更深，标记是现在的位置 */
-  .pass-bar { position: relative; height: 23px; }
-  .pass-bar-track { position: absolute; inset: 6px 0 auto; height: 10px; border-radius: 5px; overflow: hidden; background: var(--color-track); }
-  .pass-bar-track > span { position: absolute; inset-block: 0; }
-  .pass-bar-pass { background: color-mix(in oklab, var(--color-ok) 34%, var(--color-track)); }
-  .pass-bar-safety { background: color-mix(in oklab, var(--color-ok) 68%, var(--color-track)); }
-  .pass-bar-fill { left: 0; background: color-mix(in oklab, var(--color-ink) 38%, var(--color-track)); }
-  .pass-bar-mark { position: absolute; top: 0; width: 6px; height: 22px; margin-left: -3px; border-radius: 3px;
-                   background: var(--color-ink); box-shadow: 0 0 0 2px var(--color-surface); }
-  .pass-bar-tick { position: absolute; top: 16px; width: 1px; height: 7px; background: var(--color-muted); }
 }

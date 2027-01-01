@@ -159,7 +159,7 @@ describe("没记上要说出来", () => {
 
 describe("这一轮", () => {
   const panel = (n: number, withCells = true) => show(
-    <RoundPanel label="随机一轮" index={1} done={0} left={n} round={{ total: n, answered: 2, correct: 1, ...(withCells ? { cells: Array.from({ length: n }, (_, i) => (i === 0 ? true : i === 1 ? false : null)) } : {}) }} />);
+    <RoundPanel label="随机一轮" index={1} done={0} left={n} round={{ total: n, answered: 2, correct: 1, wrong: 1, ...(withCells ? { cells: Array.from({ length: n }, (_, i) => (i === 0 ? true : i === 1 ? false : null)) } : {}) }} />);
 
   it("20 题以内写编号，再多只画格子", () => {
     expect(panel(20).text).toBe(`这一轮 随机一轮，20 题里做过 2 题，上次对 1 题 ${Array.from({ length: 20 }, (_, i) => i + 1).join(" ")}`);

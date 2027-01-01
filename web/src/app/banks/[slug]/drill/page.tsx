@@ -1,4 +1,3 @@
-import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { BookmarkToggle } from "@/components/BookmarkToggle";
 import { Explanation } from "@/components/quiz/Explanation";
@@ -7,12 +6,14 @@ import { QuizBar } from "@/components/quiz/QuizBar";
 import { Rationale } from "@/components/quiz/Rationale";
 import { EmptySet, RoundSummary } from "@/components/quiz/RoundEnd";
 import { needsSourceNotice } from "@/i18n/locales";
-import { ApiError, getBank, getQuestion, listAxisTags, listQuestions } from "@/lib/api";
+import { getBank, getQuestion, listAxisTags, listQuestions } from "@/lib/api";
+import { orNotFound } from "@/lib/bankPage";
 import { describeContext } from "@/lib/drillLabel";
-import { contextFromSearch, drillHref, isShrinking, listParams, setHref } from "@/lib/drillSpec";
+import { backHref, contextFromSearch, drillHref, isShrinking, listParams, parseVia, setHref } from "@/lib/drillSpec";
 import { splitRationales } from "@/lib/quiz/claims";
 import type { QuizNav } from "@/lib/quiz/actions";
 import { loadRound } from "@/lib/round";
+import { loadTermName } from "@/lib/termSheet";
 
 type Search = Record<string, string | string[] | undefined>;
 
@@ -31,32 +32,27 @@ export default async function DrillPage({ params, searchParams }: {
   const index = Math.max(0, Number(sp.i ?? 0) || 0);
   const done = Math.max(0, Number(sp.done ?? 0) || 0);
   const context = contextFromSearch(sp);
+  const via = parseVia(sp.via);
 
-  let page, bank, tags;
-  try {
-    [page, bank, tags] = await Promise.all([
-      listQuestions(slug, { ...listParams(context), limit: 1, offset: index }), getBank(slug), listAxisTags(slug),
-    ]);
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) notFound();
-    throw e;
-  }
-  const label = describeContext(context, { meta: bank.meta, tags, locale, t: (k, v) => dash(k as never, v as never), mode: modeT as never });
+  const [page, bank, tags, term] = await orNotFound(Promise.all([
+    listQuestions(slug, { ...listParams(context), limit: 1, offset: index }), getBank(slug), listAxisTags(slug),
+    context.termId ? loadTermName(context.termId, locale) : undefined,
+  ]));
+  const label = describeContext(context, { meta: bank.meta, tags, locale, term, t: (k, v) => dash(k as never, v as never), mode: modeT as never });
 
-  // 退出：从题目列表点进来的回到那张列表，其他回首页
-  const exit = context.mode === "year" || context.mode === "domain" ? setHref(slug, context) : "/";
+  const exit = backHref(slug, context, via);
   const shrinking = isShrinking(context);
   const mode = listParams(context).mode;
   // done = 本轮已经做了几题。会缩短的集合里 i 恒为 0，进度只能靠它；
   // 它也让「下一题」的地址与当前的不同 —— 一样的话 Next 认为没有跳转，点了没反应
-  const linkTo = (i: number, answered?: number) => drillHref(slug, context, { i, done: answered });
+  const linkTo = (i: number, answered?: number) => drillHref(slug, context, { i, done: answered, via });
 
   if (page.items.length === 0) {
     return (
       <>
         <QuizBar exit={exit} />
         {!shrinking && page.total > 0
-          ? <RoundSummary slug={slug} context={context} label={label} tags={tags} />
+          ? <RoundSummary slug={slug} context={context} via={via} label={label} tags={tags} />
           : <EmptySet slug={slug} mode={mode} finished={page.total > 0} />}
       </>
     );
