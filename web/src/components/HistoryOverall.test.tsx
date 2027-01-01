@@ -8,7 +8,7 @@ import { HistoryOverall } from "./HistoryOverall";
 
 const messages = { zh, ja };
 const progress = (over: Partial<Progress>): Progress => ({
-  bankSlug: "demo", questionCount: 200, seenCount: 120, correctCount: 90, wrongCount: 30, unsureCount: 0,
+  bankSlug: "demo", questionCount: 200, seenCount: 120, unseenCount: 80, correctCount: 90, wrongCount: 30, unsureCount: 0,
   attemptCount: 345, attemptCorrectCount: 200, dueCount: 0,
   recent: { windowDays: 7, attemptCount: 40, rate: 60 },
   estimate: { rate: 68, remaining: 0, change: { days: 14, points: 15 } },

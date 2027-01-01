@@ -1,0 +1,59 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+
+	"github.com/bukahou/melete/backend/internal/api"
+	"github.com/bukahou/melete/backend/internal/bank"
+	"github.com/bukahou/melete/backend/internal/localize"
+	"github.com/bukahou/melete/backend/internal/question"
+)
+
+// ListQuestionStatuses 一个题目集合里每道题做得怎样。过滤条件与 ListQuestions 同一套，看得到的权限也一样。
+func (s *Server) ListQuestionStatuses(ctx context.Context, req api.ListQuestionStatusesRequestObject) (api.ListQuestionStatusesResponseObject, error) {
+	accountID, scope, err := s.viewer(ctx, "ListQuestionStatuses")
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.visibleBank(ctx, scope, req.Slug)
+	if errors.Is(err, bank.ErrNotFound) {
+		return api.ListQuestionStatuses404JSONResponse{NotFoundJSONResponse: notFound("题库不存在: " + req.Slug)}, nil
+	}
+	if err != nil {
+		return nil, s.fail("ListQuestionStatuses.bank", err)
+	}
+	p := req.Params
+	set, err := s.questions.ListStatuses(ctx, b.ID, drillQuery{
+		Tag: deref(p.Tag), AnyTag: deref(p.AnyTag),
+		Contested: deref(p.Contested), Bookmarked: deref(p.Bookmarked),
+		Mode: string(deref(p.Mode)), Session: p.Session,
+		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take),
+	}.filter(accountID))
+	if err != nil {
+		return nil, s.fail("ListQuestionStatuses", err)
+	}
+	return api.ListQuestionStatuses200JSONResponse(toAPIStatusSet(set)), nil
+}
+
+func toAPIStatusSet(set *question.StatusSet) api.QuestionStatusSet {
+	out := api.QuestionStatusSet{
+		Total: set.Total, Answered: set.Answered, Correct: set.Correct,
+		Items: make([]api.QuestionStatus, 0, len(set.Items)),
+	}
+	for _, it := range set.Items {
+		out.Items = append(out.Items, api.QuestionStatus{
+			Id: it.ID, ExternalNo: it.ExternalNo, LastCorrect: it.LastCorrect, Bookmarked: it.Bookmarked,
+		})
+	}
+	return out
+}
+
+func toAPITerms(terms []question.Term, locale string) []api.QuestionTerm {
+	out := make([]api.QuestionTerm, 0, len(terms))
+	for _, t := range terms {
+		name, localized := localize.PickName(t.Names, t.Slug, locale)
+		out = append(out, api.QuestionTerm{Id: t.ID, Name: name, Localized: localized})
+	}
+	return out
+}

@@ -423,7 +423,7 @@ func (s *Server) GetMyProgress(ctx context.Context, req api.GetMyProgressRequest
 		return nil, s.fail("GetMyProgress", err)
 	}
 	out := api.GetMyProgress200JSONResponse{
-		BankSlug: p.BankSlug, QuestionCount: p.QuestionCount, SeenCount: p.SeenCount,
+		BankSlug: p.BankSlug, QuestionCount: p.QuestionCount, SeenCount: p.SeenCount, UnseenCount: p.UnseenCount(),
 		CorrectCount: p.CorrectCount, WrongCount: p.WrongCount,
 		UnsureCount: p.UnsureCount, AttemptCount: p.AttemptCount,
 		AttemptCorrectCount: p.AttemptCorrectCount,

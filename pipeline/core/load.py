@@ -25,6 +25,7 @@ try:
 except ImportError:
     sys.exit("✗ 需要 mysql-connector-python：pip install mysql-connector-python")
 
+from bankmeta import bank_meta
 from paths import REPO, bank_dir, rel  # 路径解析的唯一归属地, 见该模块 docstring
 from enrich import fingerprint
 from facetext import ErrataError, FacePreparer
@@ -318,44 +319,6 @@ class Loader:
         return len(rows)
 
 
-def topic_tree(spec: dict) -> list | None:
-    """
-    domain › 分组 › topic 的展示树（P9，2026-10-08 用户裁定方案 A：树放 meta，⛔ 不改 tag 表）。
-
-    题目只挂叶子 topic；「分组」不是标签，选中它 = 展开成它下面那几个 topic 去查，
-    分组正确率由应用层把这几个 topic 加起来。
-    为什么不给 tag 加 parent_id：topic 只在部分题库里构成树 —— AWS 的服务横跨多个
-    考纲域，根本不是树；而且那会多出第四种 tag 角色，前后端每个按 type 分支的地方都要认识它。
-
-    来源是 spec 的封闭词表 topic_vocabulary（field = 所属 domain，major = 分组）。
-    词表里有、题目没用到的 topic 照样列出 —— 树描述的是考纲，不是题目分布。
-    没有词表、或词表不带 major 的题库 ⇒ None，界面平铺。
-    """
-    vocab = spec.get("topic_vocabulary") or []
-    if not vocab or not all(v.get("major") for v in vocab):
-        return None
-    tree: dict[str, dict[str, list[str]]] = {}
-    for v in sorted(vocab, key=lambda v: v["id"]):
-        tree.setdefault(f"domain-{v['field']}", {}).setdefault(v["major"], []).append(v["name"])
-    return [{"domain": d, "groups": [{"name": g, "topics": ts} for g, ts in groups.items()]}
-            for d, groups in tree.items()]
-
-
-def topic_families(spec: dict, spec_dir: Path) -> list | None:
-    """
-    topic 的「大类」（2026-10-08 用户裁定：AWS 用官方服务类别）。与 topic_tree 是两回事：
-    树挂在考纲域下（IPA），大类不属于任何域 —— AWS 的服务横跨多个考纲域，只能这样分。
-
-    来源是 spec 的 topic_families：一个相对 spec 目录的文件路径（AWS 两个题库共用一份）。
-    没有 ⇒ None，界面不分大类。
-    """
-    ref = spec.get("topic_families")
-    if not ref:
-        return None
-    doc = json.loads((spec_dir / ref).read_text(encoding="utf-8"))
-    return doc["families"]
-
-
 def bank_visibility(spec: dict) -> str:
     """
     题库对谁可见：
@@ -537,23 +500,49 @@ def fold_duplicates(qs: list) -> tuple[list, list[str]]:
     return [q for q in qs if q["no"] not in dropped], notes
 
 
+def rewrite_meta(slug: str, meta: dict, dsn: str) -> None:
+    """只更新一个已经导入过的题库的 bank.meta，并报出哪几项变了。"""
+    conn = mysql.connect(**parse_go_dsn(dsn), charset="utf8mb4", autocommit=False)
+    cur = conn.cursor()
+    cur.execute("SELECT meta FROM bank WHERE slug=%s", (slug,))
+    row = cur.fetchone()
+    if row is None:
+        sys.exit(f"✗ 库里没有题库 {slug}：先完整导入一次")
+    old = json.loads(row[0]) if row[0] else {}
+    changed = sorted(k for k in old.keys() | meta.keys() if old.get(k) != meta.get(k))
+    if changed:
+        cur.execute("UPDATE bank SET meta=%s WHERE slug=%s", (json.dumps(meta, ensure_ascii=False), slug))
+        conn.commit()
+    conn.close()
+    print(f"✓ {slug}：" + (f"改了 {', '.join(changed)}" if changed else "没有要改的"))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="把富化产物导入数据库")
     ap.add_argument("bank")
     ap.add_argument("--dsn", default=os.environ.get("MELETE_DB_DSN"),
                     help="默认取环境变量 MELETE_DB_DSN")
+    ap.add_argument("--meta-only", action="store_true",
+                    help="只重写题库的展示元数据（bank.meta），题目、标签与其余各列都不动。题库必须已经导入过")
     args = ap.parse_args()
 
     if not args.dsn:
         sys.exit("✗ 未提供 DSN。设置 MELETE_DB_DSN 或用 --dsn\n"
                  "  凭证类无默认值是有意为之 —— 忘配就失败，优于默默连错库")
 
+    spec_path = REPO / "pipeline" / "banks" / args.bank / "enrich_spec.json"
+    if args.meta_only:
+        if not spec_path.exists():
+            sys.exit(f"✗ 找不到 {spec_path}：元数据全部来自它")
+        rewrite_meta(args.bank, bank_meta(json.loads(spec_path.read_text(encoding="utf-8")), spec_path.parent), args.dsn)
+        return
+
     src = bank_dir(args.bank) / "enriched.json"
     if not src.exists():
         sys.exit(f"✗ 找不到 {rel(src)}\n"
                  f"  先跑：python3 pipeline/core/enrich.py merge {args.bank}")
-    spec_path = REPO / "pipeline" / "banks" / args.bank / "enrich_spec.json"
     spec = json.loads(spec_path.read_text(encoding="utf-8")) if spec_path.exists() else {}
+    meta = bank_meta(spec, spec_path.parent)
 
     doc = json.loads(src.read_text(encoding="utf-8"))
     qs = doc["questions"]
@@ -643,28 +632,7 @@ def main() -> None:
 
     conn = mysql.connect(**parse_go_dsn(args.dsn), charset="utf8mb4", autocommit=False)
     ld = Loader(conn)
-    # bank.meta = 题库的自描述展示元数据：标签轴叫什么、考纲权重、及格线。
-    # 前端不得写死这些词 —— 换成 LPIC 时只有这里不同。
-    # 键名用 camelCase：这个 JSON 就是 API 契约里的 BankMeta 原样透传，
-    # 与 OpenAPI 的 tagTypes / passScore / maxScore 对齐，后端不做二次映射。
-    # enrichment_field 是导入侧的私事，不进 meta。
-    tag_types = {t: {k: v for k, v in m.items() if k != "enrichment_field"}
-                 for t, m in spec.get("tag_types", {}).items()}
-    bank_id = ld.upsert_bank(doc["bank"], {
-        "tagTypes": tag_types,
-        "passScore": spec.get("pass_score"),
-        "maxScore": spec.get("max_score"),
-        "domains": spec.get("domains", {}),
-        # 合格判断的分档规则（含安全线的公式）只在后端 passgrade 包里有一份；
-        # 这里只透传题库显式指定的安全线，没写就不写，由后端按公式算。
-        "safetyRate": spec.get("safety_rate"),
-        "examQuestions": spec.get("exam_questions"),   # 给合格等级前至少要做满一场考试的题数
-        "groupSize": spec.get("group_size"),           # 顺序练习按多少题一组
-        "topicTree": topic_tree(spec),
-        "topicFamilies": topic_families(spec, spec_path.parent),
-        # 卷子（question.session）的显示名：session 是给机器的键（2026r08），人要看「令和8年度」
-        "sessionLabels": spec.get("session_labels"),
-    }, display_locale, bank_visibility(spec))
+    bank_id = ld.upsert_bank(doc["bank"], meta, display_locale, bank_visibility(spec))
     if choice_notes:
         apply_dispute_notes(qs, choice_notes["items"])
     qmap = ld.upsert_questions(bank_id, qs)

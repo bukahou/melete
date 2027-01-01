@@ -1,0 +1,52 @@
+package bank
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+// Outline 是 bank.meta 里与「考点怎么分组、怎么称呼」有关的几项，知识地图要用。
+type Outline struct {
+	// Families 是考点的大类，与考纲域无关。
+	Families []TopicFamily `json:"topicFamilies"`
+	// Tree 是考纲域 › 分组 › 考点的树；考点横跨多个考纲域的题库构不成树，就没有。
+	Tree []TreeDomain `json:"topicTree"`
+	// ShortNames 是考点的短名（考点标签的 value → 短名），地方不够时用；只有名字长的才有。
+	ShortNames map[string]string `json:"topicShortNames"`
+}
+
+// TopicFamily 是一个大类：各语言的名字，和归它管的考点（标签的 value）。
+type TopicFamily struct {
+	Names  map[string]string `json:"name"`
+	Topics []string          `json:"topics"`
+}
+
+// TreeDomain 是考纲树的一个考纲域（标签的 value）。
+type TreeDomain struct {
+	Domain string `json:"domain"`
+	Groups []struct {
+		Topics []string `json:"topics"`
+	} `json:"groups"`
+}
+
+// Topics 是这个考纲域下的全部考点。
+func (d TreeDomain) Topics() []string {
+	var out []string
+	for _, g := range d.Groups {
+		out = append(out, g.Topics...)
+	}
+	return out
+}
+
+// ParseOutline 从 meta 列取出考点的分组。meta 为空等于没有分组；
+// JSON 写坏了是数据错误，返回错误，⛔ 不当作「没有大类」悄悄画成一组。
+func ParseOutline(meta *string) (Outline, error) {
+	var o Outline
+	if meta == nil || *meta == "" {
+		return o, nil
+	}
+	if err := json.Unmarshal([]byte(*meta), &o); err != nil {
+		return Outline{}, fmt.Errorf("解析题库元数据里的考点分组: %w", err)
+	}
+	return o, nil
+}

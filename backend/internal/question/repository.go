@@ -25,6 +25,8 @@ type Repository interface {
 	// LoadTextLength 只取题面字数（题干 + 全部选项）。
 	// study 域用它判断「这个用时根本读不完题面」，同样是窄路径 —— 不拉正文。
 	LoadTextLength(ctx context.Context, questionID int64) (int, error)
+	// ListStatuses 返回整个集合里每道题做得怎样，顺序与 ListQuestions 完全一致；不取题干，所以不分页。
+	ListStatuses(ctx context.Context, bankID int64, f ListFilter) ([]Status, error)
 	// ListQuestionIDs 返回整个集合的 id，顺序与 ListQuestions 完全一致。
 	ListQuestionIDs(ctx context.Context, bankID int64, f ListFilter) ([]int64, error)
 	// SummarizeAnswers 统计这些题里该账号做过几道、最近一次答对几道。
@@ -276,6 +278,36 @@ func (r *mysqlRepository) ListQuestionIDs(ctx context.Context, bankID int64, f L
 	return ids, nil
 }
 
+// latestAttempts 是该账号每道题最近一次的作答，给要看整个集合的查询连接用。
+//
+// ⛔ 整个集合不用 lastAttemptExpr：那是逐题的相关子查询，一页几十题没有感觉，一千来题要几十倍的时间。
+// 两者选的是同一行（同一道题里 id 最大的）。
+const latestAttempts = `(SELECT a.question_id, a.correct FROM attempt a
+	JOIN (SELECT MAX(id) AS max_id FROM attempt WHERE user_id = ? GROUP BY question_id) m ON m.max_id = a.id)`
+
+// ListStatuses 与 ListQuestionIDs 同一套过滤、排序与截断，多带上次对错与收藏。
+func (r *mysqlRepository) ListStatuses(ctx context.Context, bankID int64, f ListFilter) ([]Status, error) {
+	where, args := buildFilter(bankID, f)
+	query := `SELECT q.id, q.external_no, latest.correct AS last_correct, (mark.question_id IS NOT NULL) AS bookmarked
+		FROM question q
+		LEFT JOIN ` + latestAttempts + ` latest ON latest.question_id = q.id
+		LEFT JOIN bookmark mark ON mark.question_id = q.id AND mark.user_id = ?` + where
+	// ⚠️ 占位符按出现的先后绑定：两个连接在 WHERE 之前
+	args = append([]any{f.AccountID, f.AccountID}, args...)
+	order, orderArgs := orderBy(f)
+	query += order
+	args = append(args, orderArgs...)
+	if f.Take > 0 {
+		query += " LIMIT ?"
+		args = append(args, f.Take)
+	}
+	out := []Status{}
+	if err := r.db.SelectContext(ctx, &out, query, args...); err != nil {
+		return nil, fmt.Errorf("查询每道题的状态: %w", err)
+	}
+	return out, nil
+}
+
 // SummarizeAnswers 统计这些题里该账号做过几道、最近一次答对几道。
 func (r *mysqlRepository) SummarizeAnswers(ctx context.Context, account userid.UserID, ids []int64) (answered, correct int, err error) {
 	for i := 0; i < len(ids); i += 500 { // 分批：IN 列表别无限长
@@ -357,6 +389,9 @@ func (r *mysqlRepository) FindQuestionByID(ctx context.Context, id int64, locale
 	}
 	d.Explanation = pickExplanation(d.Explanations, locale, d.SourceLocale)
 	if d.Tags, err = r.loadTags(ctx, id); err != nil {
+		return nil, err
+	}
+	if d.Terms, err = r.loadTerms(ctx, id); err != nil {
 		return nil, err
 	}
 	d.Reference = ResolveReference(d.Claims)
@@ -579,6 +614,31 @@ func (r *mysqlRepository) loadTags(ctx context.Context, id int64) ([]Tag, error)
 		ORDER BY FIELD(t.type, 'domain', 'topic', 'concept'), t.value`, id)
 	if err != nil {
 		return nil, fmt.Errorf("查询题目 %d 的标签: %w", id, err)
+	}
+	return out, nil
+}
+
+// maxTerms 一道题最多列几个术语：一道题常常关联十来个，全列出来就看不出重点了。
+const maxTerms = 4
+
+// loadTerms 取这题用到的术语，越专门的越靠前。
+//
+// 关联表上没有权重，用「在几道题里出现过」来估：只在几道题里出现的，才是这一题特有的；处处都有的说明不了什么。
+// 分类的主条目（服务本身那一条）排在后面：它和这题的考点标签是同一个名字，界面上已经有了。
+func (r *mysqlRepository) loadTerms(ctx context.Context, id int64) ([]Term, error) {
+	out := []Term{}
+	err := r.db.SelectContext(ctx, &out, `
+		SELECT t.id, t.slug, t.names
+		FROM term_question tq JOIN term t ON t.id = tq.term_id
+		WHERE tq.question_id = ?
+		ORDER BY t.is_lead, (SELECT COUNT(*) FROM term_question used WHERE used.term_id = t.id), t.slug
+		LIMIT ?`, id, maxTerms)
+	if err != nil {
+		return nil, fmt.Errorf("查询题目 %d 的术语: %w", id, err)
+	}
+	for i := range out {
+		// 坏数据给空 map，显示时退回 slug —— 一个术语的名字不该让整道题打不开（与用语集同一约定）
+		_ = json.Unmarshal(out[i].NamesRaw, &out[i].Names)
 	}
 	return out, nil
 }

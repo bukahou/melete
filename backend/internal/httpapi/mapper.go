@@ -245,6 +245,7 @@ func toAPIDetail(d *question.Detail, locale string) api.QuestionDetail {
 		Claims:       make([]api.AnswerClaim, 0, len(d.Claims)),
 		Explanations: make([]api.Explanation, 0, len(d.Explanations)),
 		Tags:         make([]api.Tag, 0, len(d.Tags)),
+		Terms:        toAPITerms(d.Terms, locale),
 	}
 	for _, c := range d.Choices {
 		out.Choices = append(out.Choices, api.Choice{

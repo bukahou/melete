@@ -944,6 +944,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/topic-map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 知识地图（每个考点一格：多大、做过多少、掌握得怎样）
+         * @description 一个题库的全部考点按大类分组，每格带题数、做过的题数、还错的题数和掌握档位；另给最该先补的几块与各考纲域做了多少。
+         *     每道题只看**最近一次**作答，与 /me/tag-stats、/banks/{slug}/questions/summary 同一口径。
+         *
+         *     排序、分档、挑哪几块、哪些零碎的考点并成一格，都由后端决定，客户端照着画，⛔ 不自己再算一遍。
+         *     点一格去练的时候，把 `tagIds` 原样交给 `anyTag`（并集）：得到的题数就是 `questionCount`。
+         */
+        get: operations["getMyTopicMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/overview": {
         parameters: {
             query?: never;
@@ -1117,6 +1141,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/banks/{slug}/questions/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 一个题目集合里每道题做得怎样（不带题干）
+         * @description 条件与 `GET /banks/{slug}/questions` 完全相同，顺序也相同：第 i 项就是列表的第 i 题。不分页，一次给全。
+         *     给「一题一格」的画面用：只有题号、上次对错、有没有收藏，⛔ 不带题干。
+         *     total / answered / correct 与 `/questions/summary` 是同一组数。需要会话。
+         */
+        get: operations["listQuestionStatuses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/banks/{slug}/terms": {
         parameters: {
             query?: never;
@@ -1182,6 +1228,8 @@ export interface components {
             questionCount: number;
             /** @description 做过的题数（去重） */
             seenCount: number;
+            /** @description 还没做过的题数（= questionCount − seenCount） */
+            unseenCount: number;
             /** @description 最近一次作答为对的题数 */
             correctCount: number;
             /** @description 最近一次作答为错的题数 */
@@ -1389,6 +1437,78 @@ export interface components {
             answered: number;
             /** @description 其中最近一次作答为对的题数 */
             correct: number;
+        };
+        QuestionStatusSet: components["schemas"]["SetSummary"] & {
+            /** @description 与题目列表同一个顺序 */
+            items: components["schemas"]["QuestionStatus"][];
+        };
+        QuestionStatus: {
+            /** Format: int64 */
+            id: number;
+            /** @description 原题号 */
+            externalNo: number;
+            /** @description 我最近一次作答这题是否答对；没做过时缺省 */
+            lastCorrect?: boolean;
+            /** @description 我是否收藏了这题 */
+            bookmarked: boolean;
+        };
+        TopicMap: {
+            bankSlug: string;
+            /** @description 大类，题多的在前；零碎的考点并成的那一类在最后。题库没有大类时只有一项，且没有 name */
+            groups: components["schemas"]["TopicMapGroup"][];
+            weakest: components["schemas"]["TopicMapWeakest"];
+            /** @description 考纲域，按官方顺序 */
+            domains: components["schemas"]["TopicMapDomain"][];
+        };
+        TopicMapGroup: {
+            /** @description 大类的名字（已按请求语言挑好）。题库没有大类时缺省 */
+            name?: string;
+            /** @description name 是否为请求的语言 */
+            localized: boolean;
+            /** @description 题多的在前，零碎的并成的那一格在最后 */
+            topics: components["schemas"]["TopicMapTopic"][];
+        };
+        /** @description 一格。多数格就是一个考点；题数太少的考点按大类并成一格（merged 为 true），`tagIds` 是里面全部考点。 */
+        TopicMapTopic: {
+            /** @description 这一格的考点标签，去练时原样交给 anyTag */
+            tagIds: number[];
+            /** @description 显示名（已按请求语言挑好） */
+            name: string;
+            /** @description name 是否为请求的语言 */
+            localized: boolean;
+            /** @description 地方不够时用的短名；题库没给时缺省 */
+            shortName?: string;
+            /** @description 是不是几个零碎的考点并成的 */
+            merged: boolean;
+            /** @description 题数（并成一格的，同一道题只数一次） */
+            questionCount: number;
+            /** @description 做过的题数 */
+            seenCount: number;
+            /** @description 最近一次答错的题数 */
+            wrongCount: number;
+            /** @description 掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端 */
+            level: number;
+        };
+        TopicMapWeakest: {
+            /**
+             * @description 凭什么挑的。mistakes = 做过的里面掌握得最差、错得最多的；
+             *     size = 做过的题还不够看出哪里弱，给的是题最多的几块。没见过的取值当作 size
+             * @enum {string}
+             */
+            basis: "mistakes" | "size";
+            /** @description 最该先补的排在前 */
+            topics: components["schemas"]["TopicMapTopic"][];
+        };
+        TopicMapDomain: {
+            /** Format: int64 */
+            tagId: number;
+            /** @description 显示名（已按请求语言挑好） */
+            name: string;
+            /** @description name 是否为请求的语言 */
+            localized: boolean;
+            questionCount: number;
+            /** @description 做过的题数 */
+            seenCount: number;
         };
         Overview: {
             /** @description 今天的作答次数 */
@@ -2146,6 +2266,8 @@ export interface components {
             examQuestions?: number;
             /** @description 顺序练习每组多少题 */
             groupSize?: number;
+            /** @description 题库的短名（考试代号一类），给侧栏这种窄地方用；没有就用 Bank.name */
+            shortName?: string;
             /** @description session → { locale → 显示名 }（如 2026r08 → 令和8年度）。没有则显示 session 原文 */
             sessionLabels?: {
                 [key: string]: {
@@ -2370,8 +2492,18 @@ export interface components {
              */
             explanations: components["schemas"]["Explanation"][];
             tags: components["schemas"]["Tag"][];
+            /** @description 这题用到的术语，最多几个，越专门的越靠前（与考点同名的排在后面）；详情见 /terms/{id}。没有时是空数组 */
+            terms: components["schemas"]["QuestionTerm"][];
             /** @description P0 解析阶段的告警，不静默丢弃 */
             warnings?: string[];
+        };
+        QuestionTerm: {
+            /** Format: int64 */
+            id: number;
+            /** @description 显示名（已按请求语言挑好） */
+            name: string;
+            /** @description name 是否为请求的语言 */
+            localized: boolean;
         };
         QuestionPage: {
             items: components["schemas"]["QuestionSummary"][];
@@ -3506,6 +3638,30 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getMyTopicMap: {
+        parameters: {
+            query?: {
+                /** @description 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库） */
+                bank?: components["parameters"]["BankQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicMap"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
     getMyOverview: {
         parameters: {
             query?: never;
@@ -3785,6 +3941,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SetSummary"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listQuestionStatuses: {
+        parameters: {
+            query?: {
+                tag?: number[];
+                contested?: boolean;
+                mode?: "wrong" | "unsure" | "unseen" | "due";
+                /** @description 只要这一套卷子（question.session）。单套题库的 session 是空串 */
+                session?: components["parameters"]["SessionQuery"];
+                /** @description 原题号下限（含）。4.1 无年度的题库按题号分组用 */
+                noFrom?: components["parameters"]["NoFromQuery"];
+                /** @description 原题号上限（含） */
+                noTo?: components["parameters"]["NoToQuery"];
+                /**
+                 * @description 标签 id，可重复；**命中任意一个即可（并集）**。
+                 *     ⚠️ 与 `tag`（交集）是两个参数：选一个大分類 = 它下面几个中分類的并集。
+                 */
+                anyTag?: components["parameters"]["AnyTagQuery"];
+                /** @description 只要我收藏了的题（需要会话） */
+                bookmarked?: components["parameters"]["BookmarkedQuery"];
+                /**
+                 * @description 给了就按种子**固定打乱**（同一个种子永远同一个顺序 —— 每题一次页面跳转，刷新/后退不能换题）。
+                 *     ⚠️ 与 mode=due 互斥：复习队列按到期时间排。
+                 */
+                seed?: components["parameters"]["SeedQuery"];
+                /** @description 集合只取（排序后的）前 N 题 —— 4.4 随机一轮 10 题就是 seed + take=10 */
+                take?: components["parameters"]["TakeQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description 题库 slug，如 aws-saa-c03 */
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionStatusSet"];
                 };
             };
             404: components["responses"]["NotFound"];

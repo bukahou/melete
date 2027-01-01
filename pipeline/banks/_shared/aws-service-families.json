@@ -1,5 +1,5 @@
 {
- "_doc": "AWS 服务 → 官方服务类别（AWS 控制台 / 官网的分法）。两个 AWS 题库共用；load.py 读入 bank.meta.topicFamilies。新服务没进表 ⇒ 落入「其他」，load.py 会报出来。",
+ "_doc": "AWS 服务 → 官方服务类别（AWS 控制台 / 官网的分法）。两个 AWS 题库共用；load.py 读入 bank.meta.topicFamilies。新服务没进表 ⇒ 落入「其他」，load.py 会报出来。short_names 是名字长的服务的短名，知识地图的格子放不下全名时用（bank.meta.topicShortNames）。",
  "families": [
   {
    "name": {
@@ -341,5 +341,52 @@
     "Elastic Transcoder"
    ]
   }
- ]
+ ],
+ "short_names": {
+  "EC2 Auto Scaling": "EC2 ASG",
+  "Auto Scaling": "Scaling",
+  "Elastic Beanstalk": "Beanstalk",
+  "Compute Optimizer": "Optimizer",
+  "Storage Gateway": "Storage GW",
+  "Elastic Disaster Recovery": "DRS",
+  "DynamoDB": "Dynamo",
+  "ElastiCache": "Cache",
+  "Transit Gateway": "TGW",
+  "Direct Connect": "DX",
+  "Site-to-Site VPN": "VPN",
+  "NAT Gateway": "NAT",
+  "Global Accelerator": "GA",
+  "Elastic Load Balancing": "ELB",
+  "Application Load Balancer": "ALB",
+  "Network Load Balancer": "NLB",
+  "API Gateway": "API GW",
+  "IAM Identity Center": "SSO",
+  "Directory Service": "Directory",
+  "Resource Access Manager": "RAM",
+  "Secrets Manager": "Secrets",
+  "Security Hub": "SecHub",
+  "Firewall Manager": "FMS",
+  "CloudWatch": "CW",
+  "CloudWatch Logs": "CW Logs",
+  "CloudFormation": "CFn",
+  "Organizations": "Orgs",
+  "Control Tower": "Tower",
+  "Systems Manager": "SSM",
+  "Service Catalog": "Catalog",
+  "Trusted Advisor": "Advisor",
+  "Kinesis Data Streams": "KDS",
+  "Kinesis Data Firehose": "Firehose",
+  "OpenSearch Service": "OpenSearch",
+  "Lake Formation": "Lake",
+  "EventBridge": "Events",
+  "Step Functions": "Step Fn",
+  "Transfer Family": "Transfer",
+  "Snowball": "Snow",
+  "Application Migration Service": "MGN",
+  "Application Discovery Service": "ADS",
+  "Migration Hub": "Mig Hub",
+  "Migration Evaluator": "Evaluator",
+  "Cost Explorer": "Cost",
+  "Savings Plans": "Savings"
+ }
 }

@@ -81,6 +81,8 @@ type Service interface {
 	// 只能改自己的记录；不存在或不属于该账号一律 ErrAttemptNotFound。
 	RateAttempt(ctx context.Context, accountID userid.UserID, attemptID int64, rating int) (*Result, error)
 	LoadProgress(ctx context.Context, accountID userid.UserID, slug string) (*Progress, error)
+	// LoadTopicMap 知识地图：见 topic_map.go 与 topicmap 包。
+	LoadTopicMap(ctx context.Context, accountID userid.UserID, slug string) (*TopicMap, error)
 	LoadTagStats(ctx context.Context, accountID userid.UserID, slug, tagType string, minAttempts int) ([]TagStat, error)
 	LoadResume(ctx context.Context, accountID userid.UserID, slug string) (*Resume, error)
 	LoadOverview(ctx context.Context, accountID userid.UserID, scope access.Scope) (*Overview, error)

@@ -765,6 +765,24 @@ func (e Tier) Valid() bool {
 	}
 }
 
+// Defines values for TopicMapWeakestBasis.
+const (
+	TopicMapBasisMistakes TopicMapWeakestBasis = "mistakes"
+	TopicMapBasisSize     TopicMapWeakestBasis = "size"
+)
+
+// Valid indicates whether the value is a known member of the TopicMapWeakestBasis enum.
+func (e TopicMapWeakestBasis) Valid() bool {
+	switch e {
+	case TopicMapBasisMistakes:
+		return true
+	case TopicMapBasisSize:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetUserTierJSONBodyTier.
 const (
 	SetUserTierJSONBodyTierAdvanced SetUserTierJSONBodyTier = "advanced"
@@ -807,24 +825,48 @@ func (e ListQuestionsParamsMode) Valid() bool {
 	}
 }
 
+// Defines values for ListQuestionStatusesParamsMode.
+const (
+	ListQuestionStatusesParamsModeDue    ListQuestionStatusesParamsMode = "due"
+	ListQuestionStatusesParamsModeUnseen ListQuestionStatusesParamsMode = "unseen"
+	ListQuestionStatusesParamsModeUnsure ListQuestionStatusesParamsMode = "unsure"
+	ListQuestionStatusesParamsModeWrong  ListQuestionStatusesParamsMode = "wrong"
+)
+
+// Valid indicates whether the value is a known member of the ListQuestionStatusesParamsMode enum.
+func (e ListQuestionStatusesParamsMode) Valid() bool {
+	switch e {
+	case ListQuestionStatusesParamsModeDue:
+		return true
+	case ListQuestionStatusesParamsModeUnseen:
+		return true
+	case ListQuestionStatusesParamsModeUnsure:
+		return true
+	case ListQuestionStatusesParamsModeWrong:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SummarizeQuestionsParamsMode.
 const (
-	SummarizeQuestionsParamsModeDue    SummarizeQuestionsParamsMode = "due"
-	SummarizeQuestionsParamsModeUnseen SummarizeQuestionsParamsMode = "unseen"
-	SummarizeQuestionsParamsModeUnsure SummarizeQuestionsParamsMode = "unsure"
-	SummarizeQuestionsParamsModeWrong  SummarizeQuestionsParamsMode = "wrong"
+	Due    SummarizeQuestionsParamsMode = "due"
+	Unseen SummarizeQuestionsParamsMode = "unseen"
+	Unsure SummarizeQuestionsParamsMode = "unsure"
+	Wrong  SummarizeQuestionsParamsMode = "wrong"
 )
 
 // Valid indicates whether the value is a known member of the SummarizeQuestionsParamsMode enum.
 func (e SummarizeQuestionsParamsMode) Valid() bool {
 	switch e {
-	case SummarizeQuestionsParamsModeDue:
+	case Due:
 		return true
-	case SummarizeQuestionsParamsModeUnseen:
+	case Unseen:
 		return true
-	case SummarizeQuestionsParamsModeUnsure:
+	case Unsure:
 		return true
-	case SummarizeQuestionsParamsModeWrong:
+	case Wrong:
 		return true
 	default:
 		return false
@@ -1293,6 +1335,9 @@ type BankMeta struct {
 
 	// SessionLabels session → { locale → 显示名 }（如 2026r08 → 令和8年度）。没有则显示 session 原文
 	SessionLabels *map[string]map[string]string `json:"sessionLabels,omitempty"`
+
+	// ShortName 题库的短名（考试代号一类），给侧栏这种窄地方用；没有就用 Bank.name
+	ShortName *string `json:"shortName,omitempty"`
 
 	// TagTypes 以标签 type（domain / topic / concept）为键
 	TagTypes *map[string]TagTypeMeta `json:"tagTypes,omitempty"`
@@ -1814,6 +1859,9 @@ type Progress struct {
 	// SeenCount 做过的题数（去重）
 	SeenCount int `json:"seenCount"`
 
+	// UnseenCount 还没做过的题数（= questionCount − seenCount）
+	UnseenCount int `json:"unseenCount"`
+
 	// UnsureCount 最近一次自评 ≤2 的题数
 	UnsureCount int `json:"unsureCount"`
 
@@ -1877,6 +1925,9 @@ type QuestionDetail struct {
 	TagIds []int64 `json:"tagIds"`
 	Tags   []Tag   `json:"tags"`
 
+	// Terms 这题用到的术语，最多几个，越专门的越靠前（与考点同名的排在后面）；详情见 /terms/{id}。没有时是空数组
+	Terms []QuestionTerm `json:"terms"`
+
 	// Warnings P0 解析阶段的告警，不静默丢弃
 	Warnings *[]string `json:"warnings,omitempty"`
 }
@@ -1890,6 +1941,34 @@ type QuestionPage struct {
 	Limit  int               `json:"limit"`
 	Offset int               `json:"offset"`
 	Total  int               `json:"total"`
+}
+
+// QuestionStatus defines model for QuestionStatus.
+type QuestionStatus struct {
+	// Bookmarked 我是否收藏了这题
+	Bookmarked bool `json:"bookmarked"`
+
+	// ExternalNo 原题号
+	ExternalNo int   `json:"externalNo"`
+	Id         int64 `json:"id"`
+
+	// LastCorrect 我最近一次作答这题是否答对；没做过时缺省
+	LastCorrect *bool `json:"lastCorrect,omitempty"`
+}
+
+// QuestionStatusSet defines model for QuestionStatusSet.
+type QuestionStatusSet struct {
+	// Answered 其中做过的题数
+	Answered int `json:"answered"`
+
+	// Correct 其中最近一次作答为对的题数
+	Correct int `json:"correct"`
+
+	// Items 与题目列表同一个顺序
+	Items []QuestionStatus `json:"items"`
+
+	// Total 集合大小
+	Total int `json:"total"`
 }
 
 // QuestionSummary defines model for QuestionSummary.
@@ -1926,6 +2005,17 @@ type QuestionSummary struct {
 
 // QuestionSummaryKind defines model for QuestionSummary.Kind.
 type QuestionSummaryKind string
+
+// QuestionTerm defines model for QuestionTerm.
+type QuestionTerm struct {
+	Id int64 `json:"id"`
+
+	// Localized name 是否为请求的语言
+	Localized bool `json:"localized"`
+
+	// Name 显示名（已按请求语言挑好）
+	Name string `json:"name"`
+}
 
 // RatingInput defines model for RatingInput.
 type RatingInput struct {
@@ -2422,6 +2512,88 @@ type TopicFamily struct {
 	Topics []string `json:"topics"`
 }
 
+// TopicMap defines model for TopicMap.
+type TopicMap struct {
+	BankSlug string `json:"bankSlug"`
+
+	// Domains 考纲域，按官方顺序
+	Domains []TopicMapDomain `json:"domains"`
+
+	// Groups 大类，题多的在前；零碎的考点并成的那一类在最后。题库没有大类时只有一项，且没有 name
+	Groups  []TopicMapGroup `json:"groups"`
+	Weakest TopicMapWeakest `json:"weakest"`
+}
+
+// TopicMapDomain defines model for TopicMapDomain.
+type TopicMapDomain struct {
+	// Localized name 是否为请求的语言
+	Localized bool `json:"localized"`
+
+	// Name 显示名（已按请求语言挑好）
+	Name          string `json:"name"`
+	QuestionCount int    `json:"questionCount"`
+
+	// SeenCount 做过的题数
+	SeenCount int   `json:"seenCount"`
+	TagId     int64 `json:"tagId"`
+}
+
+// TopicMapGroup defines model for TopicMapGroup.
+type TopicMapGroup struct {
+	// Localized name 是否为请求的语言
+	Localized bool `json:"localized"`
+
+	// Name 大类的名字（已按请求语言挑好）。题库没有大类时缺省
+	Name *string `json:"name,omitempty"`
+
+	// Topics 题多的在前，零碎的并成的那一格在最后
+	Topics []TopicMapTopic `json:"topics"`
+}
+
+// TopicMapTopic 一格。多数格就是一个考点；题数太少的考点按大类并成一格（merged 为 true），`tagIds` 是里面全部考点。
+type TopicMapTopic struct {
+	// Level 掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端
+	Level int `json:"level"`
+
+	// Localized name 是否为请求的语言
+	Localized bool `json:"localized"`
+
+	// Merged 是不是几个零碎的考点并成的
+	Merged bool `json:"merged"`
+
+	// Name 显示名（已按请求语言挑好）
+	Name string `json:"name"`
+
+	// QuestionCount 题数（并成一格的，同一道题只数一次）
+	QuestionCount int `json:"questionCount"`
+
+	// SeenCount 做过的题数
+	SeenCount int `json:"seenCount"`
+
+	// ShortName 地方不够时用的短名；题库没给时缺省
+	ShortName *string `json:"shortName,omitempty"`
+
+	// TagIds 这一格的考点标签，去练时原样交给 anyTag
+	TagIds []int64 `json:"tagIds"`
+
+	// WrongCount 最近一次答错的题数
+	WrongCount int `json:"wrongCount"`
+}
+
+// TopicMapWeakest defines model for TopicMapWeakest.
+type TopicMapWeakest struct {
+	// Basis 凭什么挑的。mistakes = 做过的里面掌握得最差、错得最多的；
+	// size = 做过的题还不够看出哪里弱，给的是题最多的几块。没见过的取值当作 size
+	Basis TopicMapWeakestBasis `json:"basis"`
+
+	// Topics 最该先补的排在前
+	Topics []TopicMapTopic `json:"topics"`
+}
+
+// TopicMapWeakestBasis 凭什么挑的。mistakes = 做过的里面掌握得最差、错得最多的；
+// size = 做过的题还不够看出哪里弱，给的是题最多的几块。没见过的取值当作 size
+type TopicMapWeakestBasis string
+
 // TopicTreeDomain defines model for TopicTreeDomain.
 type TopicTreeDomain struct {
 	// Domain domain 标签的 value，如 domain-1
@@ -2563,6 +2735,39 @@ type ListQuestionsParams struct {
 // ListQuestionsParamsMode defines parameters for ListQuestions.
 type ListQuestionsParamsMode string
 
+// ListQuestionStatusesParams defines parameters for ListQuestionStatuses.
+type ListQuestionStatusesParams struct {
+	Tag       *[]int64                        `form:"tag,omitempty" json:"tag,omitempty"`
+	Contested *bool                           `form:"contested,omitempty" json:"contested,omitempty"`
+	Mode      *ListQuestionStatusesParamsMode `form:"mode,omitempty" json:"mode,omitempty"`
+
+	// Session 只要这一套卷子（question.session）。单套题库的 session 是空串
+	Session *SessionQuery `form:"session,omitempty" json:"session,omitempty"`
+
+	// NoFrom 原题号下限（含）。4.1 无年度的题库按题号分组用
+	NoFrom *NoFromQuery `form:"noFrom,omitempty" json:"noFrom,omitempty"`
+
+	// NoTo 原题号上限（含）
+	NoTo *NoToQuery `form:"noTo,omitempty" json:"noTo,omitempty"`
+
+	// AnyTag 标签 id，可重复；**命中任意一个即可（并集）**。
+	// ⚠️ 与 `tag`（交集）是两个参数：选一个大分類 = 它下面几个中分類的并集。
+	AnyTag *AnyTagQuery `form:"anyTag,omitempty" json:"anyTag,omitempty"`
+
+	// Bookmarked 只要我收藏了的题（需要会话）
+	Bookmarked *BookmarkedQuery `form:"bookmarked,omitempty" json:"bookmarked,omitempty"`
+
+	// Seed 给了就按种子**固定打乱**（同一个种子永远同一个顺序 —— 每题一次页面跳转，刷新/后退不能换题）。
+	// ⚠️ 与 mode=due 互斥：复习队列按到期时间排。
+	Seed *SeedQuery `form:"seed,omitempty" json:"seed,omitempty"`
+
+	// Take 集合只取（排序后的）前 N 题 —— 4.4 随机一轮 10 题就是 seed + take=10
+	Take *TakeQuery `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// ListQuestionStatusesParamsMode defines parameters for ListQuestionStatuses.
+type ListQuestionStatusesParamsMode string
+
 // SummarizeQuestionsParams defines parameters for SummarizeQuestions.
 type SummarizeQuestionsParams struct {
 	Tag       *[]int64                      `form:"tag,omitempty" json:"tag,omitempty"`
@@ -2648,6 +2853,12 @@ type GetMyTagStatsParams struct {
 
 // GetMyTagStatsParamsType defines parameters for GetMyTagStats.
 type GetMyTagStatsParamsType string
+
+// GetMyTopicMapParams defines parameters for GetMyTopicMap.
+type GetMyTopicMapParams struct {
+	// Bank 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库）
+	Bank *BankQuery `form:"bank,omitempty" json:"bank,omitempty"`
+}
 
 // UnlockAddressJSONRequestBody defines body for UnlockAddress for application/json ContentType.
 type UnlockAddressJSONRequestBody UnlockAddressJSONBody
@@ -2810,6 +3021,9 @@ type ServerInterface interface {
 	// 题目列表（分页 + 标签筛选）
 	// (GET /banks/{slug}/questions)
 	ListQuestions(w http.ResponseWriter, r *http.Request, slug Slug, params ListQuestionsParams)
+	// 一个题目集合里每道题做得怎样（不带题干）
+	// (GET /banks/{slug}/questions/status)
+	ListQuestionStatuses(w http.ResponseWriter, r *http.Request, slug Slug, params ListQuestionStatusesParams)
 	// 一个题目集合的本轮小结（P9
 	// (GET /banks/{slug}/questions/summary)
 	SummarizeQuestions(w http.ResponseWriter, r *http.Request, slug Slug, params SummarizeQuestionsParams)
@@ -2855,6 +3069,9 @@ type ServerInterface interface {
 	// 按标签的正确率（「我哪里不会」）
 	// (GET /me/tag-stats)
 	GetMyTagStats(w http.ResponseWriter, r *http.Request, params GetMyTagStatsParams)
+	// 知识地图（每个考点一格：多大、做过多少、掌握得怎样）
+	// (GET /me/topic-map)
+	GetMyTopicMap(w http.ResponseWriter, r *http.Request, params GetMyTopicMapParams)
 	// 单题详情（题干 + 选项 + 各方答案主张 + 解析 + 标签）
 	// (GET /questions/{id})
 	GetQuestion(w http.ResponseWriter, r *http.Request, id int64)
@@ -3059,6 +3276,12 @@ func (_ Unimplemented) ListQuestions(w http.ResponseWriter, r *http.Request, slu
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// 一个题目集合里每道题做得怎样（不带题干）
+// (GET /banks/{slug}/questions/status)
+func (_ Unimplemented) ListQuestionStatuses(w http.ResponseWriter, r *http.Request, slug Slug, params ListQuestionStatusesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // 一个题目集合的本轮小结（P9
 // (GET /banks/{slug}/questions/summary)
 func (_ Unimplemented) SummarizeQuestions(w http.ResponseWriter, r *http.Request, slug Slug, params SummarizeQuestionsParams) {
@@ -3146,6 +3369,12 @@ func (_ Unimplemented) GetMyResume(w http.ResponseWriter, r *http.Request, param
 // 按标签的正确率（「我哪里不会」）
 // (GET /me/tag-stats)
 func (_ Unimplemented) GetMyTagStats(w http.ResponseWriter, r *http.Request, params GetMyTagStatsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 知识地图（每个考点一格：多大、做过多少、掌握得怎样）
+// (GET /me/topic-map)
+func (_ Unimplemented) GetMyTopicMap(w http.ResponseWriter, r *http.Request, params GetMyTopicMapParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4044,6 +4273,171 @@ func (siw *ServerInterfaceWrapper) ListQuestions(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListQuestionStatuses operation middleware
+func (siw *ServerInterfaceWrapper) ListQuestionStatuses(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListQuestionStatusesParams
+
+	// ------------- Optional query parameter "tag" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tag", r.URL.Query(), &params.Tag, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tag"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tag", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "contested" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "contested", r.URL.Query(), &params.Contested, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "contested"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "contested", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "mode" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mode", r.URL.Query(), &params.Mode, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mode"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mode", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "session" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "session", r.URL.Query(), &params.Session, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "session"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "noFrom" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "noFrom", r.URL.Query(), &params.NoFrom, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "noFrom"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "noFrom", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "noTo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "noTo", r.URL.Query(), &params.NoTo, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "noTo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "noTo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "anyTag" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "anyTag", r.URL.Query(), &params.AnyTag, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "anyTag"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "anyTag", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "bookmarked" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bookmarked", r.URL.Query(), &params.Bookmarked, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bookmarked"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bookmarked", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "seed" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "seed", r.URL.Query(), &params.Seed, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "seed"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seed", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListQuestionStatuses(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SummarizeQuestions operation middleware
 func (siw *ServerInterfaceWrapper) SummarizeQuestions(w http.ResponseWriter, r *http.Request) {
 
@@ -4687,6 +5081,45 @@ func (siw *ServerInterfaceWrapper) GetMyTagStats(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyTopicMap operation middleware
+func (siw *ServerInterfaceWrapper) GetMyTopicMap(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMyTopicMapParams
+
+	// ------------- Optional query parameter "bank" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bank", r.URL.Query(), &params.Bank, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bank"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bank", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyTopicMap(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetQuestion operation middleware
 func (siw *ServerInterfaceWrapper) GetQuestion(w http.ResponseWriter, r *http.Request) {
 
@@ -4961,6 +5394,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/banks/{slug}/questions", wrapper.ListQuestions)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/banks/{slug}/questions/status", wrapper.ListQuestionStatuses)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/banks/{slug}/questions/summary", wrapper.SummarizeQuestions)
 	})
 	r.Group(func(r chi.Router) {
@@ -5004,6 +5440,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/tag-stats", wrapper.GetMyTagStats)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/topic-map", wrapper.GetMyTopicMap)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/questions/{id}", wrapper.GetQuestion)
@@ -6995,6 +7434,43 @@ func (response ListQuestions404JSONResponse) VisitListQuestionsResponse(w http.R
 	return err
 }
 
+type ListQuestionStatusesRequestObject struct {
+	Slug   Slug `json:"slug"`
+	Params ListQuestionStatusesParams
+}
+
+type ListQuestionStatusesResponseObject interface {
+	VisitListQuestionStatusesResponse(w http.ResponseWriter) error
+}
+
+type ListQuestionStatuses200JSONResponse QuestionStatusSet
+
+func (response ListQuestionStatuses200JSONResponse) VisitListQuestionStatusesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListQuestionStatuses404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListQuestionStatuses404JSONResponse) VisitListQuestionStatusesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SummarizeQuestionsRequestObject struct {
 	Slug   Slug `json:"slug"`
 	Params SummarizeQuestionsParams
@@ -7459,6 +7935,42 @@ func (response GetMyTagStats404JSONResponse) VisitGetMyTagStatsResponse(w http.R
 	return err
 }
 
+type GetMyTopicMapRequestObject struct {
+	Params GetMyTopicMapParams
+}
+
+type GetMyTopicMapResponseObject interface {
+	VisitGetMyTopicMapResponse(w http.ResponseWriter) error
+}
+
+type GetMyTopicMap200JSONResponse TopicMap
+
+func (response GetMyTopicMap200JSONResponse) VisitGetMyTopicMapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyTopicMap404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMyTopicMap404JSONResponse) VisitGetMyTopicMapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetQuestionRequestObject struct {
 	Id int64 `json:"id"`
 }
@@ -7629,6 +8141,9 @@ type StrictServerInterface interface {
 	// 题目列表（分页 + 标签筛选）
 	// (GET /banks/{slug}/questions)
 	ListQuestions(ctx context.Context, request ListQuestionsRequestObject) (ListQuestionsResponseObject, error)
+	// 一个题目集合里每道题做得怎样（不带题干）
+	// (GET /banks/{slug}/questions/status)
+	ListQuestionStatuses(ctx context.Context, request ListQuestionStatusesRequestObject) (ListQuestionStatusesResponseObject, error)
 	// 一个题目集合的本轮小结（P9
 	// (GET /banks/{slug}/questions/summary)
 	SummarizeQuestions(ctx context.Context, request SummarizeQuestionsRequestObject) (SummarizeQuestionsResponseObject, error)
@@ -7674,6 +8189,9 @@ type StrictServerInterface interface {
 	// 按标签的正确率（「我哪里不会」）
 	// (GET /me/tag-stats)
 	GetMyTagStats(ctx context.Context, request GetMyTagStatsRequestObject) (GetMyTagStatsResponseObject, error)
+	// 知识地图（每个考点一格：多大、做过多少、掌握得怎样）
+	// (GET /me/topic-map)
+	GetMyTopicMap(ctx context.Context, request GetMyTopicMapRequestObject) (GetMyTopicMapResponseObject, error)
 	// 单题详情（题干 + 选项 + 各方答案主张 + 解析 + 标签）
 	// (GET /questions/{id})
 	GetQuestion(ctx context.Context, request GetQuestionRequestObject) (GetQuestionResponseObject, error)
@@ -8636,6 +9154,33 @@ func (sh *strictHandler) ListQuestions(w http.ResponseWriter, r *http.Request, s
 	}
 }
 
+// ListQuestionStatuses operation middleware
+func (sh *strictHandler) ListQuestionStatuses(w http.ResponseWriter, r *http.Request, slug Slug, params ListQuestionStatusesParams) {
+	var request ListQuestionStatusesRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListQuestionStatuses(ctx, request.(ListQuestionStatusesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListQuestionStatuses")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListQuestionStatusesResponseObject); ok {
+		if err := validResponse.VisitListQuestionStatusesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SummarizeQuestions operation middleware
 func (sh *strictHandler) SummarizeQuestions(w http.ResponseWriter, r *http.Request, slug Slug, params SummarizeQuestionsParams) {
 	var request SummarizeQuestionsRequestObject
@@ -9018,6 +9563,32 @@ func (sh *strictHandler) GetMyTagStats(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMyTagStatsResponseObject); ok {
 		if err := validResponse.VisitGetMyTagStatsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyTopicMap operation middleware
+func (sh *strictHandler) GetMyTopicMap(w http.ResponseWriter, r *http.Request, params GetMyTopicMapParams) {
+	var request GetMyTopicMapRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyTopicMap(ctx, request.(GetMyTopicMapRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyTopicMap")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyTopicMapResponseObject); ok {
+		if err := validResponse.VisitGetMyTopicMapResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

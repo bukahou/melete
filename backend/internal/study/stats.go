@@ -38,6 +38,9 @@ type Progress struct {
 	PassGrade *passgrade.Judgement `db:"-"`
 }
 
+// UnseenCount 还没做过的题数。
+func (p Progress) UnseenCount() int { return p.QuestionCount - p.SeenCount }
+
 // TagStat 是某个标签下的正确率。
 type TagStat struct {
 	TagID   int64          `db:"tag_id"`

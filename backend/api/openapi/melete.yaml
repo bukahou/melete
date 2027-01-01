@@ -1024,6 +1024,27 @@ paths:
                 items: { $ref: "#/components/schemas/TagStat" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /me/topic-map:
+    get:
+      tags: [study]
+      summary: 知识地图（每个考点一格：多大、做过多少、掌握得怎样）
+      description: |
+        一个题库的全部考点按大类分组，每格带题数、做过的题数、还错的题数和掌握档位；另给最该先补的几块与各考纲域做了多少。
+        每道题只看**最近一次**作答，与 /me/tag-stats、/banks/{slug}/questions/summary 同一口径。
+
+        排序、分档、挑哪几块、哪些零碎的考点并成一格，都由后端决定，客户端照着画，⛔ 不自己再算一遍。
+        点一格去练的时候，把 `tagIds` 原样交给 `anyTag`（并集）：得到的题数就是 `questionCount`。
+      operationId: getMyTopicMap
+      parameters:
+        - $ref: "#/components/parameters/BankQuery"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopicMap" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /me/overview:
     get:
       tags: [study]
@@ -1241,6 +1262,41 @@ paths:
               schema: { $ref: "#/components/schemas/SetSummary" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /banks/{slug}/questions/status:
+    get:
+      tags: [question]
+      summary: 一个题目集合里每道题做得怎样（不带题干）
+      description: |
+        条件与 `GET /banks/{slug}/questions` 完全相同，顺序也相同：第 i 项就是列表的第 i 题。不分页，一次给全。
+        给「一题一格」的画面用：只有题号、上次对错、有没有收藏，⛔ 不带题干。
+        total / answered / correct 与 `/questions/summary` 是同一组数。需要会话。
+      operationId: listQuestionStatuses
+      parameters:
+        - $ref: "#/components/parameters/Slug"
+        - name: tag
+          in: query
+          schema: { type: array, items: { type: integer, format: int64 } }
+        - name: contested
+          in: query
+          schema: { type: boolean }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [wrong, unsure, unseen, due] }
+        - $ref: "#/components/parameters/SessionQuery"
+        - $ref: "#/components/parameters/NoFromQuery"
+        - $ref: "#/components/parameters/NoToQuery"
+        - $ref: "#/components/parameters/AnyTagQuery"
+        - $ref: "#/components/parameters/BookmarkedQuery"
+        - $ref: "#/components/parameters/SeedQuery"
+        - $ref: "#/components/parameters/TakeQuery"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QuestionStatusSet" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /banks/{slug}/terms:
     get:
       tags: [glossary]
@@ -1397,11 +1453,12 @@ components:
   schemas:
     Progress:
       type: object
-      required: [bankSlug, questionCount, seenCount, correctCount, wrongCount, unsureCount, attemptCount, attemptCorrectCount, dueCount, recent, estimate]
+      required: [bankSlug, questionCount, seenCount, unseenCount, correctCount, wrongCount, unsureCount, attemptCount, attemptCorrectCount, dueCount, recent, estimate]
       properties:
         bankSlug:     { type: string }
         questionCount: { type: integer, description: 题库总题数 }
         seenCount:    { type: integer, description: 做过的题数（去重） }
+        unseenCount:  { type: integer, description: 还没做过的题数（= questionCount − seenCount） }
         correctCount: { type: integer, description: 最近一次作答为对的题数 }
         wrongCount:   { type: integer, description: 最近一次作答为错的题数 }
         unsureCount:  { type: integer, description: 最近一次自评 ≤2 的题数 }
@@ -1613,6 +1670,102 @@ components:
         total:    { type: integer, description: 集合大小 }
         answered: { type: integer, description: 其中做过的题数 }
         correct:  { type: integer, description: 其中最近一次作答为对的题数 }
+
+    QuestionStatusSet:
+      allOf:
+        - $ref: "#/components/schemas/SetSummary"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              description: 与题目列表同一个顺序
+              items: { $ref: "#/components/schemas/QuestionStatus" }
+
+    QuestionStatus:
+      type: object
+      required: [id, externalNo, bookmarked]
+      properties:
+        id:          { type: integer, format: int64 }
+        externalNo:  { type: integer, description: 原题号 }
+        lastCorrect: { type: boolean, description: 我最近一次作答这题是否答对；没做过时缺省 }
+        bookmarked:  { type: boolean, description: 我是否收藏了这题 }
+
+    TopicMap:
+      type: object
+      required: [bankSlug, groups, weakest, domains]
+      properties:
+        bankSlug: { type: string }
+        groups:
+          type: array
+          description: 大类，题多的在前；零碎的考点并成的那一类在最后。题库没有大类时只有一项，且没有 name
+          items: { $ref: "#/components/schemas/TopicMapGroup" }
+        weakest: { $ref: "#/components/schemas/TopicMapWeakest" }
+        domains:
+          type: array
+          description: 考纲域，按官方顺序
+          items: { $ref: "#/components/schemas/TopicMapDomain" }
+
+    TopicMapGroup:
+      type: object
+      required: [localized, topics]
+      properties:
+        name:      { type: string, description: 大类的名字（已按请求语言挑好）。题库没有大类时缺省 }
+        localized: { type: boolean, description: name 是否为请求的语言 }
+        topics:
+          type: array
+          description: 题多的在前，零碎的并成的那一格在最后
+          items: { $ref: "#/components/schemas/TopicMapTopic" }
+
+    TopicMapTopic:
+      type: object
+      description: |
+        一格。多数格就是一个考点；题数太少的考点按大类并成一格（merged 为 true），`tagIds` 是里面全部考点。
+      required: [tagIds, name, localized, merged, questionCount, seenCount, wrongCount, level]
+      properties:
+        tagIds:
+          type: array
+          description: 这一格的考点标签，去练时原样交给 anyTag
+          items: { type: integer, format: int64 }
+        name:          { type: string, description: 显示名（已按请求语言挑好） }
+        localized:     { type: boolean, description: name 是否为请求的语言 }
+        shortName:     { type: string, description: 地方不够时用的短名；题库没给时缺省 }
+        merged:        { type: boolean, description: 是不是几个零碎的考点并成的 }
+        questionCount: { type: integer, description: 题数（并成一格的，同一道题只数一次） }
+        seenCount:     { type: integer, description: 做过的题数 }
+        wrongCount:    { type: integer, description: 最近一次答错的题数 }
+        level:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: 掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端
+
+    TopicMapWeakest:
+      type: object
+      required: [basis, topics]
+      properties:
+        basis:
+          type: string
+          enum: [mistakes, size]
+          x-enum-varnames: [TopicMapBasisMistakes, TopicMapBasisSize]
+          description: |
+            凭什么挑的。mistakes = 做过的里面掌握得最差、错得最多的；
+            size = 做过的题还不够看出哪里弱，给的是题最多的几块。没见过的取值当作 size
+        topics:
+          type: array
+          maxItems: 3
+          description: 最该先补的排在前
+          items: { $ref: "#/components/schemas/TopicMapTopic" }
+
+    TopicMapDomain:
+      type: object
+      required: [tagId, name, localized, questionCount, seenCount]
+      properties:
+        tagId:         { type: integer, format: int64 }
+        name:          { type: string, description: 显示名（已按请求语言挑好） }
+        localized:     { type: boolean, description: name 是否为请求的语言 }
+        questionCount: { type: integer }
+        seenCount:     { type: integer, description: 做过的题数 }
 
     Overview:
       type: object
@@ -2430,6 +2583,9 @@ components:
         groupSize:
           type: integer
           description: 顺序练习每组多少题
+        shortName:
+          type: string
+          description: 题库的短名（考试代号一类），给侧栏这种窄地方用；没有就用 Bank.name
         sessionLabels:
           type: object
           description: session → { locale → 显示名 }（如 2026r08 → 令和8年度）。没有则显示 session 原文
@@ -2673,7 +2829,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/QuestionSummary"
         - type: object
-          required: [bankSlug, choices, claims, explanations, tags]
+          required: [bankSlug, choices, claims, explanations, tags, terms]
           properties:
             bankSlug:  { type: string }
             sourceLocale:
@@ -2701,10 +2857,23 @@ components:
             tags:
               type: array
               items: { $ref: "#/components/schemas/Tag" }
+            terms:
+              type: array
+              description: |
+                这题用到的术语，最多几个，越专门的越靠前（与考点同名的排在后面）；详情见 /terms/{id}。没有时是空数组
+              items: { $ref: "#/components/schemas/QuestionTerm" }
             warnings:
               type: array
               description: P0 解析阶段的告警，不静默丢弃
               items: { type: string }
+
+    QuestionTerm:
+      type: object
+      required: [id, name, localized]
+      properties:
+        id:        { type: integer, format: int64 }
+        name:      { type: string, description: 显示名（已按请求语言挑好） }
+        localized: { type: boolean, description: name 是否为请求的语言 }
 
     QuestionPage:
       type: object

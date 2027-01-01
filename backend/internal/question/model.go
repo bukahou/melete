@@ -138,6 +138,22 @@ func ResolveReference(claims []Claim) *Reference {
 	return nil
 }
 
+// Status 是一道题做得怎样：「一题一格」的画面用，不带题干。
+type Status struct {
+	ID          int64 `db:"id"`
+	ExternalNo  int   `db:"external_no"`
+	LastCorrect *bool `db:"last_correct"` // nil = 没做过
+	Bookmarked  bool  `db:"bookmarked"`
+}
+
+// Term 是题目用到的一个术语。
+type Term struct {
+	ID       int64             `db:"id"`
+	Slug     string            `db:"slug"`
+	Names    map[string]string `db:"-"`
+	NamesRaw []byte            `db:"names"`
+}
+
 // Detail 是单题详情。
 type Detail struct {
 	Summary
@@ -154,6 +170,8 @@ type Detail struct {
 	// Explanation 是按请求语言从 Explanations 里挑出的一份，规则同选项点评；没有解析时为 nil。
 	Explanation *PickedText
 	Tags        []Tag
+	// Terms 是这题用到的术语，最多 maxTerms 个，越专门的越靠前。
+	Terms []Term
 }
 
 // ListFilter 是列表查询的筛选条件。
