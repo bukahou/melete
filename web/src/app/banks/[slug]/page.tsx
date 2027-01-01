@@ -1,176 +1,97 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { Settings2 } from "lucide-react";
-import {
-  ApiError,
-  getBank,
-  getMyProgress,
-  getMyTagStats,
-  listBankTags,
-  summarizeQuestions,
-  type BankDetail,
-  type Tag,
-  type TagStat,
-} from "@/lib/api";
-import { tagTypeLabel, tagWeight } from "@/lib/claims";
-import { drillHref, listParams } from "@/lib/drillSpec";
-import type { DrillContext } from "@/lib/claims";
 import { getLocale, getTranslations } from "next-intl/server";
-import { HistoryOverall } from "@/components/HistoryOverall";
-import { Page, Section } from "@/components/Page";
+import { ActivityCharts } from "@/components/history/ActivityCharts";
+import { HistoryFigures } from "@/components/history/HistoryFigures";
+import { MasteryTable, type MasteryRow } from "@/components/history/MasteryTable";
+import { ExamRuler } from "@/components/home/ExamRuler";
+import { estimateSentence } from "@/components/home/Headline";
+import { Segmented } from "@/components/Segmented";
+import { getBank, getMyActivity, getMyOverview, getMyProgress, getMyTagStats, summarizeQuestions } from "@/lib/api";
+import { orNotFound } from "@/lib/bankPage";
+import { tagTypeLabel, tagWeight, type ActivityRange, type BankDetail, type SetSummary, type TagStat } from "@/lib/claims";
+import { drillHref, listParams } from "@/lib/drillSpec";
+import { outlineGroups } from "@/lib/outline";
+import { studyGroups } from "@/lib/studyGroups";
 
 export const revalidate = 0;
 
-/**
- * 学习履历 · 概况（P9 #6，2026-10-08 改版第一步）。
- *
- * ⭐ 用户反馈旧版「很乱，排版很难看」。旧版是 P9 之前的「学习台」，三件事挤在一页：
- *   继续学习（两条轨道，与首页的单一游标重复）· 按我的状态（该复习 / 不确定已失效，其余在自选条件里更好用）·
- *   考纲域 + 服务两张表。只有最后一块属于「学习履历」—— 留下它，其余删掉。
- *
- * 回答一个问题：**我哪里不会**。三层，从粗到细：
- *   全体（预计正确率，与首页同一个数）→ 每个考纲域（IPA 再展开大分類）→ 知识对象（弱的在前）
- * 每一行都能点 —— 点进去就练那一块（4.2 的同一个入口）。
- *
- * 第二步（it-pass 的「解答数 / 正答率」按天图表）上线时，这里加左侧子页导航。
- */
+const RANGES = ["30d", "90d", "all"] as const satisfies readonly ActivityRange[];
+/** 考点先列这么多，其余点开再看。 */
+const TOPICS_FIRST = 8;
 
-type T = Awaited<ReturnType<typeof getTranslations<"history">>>;
-const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 100) : null);
-
-/** 一根尺：掌握率。⛔ 不画合格线 —— 合格判定只看整体，不分领域（P9 #7）。 */
-function Meter({ rate }: { rate: number | null }) {
-  return (
-    <div className="relative h-1.5 rounded-full bg-cell">
-      {rate != null && <span className="absolute inset-y-0 left-0 rounded-full bg-level-4" style={{ width: `${rate}%` }} />}
-    </div>
-  );
-}
-
-/** 一行：名字 · 已答 / 题数 · 掌握率 + 尺。整行可点，点了去练这一块。
- *  ⭐ 纸面上的细线行（#41 #42）：名字不加粗、⛔ 不放箭头；每行自己画底线 ——
- *  ⛔ 不用外层 divide-y + last:border-b-0 那一套：考纲域行包在各自的组里，「组里最后一个」会单独没线。
- *  尺（掌握率）留着：这一页是「我哪里不会」的分析页，尺就是答案；入口列表（#42）去掉的是进度条。 */
-function Row({ href, title, sub, done, total, rate, level = 0, t }: {
-  href: string; title: string; sub?: string; done: number; total: number; rate: number | null; level?: 0 | 1; t: T;
+/** 学习履历：现在考怎么样 → 练了多少、正确率怎么走 → 哪一块弱（点了就去练）。 */
+export default async function HistoryPage({ params, searchParams }: {
+  params: Promise<{ slug: string }>; searchParams: Promise<{ range?: string; all?: string }>;
 }) {
-  // ⚠️ 手机上「已答」挪到名字下面：四列挤在 390px 里，名字被截成「设计…」，看不出是哪一块
-  const doneOf = t("doneOf", { done, total });
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
+  const range = RANGES.find((r) => r === sp.range) ?? "30d";
+  const showAll = sp.all === "1";
+  const here = (next: { range?: string; all?: boolean }) => {
+    const q = new URLSearchParams();
+    if ((next.range ?? range) !== "30d") q.set("range", next.range ?? range);
+    if (next.all ?? showAll) q.set("all", "1");
+    return `/banks/${slug}${q.size > 0 ? `?${q}` : ""}`;
+  };
+
+  const [t, home, locale, bank] = await Promise.all([getTranslations("history"), getTranslations("home"), getLocale(), orNotFound(getBank(slug))]);
+  const [progress, activity, week, overview, domains, topics] = await Promise.all([
+    getMyProgress(slug), getMyActivity(range, slug), getMyActivity("7d", slug), getMyOverview(), getMyTagStats("domain", 0, slug), getMyTagStats("topic", 0, slug),
+  ]);
+  const { estimate, passGrade } = progress;
+  const started = progress.attemptCount > 0;
+  const first = studyGroups(bank)[0];
+  const domainRows = await Promise.all(domains.map((d) => domainRow(bank, d, topics)));
+  const topicName = tagTypeLabel(bank.meta, "topic", locale);
+
   return (
-    <Link href={href}
-          className={`mx-2 flex min-h-14 items-center gap-4 border-b border-line-2 py-2 pr-2 transition-colors hover:bg-sel ${level ? "pl-9" : "pl-5"}`}>
-      <span className="min-w-0 flex-1">
-        <span className={`block truncate ${level ? "text-[0.89rem]" : "text-[0.97rem]"}`}>{title}</span>
-        {/* 第二行：桌面只放副标题（考纲权重）；手机再加上「已答」。没有副标题时桌面上不占这一行 */}
-        <span className={`block text-[0.72rem] text-muted tabular-nums ${sub ? "" : "sm:hidden"}`}>
-          {sub}
-          <span className="sm:hidden">{sub ? " · " : ""}{doneOf}</span>
-        </span>
-      </span>
-      <span className="hidden w-[5.5rem] shrink-0 text-right text-[0.78rem] text-muted tabular-nums sm:block">{doneOf}</span>
-      <span className="grid w-[5.5rem] shrink-0 gap-1 sm:w-[6.5rem]">
-        <span className="text-right text-[0.88rem] font-medium tabular-nums">{rate != null ? `${rate}%` : <span className="text-muted">—</span>}</span>
-        <Meter rate={rate} />
-      </span>
-    </Link>
+    <>
+      <header className="page-head">
+        <div>
+          <h1>{t("title")}</h1>
+          <p>{estimateSentence(home, estimate, passGrade, { b: (c) => c, br: () => null })}</p>
+        </div>
+        {started && <Segmented page={false} label={t("range")} items={RANGES.map((r) => ({ href: here({ range: r }), label: t(`range_${r}`), current: r === range }))} />}
+      </header>
+      <ExamRuler t={home} rate={estimate.rate} line={passGrade && { pass: passGrade.passRate, safety: passGrade.safetyRate }} />
+
+      {!started ? (
+        <div className="empty-box">
+          <b>{t("empty")}</b>{t("emptyHint")}
+          {first && <div className="mt-5"><Link href={drillHref(slug, first.ctx, { via: "history" })} className="btn">{t("first")}</Link></div>}
+        </div>
+      ) : (
+        <>
+          <HistoryFigures progress={progress} weekAttempts={week.total.attemptCount} streakDays={overview.streakDays} />
+          {activity.total.attemptCount > 0
+            ? <ActivityCharts key={range} activity={activity} safetyRate={passGrade?.safetyRate} />
+            : <div className="empty-box">{t("quiet")} {range !== "all" && <Link className="text-link" href={here({ range: "all" })} scroll={false} replace>{t("quietAll")}</Link>}</div>}
+        </>
+      )}
+
+      <MasteryTable title={t(started ? "domains" : "domainsUnseen", { n: domains.length, domain: tagTypeLabel(bank.meta, "domain", locale) })} note={t("masteryNote")} rows={domainRows} />
+      {started && (
+        <MasteryTable title={t("topics", { topic: topicName })} note={t("weakHint")} rows={(showAll ? topics : topics.slice(0, TOPICS_FIRST)).map((x) => statRow(slug, x))}>
+          {topics.length > TOPICS_FIRST && (
+            <Link href={here({ all: !showAll })} scroll={false} replace className="btn-quiet mt-4">{showAll ? t("collapse") : t("showMore", { n: topics.length - TOPICS_FIRST })}</Link>
+          )}
+        </MasteryTable>
+      )}
+    </>
   );
 }
 
-const statOf = (stats: TagStat[]) => new Map(stats.map((s) => [s.tagId, s]));
-const rateOf = (s?: TagStat) => (s && s.total > 0 ? Math.round(s.rate) : null);
+const practise = (slug: string, tagIds: number[]) => drillHref(slug, { mode: "domain", tagIds }, { via: "history" });
 
-export default async function HistoryOverviewPage({
-  params, searchParams,
-}: { params: Promise<{ slug: string }>; searchParams: Promise<{ all?: string }> }) {
-  const { slug } = await params;
-  const sp = await searchParams;
-  const [t, home, locale] = await Promise.all([getTranslations("history"), getTranslations("dash"), getLocale()]);
-  let bank: BankDetail;
-  try {
-    bank = await getBank(slug);
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) notFound();
-    throw e;
-  }
-  const meta = bank.meta;
-  const [progress, domainTags, topicTags, domainStats, topicStats] = await Promise.all([
-    getMyProgress(slug),
-    listBankTags(slug, "domain"),
-    listBankTags(slug, "topic"),
-    getMyTagStats("domain", 1, slug),
-    getMyTagStats("topic", 1, slug),
-  ]);
-  const byDomain = statOf(domainStats);
-  const byTopic = statOf(topicStats);
-  const domainLabel = tagTypeLabel(meta, "domain", locale);
-  const topicLabel = tagTypeLabel(meta, "topic", locale);
-  const href = (tagIds: number[]) => drillHref(slug, { mode: "domain", tagIds } satisfies DrillContext);
+const statRow = (slug: string, s: TagStat): MasteryRow => ({
+  key: String(s.tagId), href: practise(slug, [s.tagId]), name: s.name, done: s.total, total: s.questionCount, rate: s.total > 0 ? Math.round(s.rate) : undefined,
+});
 
-  // IPA：考纲域下再展开大分類（分组不是标签，没有现成统计 —— 逐组问一次小结，量小）
-  const topicByValue = new Map(topicTags.map((x) => [x.value, x]));
-  const groupsOf = (d: Tag) =>
-    ((meta.topicTree ?? []).find((x) => x.domain === d.value)?.groups ?? [])
-      .map((g) => ({ name: g.name, ids: g.topics.map((v) => topicByValue.get(v)?.id).filter((x): x is number => x != null) }))
-      .filter((g) => g.ids.length > 0);
-  const domains = [...domainTags].sort((a, b) => a.value.localeCompare(b.value));
-  const groupSums = await Promise.all(
-    domains.map((d) => Promise.all(groupsOf(d).map(async (g) => ({ ...g, sum: await summarizeQuestions(slug, listParams({ mode: "domain", tagIds: g.ids })) })))),
-  );
-
-  // 知识对象：做过的按掌握率升序（弱的在前），没碰过的按题量降序排在后面
-  const topics = [...topicTags].sort((a, b) => {
-    const ra = rateOf(byTopic.get(a.id)), rb = rateOf(byTopic.get(b.id));
-    if (ra != null && rb != null) return ra - rb;
-    if (ra != null) return -1;
-    if (rb != null) return 1;
-    return (b.questionCount ?? 0) - (a.questionCount ?? 0);
-  });
-  const showAll = sp.all === "1";
-  const topicRows = showAll ? topics : topics.slice(0, 10);
-  const code = slug.toUpperCase().replace(/^AWS-/, "");
-
-  return (
-    // 学习履历是侧栏直达的顶级页：顶栏只有标题（没有返回），右侧放「换题库」
-    <Page title={t("title")} width="wide" sub={code}
-          actions={(
-            <Link href="/settings#bank" className="inline-flex shrink-0 items-center gap-1 text-[0.78rem] text-muted hover:text-accent-ink">
-              <Settings2 size={13} />{t("switchBank")}
-            </Link>
-          )}>
-      <HistoryOverall t={t} home={home} progress={progress} examQuestions={meta.examQuestions} />
-
-      {/* 考纲域 */}
-      <Section title={domainLabel} side={t("weakHint")}>
-        {domains.map((d, i) => {
-          const s = byDomain.get(d.id);
-          const w = tagWeight(meta, d);
-          return (
-            <div key={d.id}>
-              <Row t={t} href={href([d.id])} title={d.name} sub={w != null ? t("weight", { w }) : undefined}
-                   done={s?.total ?? 0} total={d.questionCount ?? 0} rate={rateOf(s)} />
-              {groupSums[i].map((g) => (
-                <Row key={g.name} t={t} level={1} href={href(g.ids)} title={g.name}
-                     done={g.sum.answered} total={g.sum.total} rate={pct(g.sum.correct, g.sum.answered)} />
-              ))}
-            </div>
-          );
-        })}
-      </Section>
-
-      {/* 知识对象：AWS 是服务，IPA 是中分類 —— 弱的在前 */}
-      <Section title={topicLabel} side={t("topicSide", { n: topics.length })}>
-        {topicRows.map((tp) => {
-          const s = byTopic.get(tp.id);
-          return <Row key={tp.id} t={t} href={href([tp.id])} title={tp.name}
-                      done={s?.total ?? 0} total={tp.questionCount ?? 0} rate={rateOf(s)} />;
-        })}
-        {topics.length > 10 && (
-          <Link href={showAll ? `/banks/${slug}` : `/banks/${slug}?all=1`}
-                className="mx-2 block py-3 text-center text-[0.85rem] text-accent-ink hover:bg-sel">
-            {showAll ? t("collapse") : t("showMore", { n: topics.length - 10 })}
-          </Link>
-        )}
-      </Section>
-    </Page>
-  );
+/** 一个考纲域；考纲再往下分的，把分组列在它下面。分组不是标签，没有现成的统计，逐个问小结。 */
+async function domainRow(bank: BankDetail, domain: TagStat, topics: TagStat[]): Promise<MasteryRow> {
+  const parts = await Promise.all(outlineGroups(bank.meta, domain.value, topics, (x) => x.value).map(async (g) => {
+    const tagIds = g.topics.map((x) => x.tagId);
+    const sum: SetSummary = await summarizeQuestions(bank.slug, listParams({ mode: "domain", tagIds }));
+    return { key: g.name, href: practise(bank.slug, tagIds), name: g.name, done: sum.answered, total: sum.total, rate: sum.answered > 0 ? Math.round((sum.correct / sum.answered) * 100) : undefined };
+  }));
+  return { ...statRow(bank.slug, domain), weight: tagWeight(bank.meta, domain), parts };
 }
