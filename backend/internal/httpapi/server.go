@@ -148,7 +148,7 @@ func (s *Server) ListQuestions(ctx context.Context, req api.ListQuestionsRequest
 	p := req.Params
 	// 账号来自已验签的会话 JWT，不是请求参数 —— 无从伪造
 	f := drillQuery{
-		Tag: deref(p.Tag), AnyTag: deref(p.AnyTag),
+		Tag: deref(p.Tag), AnyTag: deref(p.AnyTag), WithinTag: deref(p.WithinTag), Term: deref(p.Term),
 		Contested: deref(p.Contested), Bookmarked: deref(p.Bookmarked),
 		Mode: string(deref(p.Mode)), Session: p.Session,
 		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take),
@@ -193,7 +193,7 @@ func (s *Server) SummarizeQuestions(ctx context.Context, req api.SummarizeQuesti
 	}
 	p := req.Params
 	f := drillQuery{
-		Tag: deref(p.Tag), AnyTag: deref(p.AnyTag),
+		Tag: deref(p.Tag), AnyTag: deref(p.AnyTag), WithinTag: deref(p.WithinTag), Term: deref(p.Term),
 		Contested: deref(p.Contested), Bookmarked: deref(p.Bookmarked),
 		Mode: string(deref(p.Mode)), Session: p.Session,
 		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take),
@@ -202,7 +202,7 @@ func (s *Server) SummarizeQuestions(ctx context.Context, req api.SummarizeQuesti
 	if err != nil {
 		return nil, s.fail("SummarizeQuestions", err)
 	}
-	return api.SummarizeQuestions200JSONResponse{Total: sum.Total, Answered: sum.Answered, Correct: sum.Correct}, nil
+	return api.SummarizeQuestions200JSONResponse{Total: sum.Total, Answered: sum.Answered, Correct: sum.Correct, Wrong: sum.Wrong}, nil
 }
 
 func (s *Server) GetQuestion(ctx context.Context, req api.GetQuestionRequestObject) (api.GetQuestionResponseObject, error) {
@@ -466,7 +466,7 @@ func (s *Server) GetMyTagStats(ctx context.Context, req api.GetMyTagStatsRequest
 		out = append(out, api.TagStat{
 			TagId: st.TagID, Type: api.TagStatType(st.Type), Value: st.Value,
 			Name: tag.Name, Localized: tag.Localized, I18n: tag.I18n,
-			Total: st.Total, Correct: st.Correct, Rate: st.Rate(),
+			QuestionCount: st.Questions, Total: st.Total, Correct: st.Correct, Wrong: st.Wrong, Rate: st.Rate(),
 			Grade: toAPIGrade(st.Grade),
 		})
 	}

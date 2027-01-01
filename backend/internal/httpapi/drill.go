@@ -21,6 +21,8 @@ import (
 type drillQuery struct {
 	Tag        []int64
 	AnyTag     []int64
+	WithinTag  []int64
+	Term       int64
 	Contested  bool
 	Bookmarked bool
 	Mode       string
@@ -33,7 +35,7 @@ type drillQuery struct {
 
 func (d drillQuery) filter(account userid.UserID) question.ListFilter {
 	return question.ListFilter{
-		TagIDs: d.Tag, AnyTagIDs: d.AnyTag,
+		TagIDs: d.Tag, AnyTagIDs: d.AnyTag, WithinTagIDs: d.WithinTag, TermID: d.Term,
 		OnlyContested: d.Contested, OnlyBookmarked: d.Bookmarked,
 		Mode: d.Mode, AccountID: account,
 		Session: d.Session, NoFrom: d.NoFrom, NoTo: d.NoTo,
@@ -60,12 +62,17 @@ func drillQueryFromContext(c api.DrillContext) (drillQuery, bool) {
 			return d, false
 		}
 	case api.DrillContextModeDomain:
+		// 按术语练：tagIds 是留给不认得 termId 的客户端的，⛔ 不一起用，否则会漏掉没挂那个考点的题
+		if c.TermId != nil {
+			d.Term = *c.TermId
+			return d, true
+		}
 		if c.TagIds == nil || len(*c.TagIds) == 0 {
 			return d, false
 		}
 		d.AnyTag = *c.TagIds
 	case api.DrillContextModePick:
-		d.AnyTag = deref(c.TagIds)
+		d.AnyTag, d.WithinTag = deref(c.TagIds), deref(c.WithinTagIds)
 		d.Seed = c.Seed // 4.3 列表的「打乱顺序」：同一筛选结果按种子固定打乱
 		switch deref(c.Status) {
 		case api.DrillContextStatusWrong:

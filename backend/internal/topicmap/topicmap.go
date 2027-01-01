@@ -24,6 +24,11 @@ const (
 	weakMinSeen = 10
 	// weakMinSeenSmall：考点本身很小的，做过一半就算数，但也不能少于这么多题。
 	weakMinSeenSmall = 3
+
+	// levelMinSeen：做过这么多题，档位才可以高过 levelCap —— 大考点只做对一两题，说明不了拿稳没有。
+	// 考点总共没有这么多题的，全部做过就算够了。
+	levelMinSeen = 5
+	levelCap     = 3
 )
 
 // levelFloors 是掌握档位的界线：答对的占做过的百分之几，每过一条升一档（1 档没有下限）。
@@ -76,6 +81,8 @@ func (t Tally) Wrong() int { return t.Seen - t.Correct }
 
 // Level 是掌握档位：0 = 没做过，1（常错）到 5（拿稳了）。
 //
+// 做过的题太少时最高只到 levelCap，见 levelMinSeen。
+//
 // 用整数比较，⛔ 不先算出百分比再比：54.6% 先取整成 55 就会被错升一档。
 func (t Tally) Level() int {
 	if t.Seen == 0 {
@@ -86,6 +93,9 @@ func (t Tally) Level() int {
 		if t.Correct*100 >= floor*t.Seen {
 			level++
 		}
+	}
+	if t.Seen < min(levelMinSeen, t.Questions) {
+		return min(level, levelCap)
 	}
 	return level
 }

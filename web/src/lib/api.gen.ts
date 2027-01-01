@@ -1009,6 +1009,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/random-rounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 最近几轮随机
+         * @description 一轮 = 同一个题库里同一个种子抽出来的那一批题，中间隔多久都算同一轮。从新到旧。
+         *     answered / correct 只看这一轮里的作答，同一道题在这一轮里答过几次只看最后一次；
+         *     之后在别处重做对了，这里的数不变 —— 它说的是「那一轮做得怎样」。
+         *     （`/me/recent` 按 30 分钟的间隔切会话：接连两轮会并成一条，中途歇久了又会断成两条。）
+         */
+        get: operations["listMyRandomRounds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/activity": {
         parameters: {
             query?: never;
@@ -1357,12 +1380,17 @@ export interface components {
             i18n?: {
                 [key: string]: string;
             };
+            /** @description 该标签下的题数 */
+            questionCount: number;
             /** @description 该标签下做过的题数 */
             total: number;
+            /** @description 其中最近一次作答为对的 */
             correct: number;
+            /** @description 其中最近一次作答为错的 */
+            wrong: number;
             /**
              * Format: float
-             * @description 正确率 0-100
+             * @description 正确率 0-100；一道没做过时为 0，要看 total 才分得清
              */
             rate: number;
             grade?: components["schemas"]["Grade"];
@@ -1416,6 +1444,8 @@ export interface components {
         };
         TermDetail: components["schemas"]["TermSummary"] & {
             bankSlug: string;
+            /** @description 练这个术语出现过的那几道题用的出处，原样交给做题页。没有题、或挂不上任何考点时缺省 */
+            practice?: components["schemas"]["DrillContext"];
             /** @description locale → 一两句的通用释义（IPA 只有 ja） */
             definition: {
                 [key: string]: string;
@@ -1437,8 +1467,15 @@ export interface components {
             answered: number;
             /** @description 其中最近一次作答为对的题数 */
             correct: number;
+            /** @description 其中最近一次作答为错的题数（「还错几题」）。与同一组条件加上 mode=wrong 取到的是同一批 */
+            wrong: number;
         };
         QuestionStatusSet: components["schemas"]["SetSummary"] & {
+            /**
+             * @description 第一道没做过的题在这个集合里的位置（从 0 数起，与列表的 `offset` 同一种数法）：「接着做」从这里开始。
+             *     全都做过时缺省；集合为空时也缺省。
+             */
+            firstUnseenOffset?: number;
             /** @description 与题目列表同一个顺序 */
             items: components["schemas"]["QuestionStatus"][];
         };
@@ -1486,7 +1523,10 @@ export interface components {
             seenCount: number;
             /** @description 最近一次答错的题数 */
             wrongCount: number;
-            /** @description 掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端 */
+            /**
+             * @description 掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端。
+             *     做过的题太少时最高只到 3：一两道题的对错说明不了拿稳没有。本来就没几道题、又全做过的不受此限。
+             */
             level: number;
         };
         TopicMapWeakest: {
@@ -1583,6 +1623,22 @@ export interface components {
             firstNo?: number;
             lastNo?: number;
         };
+        RandomRound: {
+            context: components["schemas"]["DrillContext"];
+            /**
+             * Format: date-time
+             * @description 这一轮最后一次作答的时间
+             */
+            lastAt: string;
+            /** @description 这一轮有几题 */
+            total: number;
+            /** @description 做了几题；比 total 少就是没做完 */
+            answered: number;
+            /** @description 对了几题 */
+            correct: number;
+            /** @description 对的占做了的百分之几（0–100，四舍五入） */
+            rate: number;
+        };
         /** @description questionId 缺省 = 题库已全部做过一遍 */
         SequentialCursor: {
             /** Format: int64 */
@@ -1650,6 +1706,17 @@ export interface components {
             seed?: number;
             /** @description random 一轮的题数 */
             count?: number;
+            /**
+             * @description pick 同时选了考点与考纲域时的考纲域：在 tagIds 的并集里再只留命中其中任意一个的。
+             *     不认得这个字段的客户端得到的是 tagIds 那个更大的集合。
+             */
+            withinTagIds?: number[];
+            /**
+             * Format: int64
+             * @description 按术语练：集合就是这个术语出现过的题。mode 仍是 domain，这时 tagIds 不参与取题 ——
+             *     它是这个术语所属的考点，留给不认得 termId 的客户端当退路。整个出处由 `GET /terms/{id}` 的 practice 给，客户端原样使用。
+             */
+            termId?: number;
         };
         AttemptInput: {
             /** Format: int64 */
@@ -2574,6 +2641,13 @@ export interface components {
          *     ⚠️ 与 `tag`（交集）是两个参数：选一个大分類 = 它下面几个中分類的并集。
          */
         AnyTagQuery: number[];
+        /**
+         * @description 标签 id，可重复；命中其中任意一个，**并且**满足其余条件（与 `anyTag` 取交集）。
+         *     自选条件同时选了考点与考纲域时用：`anyTag` = 那几个考点，`withinTag` = 那几个考纲域。
+         */
+        WithinTagQuery: number[];
+        /** @description 只要这个术语出现过的题（用语集「练这几道题」）。别的题库的术语在这里一道题也没有 */
+        TermQuery: number;
         /** @description 只要我收藏了的题（需要会话） */
         BookmarkedQuery: boolean;
         /**
@@ -3617,7 +3691,10 @@ export interface operations {
                 /** @description 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库） */
                 bank?: components["parameters"]["BankQuery"];
                 type: "domain" | "topic" | "concept";
-                /** @description 至少做过几道才纳入（样本太小的标签正确率没有意义） */
+                /**
+                 * @description 至少做过几道才纳入（样本太小的标签正确率没有意义）。0 = 一道没做过的也列出来。
+                 *     次序：掌握得差的在前；一道没做过的排在最后，题多的在前。
+                 */
                 minAttempts?: number;
             };
             header?: never;
@@ -3702,6 +3779,31 @@ export interface operations {
                     "application/json": components["schemas"]["StudySession"][];
                 };
             };
+        };
+    };
+    listMyRandomRounds: {
+        parameters: {
+            query?: {
+                /** @description 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库） */
+                bank?: components["parameters"]["BankQuery"];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RandomRound"][];
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     getMyActivity: {
@@ -3865,6 +3967,13 @@ export interface operations {
                  *     ⚠️ 与 `tag`（交集）是两个参数：选一个大分類 = 它下面几个中分類的并集。
                  */
                 anyTag?: components["parameters"]["AnyTagQuery"];
+                /**
+                 * @description 标签 id，可重复；命中其中任意一个，**并且**满足其余条件（与 `anyTag` 取交集）。
+                 *     自选条件同时选了考点与考纲域时用：`anyTag` = 那几个考点，`withinTag` = 那几个考纲域。
+                 */
+                withinTag?: components["parameters"]["WithinTagQuery"];
+                /** @description 只要这个术语出现过的题（用语集「练这几道题」）。别的题库的术语在这里一道题也没有 */
+                term?: components["parameters"]["TermQuery"];
                 /** @description 只要我收藏了的题（需要会话） */
                 bookmarked?: components["parameters"]["BookmarkedQuery"];
                 /**
@@ -3915,6 +4024,13 @@ export interface operations {
                  *     ⚠️ 与 `tag`（交集）是两个参数：选一个大分類 = 它下面几个中分類的并集。
                  */
                 anyTag?: components["parameters"]["AnyTagQuery"];
+                /**
+                 * @description 标签 id，可重复；命中其中任意一个，**并且**满足其余条件（与 `anyTag` 取交集）。
+                 *     自选条件同时选了考点与考纲域时用：`anyTag` = 那几个考点，`withinTag` = 那几个考纲域。
+                 */
+                withinTag?: components["parameters"]["WithinTagQuery"];
+                /** @description 只要这个术语出现过的题（用语集「练这几道题」）。别的题库的术语在这里一道题也没有 */
+                term?: components["parameters"]["TermQuery"];
                 /** @description 只要我收藏了的题（需要会话） */
                 bookmarked?: components["parameters"]["BookmarkedQuery"];
                 /**
@@ -3963,6 +4079,13 @@ export interface operations {
                  *     ⚠️ 与 `tag`（交集）是两个参数：选一个大分類 = 它下面几个中分類的并集。
                  */
                 anyTag?: components["parameters"]["AnyTagQuery"];
+                /**
+                 * @description 标签 id，可重复；命中其中任意一个，**并且**满足其余条件（与 `anyTag` 取交集）。
+                 *     自选条件同时选了考点与考纲域时用：`anyTag` = 那几个考点，`withinTag` = 那几个考纲域。
+                 */
+                withinTag?: components["parameters"]["WithinTagQuery"];
+                /** @description 只要这个术语出现过的题（用语集「练这几道题」）。别的题库的术语在这里一道题也没有 */
+                term?: components["parameters"]["TermQuery"];
                 /** @description 只要我收藏了的题（需要会话） */
                 bookmarked?: components["parameters"]["BookmarkedQuery"];
                 /**

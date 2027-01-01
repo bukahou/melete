@@ -25,7 +25,7 @@ func (s *Server) ListQuestionStatuses(ctx context.Context, req api.ListQuestionS
 	}
 	p := req.Params
 	set, err := s.questions.ListStatuses(ctx, b.ID, drillQuery{
-		Tag: deref(p.Tag), AnyTag: deref(p.AnyTag),
+		Tag: deref(p.Tag), AnyTag: deref(p.AnyTag), WithinTag: deref(p.WithinTag), Term: deref(p.Term),
 		Contested: deref(p.Contested), Bookmarked: deref(p.Bookmarked),
 		Mode: string(deref(p.Mode)), Session: p.Session,
 		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take),
@@ -38,8 +38,9 @@ func (s *Server) ListQuestionStatuses(ctx context.Context, req api.ListQuestionS
 
 func toAPIStatusSet(set *question.StatusSet) api.QuestionStatusSet {
 	out := api.QuestionStatusSet{
-		Total: set.Total, Answered: set.Answered, Correct: set.Correct,
-		Items: make([]api.QuestionStatus, 0, len(set.Items)),
+		Total: set.Total, Answered: set.Answered, Correct: set.Correct, Wrong: set.Wrong,
+		FirstUnseenOffset: set.FirstUnseen,
+		Items:             make([]api.QuestionStatus, 0, len(set.Items)),
 	}
 	for _, it := range set.Items {
 		out.Items = append(out.Items, api.QuestionStatus{

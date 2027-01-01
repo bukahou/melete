@@ -87,6 +87,31 @@ func TestLevel(t *testing.T) {
 	}
 }
 
+// 做过的题太少时最高 3 档：一两道题的对错说明不了拿稳没有。本来就没几道题、又全做过的照正确率算。
+func TestLevelCapsWhenTooFewSeen(t *testing.T) {
+	cases := []struct {
+		name                            string
+		questions, seen, correct, level int
+	}{
+		{"大考点做 1 题对", 490, 1, 1, 3},
+		{"大考点做 4 题全对", 490, 4, 4, 3},
+		{"大考点做 5 题全对", 490, 5, 5, 5},
+		{"大考点做 1 题错", 490, 1, 0, 1},
+		{"大考点做 3 题对 2 题，本来就是 3 档", 490, 3, 2, 3},
+		{"大考点做 2 题对 1 题，低的不往上抬", 490, 2, 1, 1},
+		{"共 2 题都做对", 2, 2, 2, 5},
+		{"共 2 题只做了 1 题，对了", 2, 1, 1, 3},
+		{"共 4 题都做过、对 3 题", 4, 4, 3, 4},
+		{"共 5 题做 4 题全对", 5, 4, 4, 3},
+		{"还没做过", 490, 0, 0, 0},
+	}
+	for _, c := range cases {
+		if got := (Tally{Questions: c.questions, Seen: c.seen, Correct: c.correct}).Level(); got != c.level {
+			t.Errorf("%s：得到 %d 档，期望 %d", c.name, got, c.level)
+		}
+	}
+}
+
 func TestBuildGroupsBySection(t *testing.T) {
 	qs, tags := bankOf(1000, made{"小", 20, 0, 0}, made{"大", 60, 0, 0}, made{"另", 50, 0, 0},
 		made{"没有大类", 30, 0, 0}, made{"没有大类也零碎一", 9, 0, 0}, made{"没有大类也零碎二", 8, 0, 0}, made{"乙里零碎的", 3, 0, 0})

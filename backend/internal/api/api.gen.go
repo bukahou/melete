@@ -1483,6 +1483,14 @@ type DrillContext struct {
 
 	// TagIds 标签并集（domain / pick）
 	TagIds *[]int64 `json:"tagIds,omitempty"`
+
+	// TermId 按术语练：集合就是这个术语出现过的题。mode 仍是 domain，这时 tagIds 不参与取题 ——
+	// 它是这个术语所属的考点，留给不认得 termId 的客户端当退路。整个出处由 `GET /terms/{id}` 的 practice 给，客户端原样使用。
+	TermId *int64 `json:"termId,omitempty"`
+
+	// WithinTagIds pick 同时选了考点与考纲域时的考纲域：在 tagIds 的并集里再只留命中其中任意一个的。
+	// 不认得这个字段的客户端得到的是 tagIds 那个更大的集合。
+	WithinTagIds *[]int64 `json:"withinTagIds,omitempty"`
 }
 
 // DrillContextMode defines model for DrillContext.Mode.
@@ -1964,11 +1972,18 @@ type QuestionStatusSet struct {
 	// Correct 其中最近一次作答为对的题数
 	Correct int `json:"correct"`
 
+	// FirstUnseenOffset 第一道没做过的题在这个集合里的位置（从 0 数起，与列表的 `offset` 同一种数法）：「接着做」从这里开始。
+	// 全都做过时缺省；集合为空时也缺省。
+	FirstUnseenOffset *int `json:"firstUnseenOffset,omitempty"`
+
 	// Items 与题目列表同一个顺序
 	Items []QuestionStatus `json:"items"`
 
 	// Total 集合大小
 	Total int `json:"total"`
+
+	// Wrong 其中最近一次作答为错的题数（「还错几题」）。与同一组条件加上 mode=wrong 取到的是同一批
+	Wrong int `json:"wrong"`
 }
 
 // QuestionSummary defines model for QuestionSummary.
@@ -2015,6 +2030,35 @@ type QuestionTerm struct {
 
 	// Name 显示名（已按请求语言挑好）
 	Name string `json:"name"`
+}
+
+// RandomRound defines model for RandomRound.
+type RandomRound struct {
+	// Answered 做了几题；比 total 少就是没做完
+	Answered int `json:"answered"`
+
+	// Context 一次作答的出处 —— 用户是从哪个入口做的这道题。
+	// ⭐ 它必须足以**重建那个入口**：首页「继续」只从最近一条作答推出来（P9 #13），不存游标表。
+	//
+	// P9 的四个入口（mode）：
+	// · year   —— 4.1 一套卷子（session）或一组题号（noFrom–noTo），按题号全部出
+	// · domain —— 4.2 一个考纲域 / 分组 / topic（tagIds 并集），按题号全部出
+	// · pick   —— 4.3 状态 ∧ 标签并集 ∧ 卷子/题号段
+	// · random —— 4.4 seed 固定打乱，取前 count 题
+	// 其余 mode（all / unseen / wrong / unsure / contested / tag / due）是 P9 之前的入口，旧记录照常解析。
+	Context DrillContext `json:"context"`
+
+	// Correct 对了几题
+	Correct int `json:"correct"`
+
+	// LastAt 这一轮最后一次作答的时间
+	LastAt time.Time `json:"lastAt"`
+
+	// Rate 对的占做了的百分之几（0–100，四舍五入）
+	Rate int `json:"rate"`
+
+	// Total 这一轮有几题
+	Total int `json:"total"`
 }
 
 // RatingInput defines model for RatingInput.
@@ -2250,6 +2294,9 @@ type SetSummary struct {
 
 	// Total 集合大小
 	Total int `json:"total"`
+
+	// Wrong 其中最近一次作答为错的题数（「还错几题」）。与同一组条件加上 mode=wrong 取到的是同一批
+	Wrong int `json:"wrong"`
 }
 
 // SetupCode 一次性的设定码，连同要一起告诉本人的两样。⛔ 不缓存、不写日志、不放进网址
@@ -2386,6 +2433,7 @@ type TagType string
 // TagStat grade 是本标签的合格等级（与 PassGrade 同一套界线，但按掌握率 correct / total 分）。只有考纲域（type = domain）才有，
 // 且要做过的题够多（后端的门槛）、题库有官方及格线；否则缺省，界面显示「—」。
 type TagStat struct {
+	// Correct 其中最近一次作答为对的
 	Correct int `json:"correct"`
 
 	// Grade 合格等级。界线由后端按题库的官方及格线算出（各档范围见 PassGrade.bands），客户端只显示，⛔ 不自己按阈值分档。
@@ -2401,7 +2449,10 @@ type TagStat struct {
 	// Name 显示名，规则同 Tag.name
 	Name string `json:"name"`
 
-	// Rate 正确率 0-100
+	// QuestionCount 该标签下的题数
+	QuestionCount int `json:"questionCount"`
+
+	// Rate 正确率 0-100；一道没做过时为 0，要看 total 才分得清
 	Rate  float32 `json:"rate"`
 	TagId int64   `json:"tagId"`
 
@@ -2409,6 +2460,9 @@ type TagStat struct {
 	Total int         `json:"total"`
 	Type  TagStatType `json:"type"`
 	Value string      `json:"value"`
+
+	// Wrong 其中最近一次作答为错的
+	Wrong int `json:"wrong"`
 }
 
 // TagStatType defines model for TagStat.Type.
@@ -2439,6 +2493,9 @@ type TermDetail struct {
 
 	// Names locale → 显示名（IPA 只有 ja）
 	Names map[string]string `json:"names"`
+
+	// Practice 练这个术语出现过的那几道题用的出处，原样交给做题页。没有题、或挂不上任何考点时缺省
+	Practice *DrillContext `json:"practice,omitempty"`
 
 	// QuestionCount 在多少道题里出现过
 	QuestionCount int `json:"questionCount"`
@@ -2552,7 +2609,8 @@ type TopicMapGroup struct {
 
 // TopicMapTopic 一格。多数格就是一个考点；题数太少的考点按大类并成一格（merged 为 true），`tagIds` 是里面全部考点。
 type TopicMapTopic struct {
-	// Level 掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端
+	// Level 掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端。
+	// 做过的题太少时最高只到 3：一两道题的对错说明不了拿稳没有。本来就没几道题、又全做过的不受此限。
 	Level int `json:"level"`
 
 	// Localized name 是否为请求的语言
@@ -2640,6 +2698,12 @@ type Slug = string
 // TakeQuery defines model for TakeQuery.
 type TakeQuery = int
 
+// TermQuery defines model for TermQuery.
+type TermQuery = int64
+
+// WithinTagQuery defines model for WithinTagQuery.
+type WithinTagQuery = []int64
+
 // AccountsOff defines model for AccountsOff.
 type AccountsOff = Error
 
@@ -2719,6 +2783,13 @@ type ListQuestionsParams struct {
 	// ⚠️ 与 `tag`（交集）是两个参数：选一个大分類 = 它下面几个中分類的并集。
 	AnyTag *AnyTagQuery `form:"anyTag,omitempty" json:"anyTag,omitempty"`
 
+	// WithinTag 标签 id，可重复；命中其中任意一个，**并且**满足其余条件（与 `anyTag` 取交集）。
+	// 自选条件同时选了考点与考纲域时用：`anyTag` = 那几个考点，`withinTag` = 那几个考纲域。
+	WithinTag *WithinTagQuery `form:"withinTag,omitempty" json:"withinTag,omitempty"`
+
+	// Term 只要这个术语出现过的题（用语集「练这几道题」）。别的题库的术语在这里一道题也没有
+	Term *TermQuery `form:"term,omitempty" json:"term,omitempty"`
+
 	// Bookmarked 只要我收藏了的题（需要会话）
 	Bookmarked *BookmarkedQuery `form:"bookmarked,omitempty" json:"bookmarked,omitempty"`
 
@@ -2754,6 +2825,13 @@ type ListQuestionStatusesParams struct {
 	// ⚠️ 与 `tag`（交集）是两个参数：选一个大分類 = 它下面几个中分類的并集。
 	AnyTag *AnyTagQuery `form:"anyTag,omitempty" json:"anyTag,omitempty"`
 
+	// WithinTag 标签 id，可重复；命中其中任意一个，**并且**满足其余条件（与 `anyTag` 取交集）。
+	// 自选条件同时选了考点与考纲域时用：`anyTag` = 那几个考点，`withinTag` = 那几个考纲域。
+	WithinTag *WithinTagQuery `form:"withinTag,omitempty" json:"withinTag,omitempty"`
+
+	// Term 只要这个术语出现过的题（用语集「练这几道题」）。别的题库的术语在这里一道题也没有
+	Term *TermQuery `form:"term,omitempty" json:"term,omitempty"`
+
 	// Bookmarked 只要我收藏了的题（需要会话）
 	Bookmarked *BookmarkedQuery `form:"bookmarked,omitempty" json:"bookmarked,omitempty"`
 
@@ -2786,6 +2864,13 @@ type SummarizeQuestionsParams struct {
 	// AnyTag 标签 id，可重复；**命中任意一个即可（并集）**。
 	// ⚠️ 与 `tag`（交集）是两个参数：选一个大分類 = 它下面几个中分類的并集。
 	AnyTag *AnyTagQuery `form:"anyTag,omitempty" json:"anyTag,omitempty"`
+
+	// WithinTag 标签 id，可重复；命中其中任意一个，**并且**满足其余条件（与 `anyTag` 取交集）。
+	// 自选条件同时选了考点与考纲域时用：`anyTag` = 那几个考点，`withinTag` = 那几个考纲域。
+	WithinTag *WithinTagQuery `form:"withinTag,omitempty" json:"withinTag,omitempty"`
+
+	// Term 只要这个术语出现过的题（用语集「练这几道题」）。别的题库的术语在这里一道题也没有
+	Term *TermQuery `form:"term,omitempty" json:"term,omitempty"`
 
 	// Bookmarked 只要我收藏了的题（需要会话）
 	Bookmarked *BookmarkedQuery `form:"bookmarked,omitempty" json:"bookmarked,omitempty"`
@@ -2830,6 +2915,13 @@ type GetMyProgressParams struct {
 	Bank *BankQuery `form:"bank,omitempty" json:"bank,omitempty"`
 }
 
+// ListMyRandomRoundsParams defines parameters for ListMyRandomRounds.
+type ListMyRandomRoundsParams struct {
+	// Bank 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库）
+	Bank  *BankQuery `form:"bank,omitempty" json:"bank,omitempty"`
+	Limit *int       `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetMyRecentParams defines parameters for GetMyRecent.
 type GetMyRecentParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -2847,7 +2939,8 @@ type GetMyTagStatsParams struct {
 	Bank *BankQuery              `form:"bank,omitempty" json:"bank,omitempty"`
 	Type GetMyTagStatsParamsType `form:"type" json:"type"`
 
-	// MinAttempts 至少做过几道才纳入（样本太小的标签正确率没有意义）
+	// MinAttempts 至少做过几道才纳入（样本太小的标签正确率没有意义）。0 = 一道没做过的也列出来。
+	// 次序：掌握得差的在前；一道没做过的排在最后，题多的在前。
 	MinAttempts *int `form:"minAttempts,omitempty" json:"minAttempts,omitempty"`
 }
 
@@ -3060,6 +3153,9 @@ type ServerInterface interface {
 	// 我的学习进度总览
 	// (GET /me/progress)
 	GetMyProgress(w http.ResponseWriter, r *http.Request, params GetMyProgressParams)
+	// 最近几轮随机
+	// (GET /me/random-rounds)
+	ListMyRandomRounds(w http.ResponseWriter, r *http.Request, params ListMyRandomRoundsParams)
 	// 最近的学习会话（跨题库）
 	// (GET /me/recent)
 	GetMyRecent(w http.ResponseWriter, r *http.Request, params GetMyRecentParams)
@@ -3351,6 +3447,12 @@ func (_ Unimplemented) GetMyProfile(w http.ResponseWriter, r *http.Request) {
 // 我的学习进度总览
 // (GET /me/progress)
 func (_ Unimplemented) GetMyProgress(w http.ResponseWriter, r *http.Request, params GetMyProgressParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 最近几轮随机
+// (GET /me/random-rounds)
+func (_ Unimplemented) ListMyRandomRounds(w http.ResponseWriter, r *http.Request, params ListMyRandomRoundsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4197,6 +4299,32 @@ func (siw *ServerInterfaceWrapper) ListQuestions(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// ------------- Optional query parameter "withinTag" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "withinTag", r.URL.Query(), &params.WithinTag, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withinTag"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withinTag", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "term" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "term", r.URL.Query(), &params.Term, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "term"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "term", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "bookmarked" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "bookmarked", r.URL.Query(), &params.Bookmarked, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
@@ -4388,6 +4516,32 @@ func (siw *ServerInterfaceWrapper) ListQuestionStatuses(w http.ResponseWriter, r
 		return
 	}
 
+	// ------------- Optional query parameter "withinTag" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "withinTag", r.URL.Query(), &params.WithinTag, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withinTag"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withinTag", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "term" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "term", r.URL.Query(), &params.Term, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "term"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "term", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "bookmarked" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "bookmarked", r.URL.Query(), &params.Bookmarked, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
@@ -4549,6 +4703,32 @@ func (siw *ServerInterfaceWrapper) SummarizeQuestions(w http.ResponseWriter, r *
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "anyTag"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "anyTag", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "withinTag" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "withinTag", r.URL.Query(), &params.WithinTag, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withinTag"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withinTag", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "term" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "term", r.URL.Query(), &params.Term, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "term"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "term", Err: err})
 		}
 		return
 	}
@@ -4929,6 +5109,58 @@ func (siw *ServerInterfaceWrapper) GetMyProgress(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMyProgress(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyRandomRounds operation middleware
+func (siw *ServerInterfaceWrapper) ListMyRandomRounds(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyRandomRoundsParams
+
+	// ------------- Optional query parameter "bank" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bank", r.URL.Query(), &params.Bank, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bank"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bank", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyRandomRounds(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5431,6 +5663,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/progress", wrapper.GetMyProgress)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/random-rounds", wrapper.ListMyRandomRounds)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/recent", wrapper.GetMyRecent)
@@ -7841,6 +8076,42 @@ func (response GetMyProgress404JSONResponse) VisitGetMyProgressResponse(w http.R
 	return err
 }
 
+type ListMyRandomRoundsRequestObject struct {
+	Params ListMyRandomRoundsParams
+}
+
+type ListMyRandomRoundsResponseObject interface {
+	VisitListMyRandomRoundsResponse(w http.ResponseWriter) error
+}
+
+type ListMyRandomRounds200JSONResponse []RandomRound
+
+func (response ListMyRandomRounds200JSONResponse) VisitListMyRandomRoundsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyRandomRounds404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMyRandomRounds404JSONResponse) VisitListMyRandomRoundsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMyRecentRequestObject struct {
 	Params GetMyRecentParams
 }
@@ -8180,6 +8451,9 @@ type StrictServerInterface interface {
 	// 我的学习进度总览
 	// (GET /me/progress)
 	GetMyProgress(ctx context.Context, request GetMyProgressRequestObject) (GetMyProgressResponseObject, error)
+	// 最近几轮随机
+	// (GET /me/random-rounds)
+	ListMyRandomRounds(ctx context.Context, request ListMyRandomRoundsRequestObject) (ListMyRandomRoundsResponseObject, error)
 	// 最近的学习会话（跨题库）
 	// (GET /me/recent)
 	GetMyRecent(ctx context.Context, request GetMyRecentRequestObject) (GetMyRecentResponseObject, error)
@@ -9485,6 +9759,32 @@ func (sh *strictHandler) GetMyProgress(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMyProgressResponseObject); ok {
 		if err := validResponse.VisitGetMyProgressResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyRandomRounds operation middleware
+func (sh *strictHandler) ListMyRandomRounds(w http.ResponseWriter, r *http.Request, params ListMyRandomRoundsParams) {
+	var request ListMyRandomRoundsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyRandomRounds(ctx, request.(ListMyRandomRoundsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyRandomRounds")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyRandomRoundsResponseObject); ok {
+		if err := validResponse.VisitListMyRandomRoundsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

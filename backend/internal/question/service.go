@@ -24,7 +24,7 @@ type Service interface {
 	// 会缩短的集合（wrong / unsure / unseen / due）恒为 0 —— 做完的题已离开集合，队首就是下一题。
 	// questionID 已不在集合里（标签被重跑富化改掉等）也回 0：⛔ 不猜一个位置。
 	LocateAfter(ctx context.Context, bankID int64, f ListFilter, questionID int64) (offset, total int, err error)
-	// SummarizeSet 是集合的本轮小结：多大、做过几道、最近一次答对几道（P9 #19）。
+	// SummarizeSet 是集合的本轮小结：多大、做过几道、最近一次答对几道、答错几道。
 	SummarizeSet(ctx context.Context, bankID int64, f ListFilter) (*SetSummary, error)
 	// ListStatuses 是集合里每道题做得怎样，第 i 项就是 ListQuestions 的第 i 题；合计与 SummarizeSet 是同一组数。
 	ListStatuses(ctx context.Context, bankID int64, f ListFilter) (*StatusSet, error)
@@ -34,11 +34,13 @@ type Service interface {
 type StatusSet struct {
 	SetSummary
 	Items []Status
+	// FirstUnseen 是第一道没做过的题在集合里的位置，从 0 数起，与 ListFilter.Offset 同一种数法；都做过时为 nil。
+	FirstUnseen *int
 }
 
 // SetSummary 见 SummarizeSet。
 type SetSummary struct {
-	Total, Answered, Correct int
+	Total, Answered, Correct, Wrong int
 }
 
 // shrinkingModes 的集合会随作答缩短。
@@ -106,14 +108,19 @@ func (s *service) ListStatuses(ctx context.Context, bankID int64, f ListFilter) 
 		return nil, err
 	}
 	set := &StatusSet{SetSummary: SetSummary{Total: len(items)}, Items: items}
-	for _, it := range items {
-		if it.LastCorrect == nil {
+	for i, it := range items {
+		switch {
+		case it.LastCorrect == nil:
+			if set.FirstUnseen == nil {
+				set.FirstUnseen = &i
+			}
 			continue
+		case *it.LastCorrect:
+			set.Correct++
+		default:
+			set.Wrong++
 		}
 		set.Answered++
-		if *it.LastCorrect {
-			set.Correct++
-		}
 	}
 	return set, nil
 }
@@ -126,9 +133,10 @@ func (s *service) SummarizeSet(ctx context.Context, bankID int64, f ListFilter) 
 	if err != nil {
 		return nil, err
 	}
-	answered, correct, err := s.repo.SummarizeAnswers(ctx, f.AccountID, ids)
+	sum, err := s.repo.SummarizeAnswers(ctx, f.AccountID, ids)
 	if err != nil {
 		return nil, err
 	}
-	return &SetSummary{Total: len(ids), Answered: answered, Correct: correct}, nil
+	sum.Total = len(ids)
+	return &sum, nil
 }

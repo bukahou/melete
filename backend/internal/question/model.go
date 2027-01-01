@@ -190,6 +190,10 @@ type ListFilter struct {
 	NoFrom, NoTo int
 	// AnyTagIDs 命中任意一个即可（并集）。⚠️ 与 TagIDs（交集）是两回事。
 	AnyTagIDs []int64
+	// WithinTagIDs 命中其中任意一个，并且满足其余条件：与 AnyTagIDs 取交集。
+	WithinTagIDs []int64
+	// TermID > 0 = 只要这个术语出现过的题。
+	TermID int64
 	// OnlyBookmarked 只要该账号收藏了的题（个人化，需要 AccountID）。
 	OnlyBookmarked bool
 	// Seed 非 nil = 按种子固定打乱。与 Mode=due 互斥（复习队列按到期时间排）。
