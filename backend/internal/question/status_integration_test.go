@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/jmoiron/sqlx"
+
+	"github.com/bukahou/melete/backend/internal/userid"
 )
 
 // 「每道题一格」与题目列表必须是同一批题、同一个顺序、同样的对错与收藏 —— 第 i 格点进去就是第 i 题。
@@ -82,6 +84,39 @@ func TestListStatusesMatchesList(t *testing.T) {
 
 	if _, err := svc.ListStatuses(ctx, bankID, ListFilter{}); !errors.Is(err, ErrModeNeedsAccount) {
 		t.Fatalf("没有账号应被拒，得到 %v", err)
+	}
+}
+
+// 错题、不确定都只看最近一次，而且只看自己的。
+func TestModesLookAtLatestAttempt(t *testing.T) {
+	db := openDueTestDB(t)
+	ctx := context.Background()
+	svc := NewService(NewMySQLRepository(db))
+	bankID, q := entriesFixture(t, db)
+	me, other := mkUser(t, db, "md-"+randSuffix()), mkUser(t, db, "md-o-"+randSuffix())
+	rated := func(who userid.UserID, qid int64, correct, rating any) {
+		t.Helper()
+		mustExec(t, db, `INSERT INTO attempt (user_id,question_id,chosen,correct,rating) VALUES (?,?,'A',?,?)`, who, qid, correct, rating)
+	}
+	rated(me, q["s1#1"], 0, 1) // 先错、后对 ⇒ 不算错；后来没评分 ⇒ 也不算不确定
+	rated(me, q["s1#1"], 1, nil)
+	rated(me, q["s1#2"], 1, 4) // 先对、后错，评了 2 ⇒ 都算
+	rated(me, q["s1#2"], 0, 2)
+	rated(me, q["s1#3"], 1, 1) // 答对了但没把握 ⇒ 只算不确定
+	rated(other, q["s2#1"], 0, 1)
+
+	for mode, want := range map[string][]int64{"wrong": {q["s1#2"]}, "unsure": {q["s1#2"], q["s1#3"]}} {
+		page, err := svc.ListQuestions(ctx, bankID, ListFilter{AccountID: me, Mode: mode, Limit: 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := []int64{}
+		for _, it := range page.Items {
+			got = append(got, it.ID)
+		}
+		if !slices.Equal(got, want) || page.Total != len(want) {
+			t.Fatalf("%s：得到 %v（共 %d），期望 %v", mode, got, page.Total, want)
+		}
 	}
 }
 

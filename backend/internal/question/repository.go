@@ -48,11 +48,18 @@ const contestedExpr = `EXISTS(
 
 const enrichedExpr = `EXISTS(SELECT 1 FROM explanation e WHERE e.question_id = q.id)`
 
-// lastAttemptExpr 取该账号对这道题**最近一次**作答的某个字段。
+// lastAttemptExpr 取该账号对这道题**最近一次**作答的某个字段，只用在一页题目的显示列上。
 // 错题本的语义是「最近一次是错的」—— 后来做对了就该出本子。
 const lastAttemptExpr = `(SELECT a.%s FROM attempt a
 	WHERE a.user_id = ? AND a.question_id = q.id
 	ORDER BY a.id DESC LIMIT 1)`
+
+// latestAttempts 是该账号每道题最近一次的作答（一题一行），给要看整个集合的条件与查询用。
+//
+// ⛔ 整个集合不用 lastAttemptExpr：那是逐题的相关子查询，一页几十题没有感觉，一千来题要几秒。
+// 两者选的是同一行：同一道题里 id 最大的。
+const latestAttempts = `(SELECT a.question_id, a.correct, a.rating FROM attempt a
+	JOIN (SELECT MAX(id) AS max_id FROM attempt WHERE user_id = ? GROUP BY question_id) m ON m.max_id = a.id)`
 
 // dueExpr 判定「这道题已到期」。UTC_TIMESTAMP() 而非 NOW()：
 // card.due 按 UTC 存（2026-09-03 时区迁移后全库统一），NOW() 取的是会话时区。
@@ -115,10 +122,10 @@ func buildFilter(bankID int64, f ListFilter) (where string, args []any) {
 	}
 	switch f.Mode {
 	case "wrong":
-		conds = append(conds, fmt.Sprintf(lastAttemptExpr, "correct")+" = 0")
+		conds = append(conds, "q.id IN (SELECT last.question_id FROM "+latestAttempts+" last WHERE last.correct = 0)")
 		args = append(args, f.AccountID)
 	case "unsure":
-		conds = append(conds, fmt.Sprintf(lastAttemptExpr, "rating")+" <= 2")
+		conds = append(conds, "q.id IN (SELECT last.question_id FROM "+latestAttempts+" last WHERE last.rating <= 2)")
 		args = append(args, f.AccountID)
 	case "unseen":
 		conds = append(conds, `NOT EXISTS (SELECT 1 FROM attempt a
@@ -277,13 +284,6 @@ func (r *mysqlRepository) ListQuestionIDs(ctx context.Context, bankID int64, f L
 	}
 	return ids, nil
 }
-
-// latestAttempts 是该账号每道题最近一次的作答，给要看整个集合的查询连接用。
-//
-// ⛔ 整个集合不用 lastAttemptExpr：那是逐题的相关子查询，一页几十题没有感觉，一千来题要几十倍的时间。
-// 两者选的是同一行（同一道题里 id 最大的）。
-const latestAttempts = `(SELECT a.question_id, a.correct FROM attempt a
-	JOIN (SELECT MAX(id) AS max_id FROM attempt WHERE user_id = ? GROUP BY question_id) m ON m.max_id = a.id)`
 
 // ListStatuses 与 ListQuestionIDs 同一套过滤、排序与截断，多带上次对错与收藏。
 func (r *mysqlRepository) ListStatuses(ctx context.Context, bankID int64, f ListFilter) ([]Status, error) {
