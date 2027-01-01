@@ -10,7 +10,7 @@ export type Crumb = { href?: string; label: string };
  *
  * back：返回箭头去哪。缺省取面包屑里最后一个能点的（父页）；侧栏直达的顶级页没有面包屑，也就没有返回。
  *   false = 不要返回箭头 —— 从哪儿都能进来的页写死一个去处，就是在冒充「浏览器后退」。
- * width：内容列多宽 —— read = 阅读宽度（列表、表单）；wide = 宽（统计、题目）。
+ * width：内容列多宽 —— read = 阅读宽度（表单）；wide = 宽（题目）；full = 占满（一行一题的列表）。
  * 手机上面包屑收起，返回箭头就够了。
  */
 export function Page({ title, crumbs, back, sub, actions, width = "read", children }: {
@@ -19,13 +19,13 @@ export function Page({ title, crumbs, back, sub, actions, width = "read", childr
   back?: string | false;
   sub?: React.ReactNode;
   actions?: React.ReactNode;
-  width?: "read" | "wide";
+  width?: "read" | "wide" | "full";
   children: React.ReactNode;
 }) {
   const t = useTranslations("common");
   const backHref = back === false ? undefined : back ?? crumbs?.filter((c) => c.href).at(-1)?.href;
   return (
-    <div className={width === "wide" ? "max-w-[1000px]" : "max-w-3xl"}>
+    <div className={{ read: "max-w-3xl", wide: "max-w-[1000px]", full: undefined }[width]}>
       {crumbs && <Crumbs items={crumbs} />}
       <header className="mb-5 flex items-center gap-2 md:mb-6">
         {backHref && (

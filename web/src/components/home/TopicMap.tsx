@@ -32,7 +32,7 @@ export function TopicMap({ t, slug, map }: { t: HomeT; slug: string; map: TopicM
             {g.name && <div className="map-group" style={at((m) => m.groups[gi].label)} aria-hidden>{g.name}</div>}
             {g.topics.map((topic, ti) => (
               <Tile key={ti} t={t} topic={topic} rank={ranks.get(topic.tagIds.join())}
-                    href={setHref(slug, { mode: "domain", tagIds: topic.tagIds })}
+                    href={setHref(slug, { mode: "domain", tagIds: topic.tagIds }, "home")}
                     position={at((m) => m.groups[gi].tiles[ti])} />
             ))}
           </div>

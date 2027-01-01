@@ -1,49 +1,36 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { Shuffle } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { ApiError, getBank, type BankDetail } from "@/lib/api";
-import { PracticeShell } from "@/components/PracticeShell";
+import { PracticePage } from "@/components/practice/PracticePage";
+import { RandomRounds } from "@/components/practice/RandomRounds";
+import { getBank, getMyRandomRounds } from "@/lib/api";
+import { orNotFound } from "@/lib/bankPage";
 
 export const revalidate = 0;
 
-/**
- * 4.4 随机（P9 #19）：进入时选题数 —— 10 / 20 / 一场考试。
- * 碎片时间最常用 10 题；「一场考试」就是模拟考，与合格判定同一个题数口径。
- */
+/** 随机：抽 10 题、20 题，或者一场考试那么多；下面是最近几轮。 */
 export default async function RandomPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [t, dash] = await Promise.all([getTranslations("practice"), getTranslations("dash")]);
-  let bank: BankDetail;
-  try {
-    bank = await getBank(slug);
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) notFound();
-    throw e;
-  }
+  const [t, bank, rounds] = await Promise.all([getTranslations("practice"), orNotFound(getBank(slug)), orNotFound(getMyRandomRounds(slug))]);
   const exam = bank.meta.examQuestions;
-  const total = bank.stats.questionCount;
   const options = [
-    { n: 10, label: t("randomN", { n: 10 }), hint: t("randomHintShort") },
-    { n: 20, label: t("randomN", { n: 20 }) },
-    ...(exam && exam !== 10 && exam !== 20 ? [{ n: exam, label: t("randomExam", { n: exam }), hint: t("randomHintExam") }] : []),
-  ].filter((o) => o.n <= total);
+    { n: 10, hint: exam === 10 ? t("randomExam") : t("randomShort") },
+    { n: 20, hint: exam === 20 ? t("randomExam") : t("randomMiddle") },
+    ...(exam && exam !== 10 && exam !== 20 ? [{ n: exam, hint: t("randomExam") }] : []),
+  ].filter((o) => o.n <= bank.stats.questionCount);
 
   return (
-    <PracticeShell home={t("home")} title={dash("drillRandom")} sub={t("randomSub")}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {options.map((o) => (
-          <Link
-            key={o.n}
-            href={`/banks/${slug}/practice/random/start?n=${o.n}`}
-            className="tile group grid gap-2 p-6"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: "var(--color-sel)", color: "var(--color-accent-ink)" }}><Shuffle size={16} /></span>
-            <span className="text-[1.15rem] font-semibold leading-tight">{o.label}</span>
-            {o.hint && <span className="text-[0.78rem] text-muted">{o.hint}</span>}
+    <PracticePage bank={bank} way="random" sub={t("randomSub")}>
+      <div className="random-cards">
+        {options.map(({ n, hint }) => (
+          // ⛔ 不预取：点的那一刻才抽题，预取来的那一批点两次是同一批
+          <Link key={n} href={`/banks/${slug}/practice/random/start?n=${n}`} prefetch={false}>
+            <b>{t.rich("randomCount", { n, small: (c) => <small>{c}</small> })}</b>
+            <span>{hint}</span>
+            <i aria-hidden className="pips">{Array.from({ length: n }, (_, i) => <i key={i} />)}</i>
           </Link>
         ))}
       </div>
-    </PracticeShell>
+      <RandomRounds slug={slug} rounds={rounds} />
+    </PracticePage>
   );
 }

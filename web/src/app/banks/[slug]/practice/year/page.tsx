@@ -1,45 +1,33 @@
-import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { ApiError, getBank, summarizeQuestions, type BankDetail } from "@/lib/api";
-import { listParams, setHref } from "@/lib/drillSpec";
+import { GroupRow } from "@/components/practice/GroupRow";
+import { PracticePage } from "@/components/practice/PracticePage";
+import { CellLegend } from "@/components/practice/QuestionCells";
+import { getBank, listQuestionStatuses } from "@/lib/api";
+import { orNotFound } from "@/lib/bankPage";
 import { sessionLabel } from "@/lib/drillLabel";
+import { listParams } from "@/lib/drillSpec";
 import { groupSize, studyGroups } from "@/lib/studyGroups";
-import { PracticeShell } from "@/components/PracticeShell";
-import { EntryHead, EntryRow } from "@/components/EntryList";
 
 export const revalidate = 0;
 
-/** 历年 / 分组：分法见 lib/studyGroups。点进去先到这一组的题目列表，点哪题从哪题开始。 */
+/** 历年 / 分组：怎么分见 lib/studyGroups。一组一行，一题一格。 */
 export default async function YearPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [t, dash, locale] = await Promise.all([getTranslations("practice"), getTranslations("dash"), getLocale()]);
-  let bank: BankDetail;
-  try {
-    bank = await getBank(slug);
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) notFound();
-    throw e;
-  }
-  const rows = studyGroups(bank);
-  const sums = await Promise.all(rows.map((r) => summarizeQuestions(slug, listParams(r.ctx))));
-  const size = groupSize(bank);
-  const bySession = rows.some((r) => r.ctx.session);
+  const [t, locale, bank] = await Promise.all([getTranslations("practice"), getLocale(), orNotFound(getBank(slug))]);
+  const groups = studyGroups(bank);
+  const sets = await Promise.all(groups.map((g) => listQuestionStatuses(slug, listParams(g.ctx))));
+  const bySession = groups.some((g) => g.ctx.session);
 
   return (
-    <PracticeShell home={t("home")} title={dash("drillYear")} sub={t("yearSub", { size })}>
-      <section>
-        <EntryHead title={bySession ? t("groupBySession") : t("groupBySize", { size })} columns />
-        {rows.map((r, i) => (
-          <EntryRow
-            key={i}
-            href={setHref(slug, r.ctx)}
-            title={r.ctx.session
-              ? sessionLabel(bank.meta, r.ctx.session, locale)
-              : dash("rangeLabel", { from: r.ctx.noFrom ?? 1, to: r.ctx.noTo ?? 1 })}
-            stats={sums[i]}
-          />
+    <PracticePage bank={bank} way="year" sub={bySession ? t("yearSubSession") : t("yearSub", { size: groupSize(bank) })}>
+      <CellLegend />
+      <ol className="group-rows">
+        {groups.map(({ ctx }, i) => (
+          <GroupRow key={i} slug={slug} context={ctx} set={sets[i]}
+                    title={ctx.session ? sessionLabel(bank.meta, ctx.session, locale) : t("group", { n: i + 1 })}
+                    range={ctx.session ? t("questions", { n: sets[i].total }) : t("groupRange", { from: ctx.noFrom ?? 1, to: ctx.noTo ?? 1 })} />
         ))}
-      </section>
-    </PracticeShell>
+      </ol>
+    </PracticePage>
   );
 }

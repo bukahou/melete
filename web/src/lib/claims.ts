@@ -44,12 +44,14 @@ export type FocusCursor = components["schemas"]["FocusCursor"];
 export type DrillContext = components["schemas"]["DrillContext"];
 export type Overview = components["schemas"]["Overview"];
 export type Activity = components["schemas"]["Activity"];
+export type ActivityBucket = components["schemas"]["ActivityBucket"];
 export type ActivityRange = components["schemas"]["ActivityRange"];
 export type TopicMap = components["schemas"]["TopicMap"];
 export type TopicMapTopic = components["schemas"]["TopicMapTopic"];
 export type QuestionStatusSet = components["schemas"]["QuestionStatusSet"];
 export type QuestionTerm = components["schemas"]["QuestionTerm"];
 export type CurrentBank = components["schemas"]["CurrentBank"];
+export type RandomRound = components["schemas"]["RandomRound"];
 export type SetSummary = components["schemas"]["SetSummary"];
 export type DrillCursor = components["schemas"]["DrillCursor"];
 export type BankSession = components["schemas"]["BankSession"];
@@ -67,7 +69,6 @@ export type SetupCodeSent = components["schemas"]["SetupCodeSent"];
 export type SetupSignedOut = components["schemas"]["SetupSignedOut"];
 export type MailReport = components["schemas"]["MailReport"];
 export type AccountOverview = components["schemas"]["AccountOverview"];
-export type StudySession = components["schemas"]["StudySession"];
 
 // ⚠️ 来源标签（题库标注 / 社区投票 …）已移入 messages 的 `source.*`。
 // ⛔ 别在这里放中文常量表 —— 本模块是同构的，客户端组件也 import 它，

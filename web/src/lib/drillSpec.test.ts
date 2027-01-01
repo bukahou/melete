@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DrillContext } from "./claims";
-import { contextFromSearch, drillHref, isShrinking, listParams, setHref } from "./drillSpec";
+import { backHref, contextFromSearch, drillHref, isShrinking, listParams, parseVia, pickHref, setBackHref, setHref } from "./drillSpec";
+import { pickContextFromForm } from "./pickForm";
 
 /** drillHref 产出的 URL 再解析回来 —— 首页「继续」就是走这一圈。 */
 const roundTrip = (c: DrillContext) => {
@@ -15,6 +16,8 @@ describe("URL ⇄ 出处 往返不丢东西", () => {
     ["4.1 一套卷子", { mode: "year", session: "2026r08" }],
     ["4.1 单套题库的空串卷子 + 题号段", { mode: "year", session: "", noFrom: 101, noTo: 200 }],
     ["4.2 标签并集", { mode: "domain", tagIds: [3, 4, 5] }],
+    ["按术语", { mode: "domain", tagIds: [3], termId: 9 }],
+    ["4.3 考点 ∧ 考纲域", { mode: "pick", status: "all", tagIds: [7, 8], withinTagIds: [1, 2] }],
     ["4.3 错题 ∧ 标签 ∧ 卷子", { mode: "pick", status: "wrong", tagIds: [7], session: "s1" }],
     ["4.3 全部（status 缺省回 all）", { mode: "pick", status: "all" }],
     ["4.3 打乱顺序", { mode: "pick", status: "unseen", tagIds: [3], seed: 42 }],
@@ -85,5 +88,53 @@ describe("会缩短的集合", () => {
     [{ mode: "random", seed: 1, count: 10 }, false],
   ])("%j → %s", (c, want) => {
     expect(isShrinking(c)).toBe(want);
+  });
+});
+
+describe("取题条件", () => {
+  it("按术语练只按术语取，⛔ 不带上当退路的考点", () => {
+    expect(listParams({ mode: "domain", tagIds: [3], termId: 9 })).toEqual({ term: 9 });
+  });
+  it("考点与考纲域各是一组", () => {
+    expect(listParams({ mode: "pick", status: "wrong", tagIds: [7], withinTagIds: [1] })).toMatchObject({ mode: "wrong", anyTag: [7], withinTag: [1] });
+  });
+});
+
+describe("返回去哪", () => {
+  const group: DrillContext = { mode: "year", session: "", noFrom: 1, noTo: 100 };
+  const topic: DrillContext = { mode: "domain", tagIds: [3] };
+  it("写了从哪来就回哪", () => {
+    expect(backHref("x", group, "year")).toBe("/banks/x/practice/year");
+    expect(backHref("x", topic, "home")).toBe("/");
+    expect(backHref("x", topic, "history")).toBe("/banks/x");
+    expect(backHref("x", { mode: "pick", status: "bookmarked" }, "bookmarks")).toBe("/bookmarks");
+  });
+  it("没写的照这批题的入口推", () => {
+    expect(backHref("x", group)).toBe(setHref("x", group));
+    expect(backHref("x", topic)).toBe(setHref("x", topic));
+    expect(backHref("x", { mode: "domain", tagIds: [3], termId: 9 })).toBe("/banks/x/glossary/9");
+    expect(backHref("x", { mode: "random", seed: 1, count: 10 })).toBe("/banks/x/practice/random");
+    expect(backHref("x", { mode: "unseen" })).toBe("/");
+  });
+  it("从首页进到题目列表、再做题：退回列表，再退回首页", () => {
+    const list = backHref("x", topic, "set:home");
+    expect(list).toBe(setHref("x", topic, "home"));
+    expect(setBackHref("x", topic, "home")).toBe("/");
+    expect(setBackHref("x", topic)).toBe("/banks/x/practice/domain");
+    expect(setBackHref("x", group)).toBe("/banks/x/practice/year");
+  });
+  it("自选条件：退回去条件一样不少", () => {
+    const c: DrillContext = { mode: "pick", status: "wrong", tagIds: [7, 8], withinTagIds: [1], session: "", noFrom: 101, noTo: 200, seed: 42 };
+    const back = new URL(backHref("x", c), "http://h");
+    expect(back.pathname).toBe("/banks/x/practice/pick");
+    expect(pickContextFromForm(back.searchParams)).toEqual(c);
+    expect(pickHref("x", { mode: "pick", status: "all" })).toBe("/banks/x/practice/pick");
+  });
+  it("只认列出来的几个名字，⛔ 地址一律不收", () => {
+    for (const bad of ["https://example.com", "//example.com", "/me", "set:https://example.com", "constructor", ""]) {
+      expect(parseVia(bad), bad).toBeUndefined();
+    }
+    expect(parseVia("set:home")).toBe("set:home");
+    expect(parseVia(undefined)).toBeUndefined();
   });
 });

@@ -19,12 +19,12 @@ export function StartButton({ t, slug, cursor, progress, first, firstLabel }: {
 }) {
   if (cursor) {
     return (
-      <Go href={drillHref(slug, cursor.context, { i: cursor.offset })} title={t("resume")}
+      <Go href={drillHref(slug, cursor.context, { i: cursor.offset, via: "home" })} title={t("resume")}
           sub={cursor.finished ? t("resumeFinished") : t("resumeProgress", { seen: progress.seenCount, unseen: progress.unseenCount })} />
     );
   }
   if (!first) return null;
-  return <Go href={drillHref(slug, first.ctx)} title={t("start")} sub={t("startFrom", { group: firstLabel ?? "" })} />;
+  return <Go href={drillHref(slug, first.ctx, { via: "home" })} title={t("start")} sub={t("startFrom", { group: firstLabel ?? "" })} />;
 }
 
 function Go({ href, title, sub }: { href: string; title: string; sub: string }) {

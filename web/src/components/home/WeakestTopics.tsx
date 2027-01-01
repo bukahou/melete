@@ -22,7 +22,7 @@ export function WeakestTopics({ t, slug, weakest }: { t: HomeT; slug: string; we
               <p>{byMistakes ? t("weakestDetail", { seen: topic.seenCount, wrong: topic.wrongCount }) : t("questions", { n: topic.questionCount })}</p>
             </div>
             <Link className="text-link" aria-label={`${topic.name}${t("comma")}${t(byMistakes ? "redo" : "practise")}`}
-                  href={drillHref(slug, byMistakes ? { mode: "pick", status: "wrong", tagIds: topic.tagIds } : { mode: "domain", tagIds: topic.tagIds })}>
+                  href={drillHref(slug, byMistakes ? { mode: "pick", status: "wrong", tagIds: topic.tagIds } : { mode: "domain", tagIds: topic.tagIds }, { via: "home" })}>
               {t(byMistakes ? "redo" : "practise")}
             </Link>
           </li>

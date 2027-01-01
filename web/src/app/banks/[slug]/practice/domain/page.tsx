@@ -1,84 +1,50 @@
-import { notFound } from "next/navigation";
-import { getLocale, getTranslations } from "next-intl/server";
-import {
-  ApiError, getBank, getMyTagStats, listAxisTags, summarizeQuestions,
-  type BankDetail, type DrillContext, type Tag,
-} from "@/lib/api";
-import { tagTypeLabel } from "@/lib/claims";
+import { getTranslations } from "next-intl/server";
+import { DomainCard, type DomainPart } from "@/components/practice/DomainCard";
+import { PracticePage } from "@/components/practice/PracticePage";
+import { CellLegend } from "@/components/practice/QuestionCells";
+import { getBank, getMyTagStats, listBankTags, listQuestionStatuses, summarizeQuestions } from "@/lib/api";
+import { orNotFound } from "@/lib/bankPage";
+import { tagWeight, type BankDetail, type Tag, type TagStat } from "@/lib/claims";
 import { listParams, setHref } from "@/lib/drillSpec";
-import { PracticeShell } from "@/components/PracticeShell";
-import { EntryColumns, EntryHead, EntryRow, type EntryStats } from "@/components/EntryList";
+import { outlineGroups } from "@/lib/outline";
 
 export const revalidate = 0;
 
 /**
- * 4.2 按考纲域（P9 #11 #17 #18）。
- *
- * 有考纲树（bank.meta.topicTree，IPA）就按 分野 › 大分類 › 中分類 三层列；
- * 没有（AWS）就平铺考纲域。选大分類 = 它下面几个中分類的并集（#17：大分類不是标签）。
- * 点进去先到这一块的题目列表（#44），点哪题从哪题开始；做题按题号顺序（#18）。
+ * 按考纲域：一块一个考纲域，点进去是它的题目列表。
+ * 考纲再往下分的题库（bank.meta.topicTree），下面两层列在里面；一个分组 = 它下面几个考点的并集，分组本身不是标签。
  */
-type Row = { ctx: DrillContext; title: string; level: 0 | 1 | 2; count?: number; tagId?: number };
-
-function rows(bank: BankDetail, tags: Tag[]): Row[] {
-  const domains = tags.filter((t) => t.type === "domain").sort((a, b) => a.value.localeCompare(b.value));
-  const topicByValue = new Map(tags.filter((t) => t.type === "topic").map((t) => [t.value, t]));
-  const tree = new Map((bank.meta.topicTree ?? []).map((d) => [d.domain, d.groups]));
-  const out: Row[] = [];
-  for (const d of domains) {
-    out.push({ ctx: { mode: "domain", tagIds: [d.id] }, title: d.name, level: 0, count: d.questionCount, tagId: d.id });
-    for (const g of tree.get(d.value) ?? []) {
-      // ⚠️ 考纲树列的是考纲，可能含题库里没有题的中分類 —— 那样的 topic 库里没有 tag，跳过
-      const topics = g.topics.map((v) => topicByValue.get(v)).filter((x): x is Tag => x != null);
-      if (topics.length === 0) continue;
-      out.push({ ctx: { mode: "domain", tagIds: topics.map((x) => x.id) }, title: g.name, level: 1 });
-      for (const tp of topics) {
-        out.push({ ctx: { mode: "domain", tagIds: [tp.id] }, title: tp.name, level: 2, count: tp.questionCount, tagId: tp.id });
-      }
-    }
-  }
-  return out;
-}
-
 export default async function DomainPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [t, dash, locale] = await Promise.all([getTranslations("practice"), getTranslations("dash"), getLocale()]);
-  let bank: BankDetail, tags: Tag[];
-  try {
-    [bank, tags] = await Promise.all([getBank(slug), listAxisTags(slug)]);
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) notFound();
-    throw e;
-  }
-  const domainLabel = tagTypeLabel(bank.meta, "domain", locale);
-  const list = rows(bank, tags);
-  const [domainStats, topicStats] = await Promise.all([
-    getMyTagStats("domain", 1, slug),
-    getMyTagStats("topic", 1, slug),
+  const [t, bank] = await Promise.all([getTranslations("practice"), orNotFound(getBank(slug))]);
+  const [tags, topics] = await Promise.all([listBankTags(slug, "domain"), bank.meta.topicTree ? getMyTagStats("topic", 0, slug) : []]);
+  const domains = [...tags].sort((a, b) => a.value.localeCompare(b.value));
+  const [sets, parts] = await Promise.all([
+    Promise.all(domains.map((d) => listQuestionStatuses(slug, listParams({ mode: "domain", tagIds: [d.id] })))),
+    Promise.all(domains.map((d) => partsOf(bank, d, topics))),
   ]);
-  const statById = new Map([...domainStats, ...topicStats].map((s) => [s.tagId, s]));
-  // 分组（大分類）不是标签，没有现成统计 —— 逐个问小结（IPA 9 个，量小）
-  const groupSums = await Promise.all(
-    list.map((r) => (r.tagId == null ? summarizeQuestions(slug, listParams(r.ctx)) : null)),
-  );
-  // 标签行用我的标签统计（做过的题数 / 其中最近一次答对的），分组行用小结 —— 同一个口径（#9 掌握率）
-  const statsOf = (r: Row, i: number): EntryStats => {
-    const g = groupSums[i];
-    if (g) return g;
-    const st = r.tagId != null ? statById.get(r.tagId) : undefined;
-    return { total: r.count ?? 0, answered: st?.total ?? 0, correct: st?.correct ?? 0 };
-  };
-  // 有考纲树（IPA）：分野 = 白条（整条能点），列名另起一行；没有（AWS）：一条白条兼作列头，考纲域平铺成行
-  const tree = list.some((r) => r.level > 0);
+  const weighted = domains.some((d) => tagWeight(bank.meta, d) != null);
 
   return (
-    <PracticeShell home={t("home")} title={dash("drillDomain", { domain: domainLabel })} sub={t("domainSub", { domain: domainLabel })}>
-      <section>
-        {tree ? <EntryColumns /> : <EntryHead title={domainLabel} columns />}
-        {list.map((r, i) => tree && r.level === 0
-          ? <EntryHead key={i} title={r.title} href={setHref(slug, r.ctx)} stats={statsOf(r, i)} />
-          : <EntryRow key={i} href={setHref(slug, r.ctx)} title={r.title} stats={statsOf(r, i)} level={r.level === 2 ? 2 : 1} />)}
-      </section>
-    </PracticeShell>
+    <PracticePage bank={bank} way="domain" sub={t(weighted ? "domainSubWeighted" : "domainSub", { n: domains.length })}>
+      <CellLegend />
+      <div className={bank.meta.topicTree ? "domain-cards one-column" : "domain-cards"}>
+        {domains.map((d, i) => (
+          <DomainCard key={d.id} title={d.name} href={setHref(slug, { mode: "domain", tagIds: [d.id] })} weight={tagWeight(bank.meta, d)} set={sets[i]} parts={parts[i]} />
+        ))}
+      </div>
+    </PracticePage>
   );
+}
+
+/** 一个考纲域下面的分组与考点。分组没有现成的统计，逐个问小结（几个到十几个）。 */
+async function partsOf(bank: BankDetail, domain: Tag, topics: TagStat[]): Promise<DomainPart[]> {
+  const href = (tagIds: number[]) => setHref(bank.slug, { mode: "domain", tagIds });
+  return Promise.all(outlineGroups(bank.meta, domain.value, topics, (x) => x.value).map(async (g) => {
+    const tagIds = g.topics.map((x) => x.tagId);
+    return {
+      title: g.name, href: href(tagIds), counts: await summarizeQuestions(bank.slug, listParams({ mode: "domain", tagIds })),
+      parts: g.topics.map((x) => ({ title: x.name, href: href([x.tagId]), counts: { total: x.questionCount, answered: x.total, wrong: x.wrong } })),
+    };
+  }));
 }

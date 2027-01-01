@@ -17,15 +17,15 @@ import "server-only";
 export type {
   Bank, BankDetail, Tag, QuestionSummary, QuestionDetail, QuestionPage,
   AnswerClaim, Choice, Reference, AttemptResult, ScheduleResult, DrillMode,
-  Progress, Grade, TagStat, Resume, FocusCursor, DrillContext, Overview, StudySession,
+  Progress, Grade, TagStat, Resume, FocusCursor, DrillContext, Overview,
   SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUser, AdminUserPage, AdminUserDetail, Lockouts, MailReport, Tier, CurrentBank, SetSummary, DrillCursor, BankSession, TermSummary, TermDetail,
 } from "./claims";
 export { voteDistribution, hasDisagreement, DRILL_MODES, parseDrillMode } from "./claims";
 
 import type {
   Bank, BankDetail, Tag, QuestionDetail, QuestionPage, AttemptResult, DrillMode,
-  Progress, TagStat, Resume, DrillContext, Overview, StudySession, Activity, ActivityRange, TopicMap, QuestionStatusSet,
-  SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUserPage, AdminUserDetail, Lockouts, MailReport, CurrentBank, SetSummary, TermSummary, TermDetail,
+  Progress, TagStat, Resume, DrillContext, Overview, Activity, ActivityRange, TopicMap, QuestionStatusSet,
+  SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUserPage, AdminUserDetail, Lockouts, MailReport, CurrentBank, SetSummary, TermSummary, TermDetail, RandomRound,
 } from "./claims";
 
 import { headers } from "next/headers";
@@ -140,11 +140,13 @@ export const summarizeQuestions = (slug: string, opts: ListParams) =>
 export const listQuestionStatuses = (slug: string, opts: ListParams) =>
   get<QuestionStatusSet>(`/banks/${slug}/questions/status?${drillQuery(opts)}`, 0, true);
 
-/** ListParams → 查询串。⚠️ 两个标签参数：tag = 交集（旧入口），anyTag = 并集（P9）。 */
+/** ListParams → 查询串。⚠️ 标签参数有三个：tag 要全都命中（旧入口），anyTag 命中一个就行，withinTag 再从中留下命中它的。 */
 function drillQuery(o: ListParams): URLSearchParams {
   const q = new URLSearchParams();
   o.tags?.forEach((t) => q.append("tag", String(t)));
   o.anyTag?.forEach((t) => q.append("anyTag", String(t)));
+  o.withinTag?.forEach((t) => q.append("withinTag", String(t)));
+  if (o.term) q.set("term", String(o.term));
   if (o.contested) q.set("contested", "true");
   if (o.bookmarked) q.set("bookmarked", "true");
   if (o.mode) q.set("mode", o.mode);
@@ -182,13 +184,15 @@ export async function recordAttempt(
 const bankQuery = (bank?: string) => (bank ? `?bank=${encodeURIComponent(bank)}` : "");
 export const getMyProgress = (bank?: string) => get<Progress>(`/me/progress${bankQuery(bank)}`, 0, true);
 export const getMyResume = (bank?: string) => get<Resume>(`/me/resume${bankQuery(bank)}`, 0, true);
-export const getMyTagStats = (type: Tag["type"], minAttempts = 3, bank?: string) =>
+/** 每个标签做得怎样，弱的在前。minAttempts 为 0 时连一道没做过的也在内，排在最后。 */
+export const getMyTagStats = (type: Tag["type"], minAttempts: number, bank?: string) =>
   get<TagStat[]>(`/me/tag-stats?type=${type}&minAttempts=${minAttempts}${bank ? `&bank=${encodeURIComponent(bank)}` : ""}`, 0, true);
 export const getMyTopicMap = (bank?: string) => get<TopicMap>(`/me/topic-map${bankQuery(bank)}`, 0, true);
 export const getMyActivity = (range: ActivityRange, bank?: string) =>
   get<Activity>(`/me/activity?range=${range}${bank ? `&bank=${encodeURIComponent(bank)}` : ""}`, 0, true);
+/** 最近几轮随机，从新到旧。 */
+export const getMyRandomRounds = (bank: string, limit = 5) => get<RandomRound[]>(`/me/random-rounds${bankQuery(bank)}&limit=${limit}`, 0, true);
 export const getMyOverview = () => get<Overview>("/me/overview", 0, true);
-export const getMyRecent = (limit = 5) => get<StudySession[]>(`/me/recent?limit=${limit}`, 0, true);
 
 /** 服务端调用：收藏 / 取消收藏（P9 #20）。两个方向都幂等。 */
 export async function setBookmark(questionId: number, on: boolean): Promise<{ ok: boolean; status: number }> {

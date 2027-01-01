@@ -13,6 +13,8 @@ export type LabelKit = {
   locale: string;
   t: (key: string, values?: Record<string, string | number>) => string;
   mode: (key: never) => string;
+  /** 按术语练时那个术语的名字 */
+  term?: string;
 };
 
 export function sessionLabel(meta: BankMeta, session: string, locale: string): string {
@@ -49,10 +51,11 @@ export function describeContext(c: DrillContext, k: LabelKit): string {
     case "year":
       return range() || k.t("allQuestions");
     case "domain":
-      return tagSetLabel(c.tagIds ?? [], k);
+      return (c.termId && k.term) || tagSetLabel(c.tagIds ?? [], k);
     case "pick": {
       const parts = [k.t(`status_${c.status ?? "all"}`)];
       if (c.tagIds?.length) parts.push(tagSetLabel(c.tagIds, k));
+      if (c.withinTagIds?.length) parts.push(tagSetLabel(c.withinTagIds, k));
       const r = range();
       if (r) parts.push(r);
       return parts.join(" · ");
