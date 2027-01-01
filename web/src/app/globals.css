@@ -4,10 +4,11 @@
 @import "./styles/quiz.css" layer(components);
 @import "./styles/practice.css" layer(components);
 @import "./styles/history.css" layer(components);
+@import "./styles/glossary.css" layer(components);
 
 /*
  * Melete 的设计变量与公用部件。各块画面自己的样式在 styles/ 下：frame 外框、home 首页、quiz 做题、practice 练题与题目列表、
- * history 学习履历。
+ * history 学习履历、glossary 用语集。
  *
  * 改任何页面前先对照：
  *   1. 实底的强调色（accent）一屏最多一处，只给「最该点」的那一个；其余能点的用 accent-ink 的文字或描边

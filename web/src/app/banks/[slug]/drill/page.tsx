@@ -13,6 +13,7 @@ import { backHref, contextFromSearch, drillHref, isShrinking, listParams, parseV
 import { splitRationales } from "@/lib/quiz/claims";
 import type { QuizNav } from "@/lib/quiz/actions";
 import { loadRound } from "@/lib/round";
+import { loadTermName } from "@/lib/termSheet";
 
 type Search = Record<string, string | string[] | undefined>;
 
@@ -33,10 +34,11 @@ export default async function DrillPage({ params, searchParams }: {
   const context = contextFromSearch(sp);
   const via = parseVia(sp.via);
 
-  const [page, bank, tags] = await orNotFound(Promise.all([
+  const [page, bank, tags, term] = await orNotFound(Promise.all([
     listQuestions(slug, { ...listParams(context), limit: 1, offset: index }), getBank(slug), listAxisTags(slug),
+    context.termId ? loadTermName(context.termId, locale) : undefined,
   ]));
-  const label = describeContext(context, { meta: bank.meta, tags, locale, t: (k, v) => dash(k as never, v as never), mode: modeT as never });
+  const label = describeContext(context, { meta: bank.meta, tags, locale, term, t: (k, v) => dash(k as never, v as never), mode: modeT as never });
 
   const exit = backHref(slug, context, via);
   const shrinking = isShrinking(context);
