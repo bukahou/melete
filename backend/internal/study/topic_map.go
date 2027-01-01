@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/bukahou/melete/backend/internal/bank"
+	"github.com/bukahou/melete/backend/internal/question"
 	"github.com/bukahou/melete/backend/internal/topicmap"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
@@ -20,7 +21,7 @@ type TopicMap struct {
 
 // LoadTopicMap 取一个题库的全部题目（上次对错与挂着的标签），交给 topicmap 整理。
 //
-// 与 latestAttempt 同一个「最近一次」：地图上写还错几题，点进去就是几题。
+// 「最近一次」与题目列表同一个规则（question.LatestAttempts）：地图上写还错几题，点进去就是几题。
 func (s *service) LoadTopicMap(ctx context.Context, accountID userid.UserID, slug string) (*TopicMap, error) {
 	var row struct {
 		ID   int64          `db:"id"`
@@ -91,7 +92,7 @@ func (s *service) loadMapQuestions(ctx context.Context, accountID userid.UserID,
 		  FROM tag t JOIN question_tag qt ON qt.tag_id = t.id
 		  WHERE t.bank_id = ? AND t.type IN ('domain', 'topic')
 		) tagged ON tagged.question_id = q.id
-		LEFT JOIN (`+latestAttempt+`) la ON la.question_id = q.id
+		LEFT JOIN (`+question.LatestAttempts+`) la ON la.question_id = q.id
 		WHERE q.bank_id = ?`, bankID, accountID, bankID)
 	if err != nil {
 		return nil, fmt.Errorf("查询题库 %d 每道题的作答: %w", bankID, err)

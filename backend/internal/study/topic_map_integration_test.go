@@ -111,6 +111,38 @@ func TestTopicMapUsesTreeDomains(t *testing.T) {
 	}
 }
 
+// 各项计数、标签统计与知识地图的「最近一次」都看时间，⛔ 不看 id（id 大不等于写得晚，见 question.LatestAttempts）。
+func TestStudyStatsUseLatestByTime(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	svc := NewService(db, question.NewMySQLRepository(db))
+	b := mapFixture(t, db, 2, `{}`)
+	tagQuestions(t, db, b.bankID, "topic", "a", "", b.qs...)
+	me := mkUser(t, db, fmt.Sprintf("late-%d", time.Now().UnixNano()%1e9))
+	var top int64
+	if err := db.Get(&top, `SELECT COALESCE(MAX(id), 0) + 10 FROM attempt`); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []struct {
+		id      int64
+		correct int
+		at      string
+	}{{top + 1, 0, "2026-01-01 00:00:00"}, {top, 1, "2026-01-02 00:00:00"}} {
+		if _, err := db.Exec(`INSERT INTO attempt (id,user_id,question_id,chosen,correct,created_at) VALUES (?,?,?,'A',?,?)`, a.id, me, b.qs[0], a.correct, a.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p, err := svc.LoadProgress(ctx, me, b.slug); err != nil || p.CorrectCount != 1 || p.WrongCount != 0 {
+		t.Fatalf("进度：应是对 1 错 0，得到 %+v（%v）", p, err)
+	}
+	if s, err := svc.LoadTagStats(ctx, me, b.slug, "topic", 1); err != nil || len(s) != 1 || s[0].Correct != 1 {
+		t.Fatalf("标签统计：得到 %+v（%v）", s, err)
+	}
+	if m, err := svc.LoadTopicMap(ctx, me, b.slug); err != nil || m.Groups[0].Cells[0].Wrong() != 0 {
+		t.Fatalf("知识地图：得到 %+v（%v）", m, err)
+	}
+}
+
 // mapFixture 建一个带 meta 的题库和 n 道题（参考答案是 A），不带任何标签。⛔ 只删自己造的行。
 func mapFixture(t *testing.T, db *sqlx.DB, n int, meta string) gradeBank {
 	t.Helper()

@@ -48,18 +48,22 @@ const contestedExpr = `EXISTS(
 
 const enrichedExpr = `EXISTS(SELECT 1 FROM explanation e WHERE e.question_id = q.id)`
 
-// lastAttemptExpr 取该账号对这道题**最近一次**作答的某个字段，只用在一页题目的显示列上。
-// 错题本的语义是「最近一次是错的」—— 后来做对了就该出本子。
-const lastAttemptExpr = `(SELECT a.%s FROM attempt a
-	WHERE a.user_id = ? AND a.question_id = q.id
-	ORDER BY a.id DESC LIMIT 1)`
-
-// latestAttempts 是该账号每道题最近一次的作答（一题一行），给要看整个集合的条件与查询用。
+// LatestAttempts 是一个账号每道题最近一次的作答，一题一行。占位符一个：账号。
 //
-// ⛔ 整个集合不用 lastAttemptExpr：那是逐题的相关子查询，一页几十题没有感觉，一千来题要几秒。
-// 两者选的是同一行：同一道题里 id 最大的。
-const latestAttempts = `(SELECT a.question_id, a.correct, a.rating FROM attempt a
-	JOIN (SELECT MAX(id) AS max_id FROM attempt WHERE user_id = ? GROUP BY question_id) m ON m.max_id = a.id)`
+// 「最近一次」的规则只写在这里（study 包的统计也用它）：按作答时间，同一秒内再按 id。
+// ⛔ 不按 id 找最大的：TiDB 的各节点各领一段自增 id，后写的那条 id 可能更小 —— 刚做对的题会一直挂在错题里。
+// 一条查询取完，⛔ 不逐题查：逐题的相关子查询在一千来题的题库上要几秒。
+//
+// 每题只看最近一次，是因为把历次作答全算进去的话，反复重做同一道错题会让正确率越刷越低。
+const LatestAttempts = `SELECT question_id, correct, rating, created_at FROM (
+	SELECT a.question_id, a.correct, a.rating, a.created_at,
+	       ROW_NUMBER() OVER (PARTITION BY a.question_id ORDER BY a.created_at DESC, a.id DESC) AS recency
+	FROM attempt a WHERE a.user_id = ?) ranked WHERE ranked.recency = 1`
+
+// lastCorrectExpr 是一页题目上的「上次对错」，规则同 LatestAttempts。一页只有几十题，逐题查比整个账号取一遍便宜。
+const lastCorrectExpr = `(SELECT a.correct FROM attempt a
+	WHERE a.user_id = ? AND a.question_id = q.id
+	ORDER BY a.created_at DESC, a.id DESC LIMIT 1)`
 
 // dueExpr 判定「这道题已到期」。UTC_TIMESTAMP() 而非 NOW()：
 // card.due 按 UTC 存（2026-09-03 时区迁移后全库统一），NOW() 取的是会话时区。
@@ -122,10 +126,10 @@ func buildFilter(bankID int64, f ListFilter) (where string, args []any) {
 	}
 	switch f.Mode {
 	case "wrong":
-		conds = append(conds, "q.id IN (SELECT last.question_id FROM "+latestAttempts+" last WHERE last.correct = 0)")
+		conds = append(conds, "q.id IN (SELECT last.question_id FROM ("+LatestAttempts+") last WHERE last.correct = 0)")
 		args = append(args, f.AccountID)
 	case "unsure":
-		conds = append(conds, "q.id IN (SELECT last.question_id FROM "+latestAttempts+" last WHERE last.rating <= 2)")
+		conds = append(conds, "q.id IN (SELECT last.question_id FROM ("+LatestAttempts+") last WHERE last.rating <= 2)")
 		args = append(args, f.AccountID)
 	case "unseen":
 		conds = append(conds, `NOT EXISTS (SELECT 1 FROM attempt a
@@ -168,7 +172,7 @@ func (r *mysqlRepository) ListQuestions(ctx context.Context, bankID int64, f Lis
 	lastExpr, lastArgs := "NULL", []any{}
 	bookmarkExpr := "FALSE"
 	if f.AccountID != "" {
-		lastExpr = fmt.Sprintf(lastAttemptExpr, "correct")
+		lastExpr = lastCorrectExpr
 		bookmarkExpr = "EXISTS (SELECT 1 FROM bookmark bk WHERE bk.user_id = ? AND bk.question_id = q.id)"
 		lastArgs = []any{f.AccountID, f.AccountID} // 依次对应 last_correct、bookmarked 两列
 	}
@@ -290,7 +294,7 @@ func (r *mysqlRepository) ListStatuses(ctx context.Context, bankID int64, f List
 	where, args := buildFilter(bankID, f)
 	query := `SELECT q.id, q.external_no, latest.correct AS last_correct, (mark.question_id IS NOT NULL) AS bookmarked
 		FROM question q
-		LEFT JOIN ` + latestAttempts + ` latest ON latest.question_id = q.id
+		LEFT JOIN (` + LatestAttempts + `) latest ON latest.question_id = q.id
 		LEFT JOIN bookmark mark ON mark.question_id = q.id AND mark.user_id = ?` + where
 	// ⚠️ 占位符按出现的先后绑定：两个连接在 WHERE 之前
 	args = append([]any{f.AccountID, f.AccountID}, args...)
@@ -313,11 +317,8 @@ func (r *mysqlRepository) SummarizeAnswers(ctx context.Context, account userid.U
 	for i := 0; i < len(ids); i += 500 { // 分批：IN 列表别无限长
 		chunk := ids[i:min(i+500, len(ids))]
 		q, args, err := sqlx.In(`
-			SELECT COUNT(*) AS answered, COALESCE(SUM(a.correct = 1), 0) AS correct
-			FROM attempt a
-			JOIN (SELECT question_id, MAX(id) AS max_id FROM attempt
-			      WHERE user_id = ? AND question_id IN (?) GROUP BY question_id) m
-			  ON m.max_id = a.id`, account, chunk)
+			SELECT COUNT(*) AS answered, COALESCE(SUM(last.correct = 1), 0) AS correct
+			FROM (`+LatestAttempts+`) last WHERE last.question_id IN (?)`, account, chunk)
 		if err != nil {
 			return 0, 0, err
 		}

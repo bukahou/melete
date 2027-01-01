@@ -120,6 +120,40 @@ func TestModesLookAtLatestAttempt(t *testing.T) {
 	}
 }
 
+// 「最近一次」看时间，⛔ 不看 id：TiDB 的各节点各领一段自增 id，后写的那条 id 可能更小。
+// 看错了的样子：刚做对的题还挂在错题里。
+func TestLatestAttemptIsByTime(t *testing.T) {
+	db := openDueTestDB(t)
+	ctx := context.Background()
+	svc := NewService(NewMySQLRepository(db))
+	bankID, q := entriesFixture(t, db)
+	me := mkUser(t, db, "lt-"+randSuffix())
+	var top int64
+	if err := db.Get(&top, `SELECT COALESCE(MAX(id), 0) + 10 FROM attempt`); err != nil {
+		t.Fatal(err)
+	}
+	insert := `INSERT INTO attempt (id,user_id,question_id,chosen,correct,created_at) VALUES (?,?,?,'A',?,?)`
+	mustExec(t, db, insert, top+1, me, q["s1#1"], 0, "2026-01-01 00:00:00") // id 大、写得早：错
+	mustExec(t, db, insert, top, me, q["s1#1"], 1, "2026-01-02 00:00:00")   // id 小、写得晚：对
+
+	set, err := svc.ListStatuses(ctx, bankID, ListFilter{AccountID: me, NoTo: 1, Session: ptr("s1")})
+	if err != nil || showStatuses(set.Items)[0] != "1✓" {
+		t.Fatalf("每道题一格：得到 %v，期望 1✓（%v）", showStatuses(set.Items), err)
+	}
+	page, err := svc.ListQuestions(ctx, bankID, ListFilter{AccountID: me, Session: ptr("s1"), Limit: 1})
+	if err != nil || page.Items[0].LastCorrect == nil || !*page.Items[0].LastCorrect {
+		t.Fatalf("题目列表的上次对错应是对，得到 %+v（%v）", page, err)
+	}
+	if wrong, err := svc.ListQuestions(ctx, bankID, ListFilter{AccountID: me, Mode: "wrong"}); err != nil || wrong.Total != 0 {
+		t.Fatalf("已经做对了，不该还在错题里：得到 %d 题（%v）", wrong.Total, err)
+	}
+	if sum, err := svc.SummarizeSet(ctx, bankID, ListFilter{AccountID: me}); err != nil || sum.Correct != 1 {
+		t.Fatalf("小结应算它答对，得到 %+v（%v）", sum, err)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
 func sameStatus(a, b Status) bool {
 	return a.ID == b.ID && a.ExternalNo == b.ExternalNo && a.Bookmarked == b.Bookmarked &&
 		(a.LastCorrect == nil) == (b.LastCorrect == nil) && (a.LastCorrect == nil || *a.LastCorrect == *b.LastCorrect)

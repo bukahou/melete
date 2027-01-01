@@ -11,6 +11,7 @@ import (
 
 	"github.com/bukahou/melete/backend/internal/expectedscore"
 	"github.com/bukahou/melete/backend/internal/passgrade"
+	"github.com/bukahou/melete/backend/internal/question"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -103,19 +104,6 @@ type drillContext struct {
 // ⛔「上次专项」要回答的是「我上次在攻哪一块」，复习队列不回答这个。
 var sequentialModes = map[string]bool{"unseen": true, "all": true, "due": true, "": true}
 
-// latestAttempt 取每题的最近一次作答。
-//
-// **每题只算最近一次**是这几个统计的共同前提：若把历次作答全算进去，
-// 反复重做同一道错题会让正确率越刷越低 —— 与「我在进步」的直觉正好相反。
-// 用 id 最大值定位「最近」，比 created_at 可靠（同秒内多次作答不会并列）。
-const latestAttempt = `
-	SELECT a.* FROM attempt a
-	JOIN (
-		SELECT question_id, MAX(id) AS max_id
-		FROM attempt WHERE user_id = ?
-		GROUP BY question_id
-	) m ON m.max_id = a.id`
-
 // LoadProgress 汇总某题库的学习进度：各项计数、近期正确率、预计正确率与合格等级。
 func (s *service) LoadProgress(ctx context.Context, accountID userid.UserID, slug string) (*Progress, error) {
 	p, err := s.loadCounts(ctx, accountID, slug)
@@ -184,7 +172,7 @@ func (s *service) loadCounts(ctx context.Context, accountID userid.UserID, slug 
 		         SUM(la.correct = 0)      AS wrong_count,
 		         SUM(la.rating <= 2)      AS unsure_count,
 		         MAX(la.created_at)       AS last_active_at
-		  FROM (`+latestAttempt+`) la
+		  FROM (`+question.LatestAttempts+`) la
 		  JOIN question q ON q.id = la.question_id
 		  GROUP BY q.bank_id
 		) agg ON agg.bank_id = b.id
@@ -204,7 +192,7 @@ func (s *service) LoadTagStats(ctx context.Context, accountID userid.UserID, slu
 	err := s.db.SelectContext(ctx, &out, `
 		SELECT t.id AS tag_id, t.type, t.value, t.i18n,
 		       COUNT(*) AS total, SUM(la.correct) AS correct
-		FROM (`+latestAttempt+`) la
+		FROM (`+question.LatestAttempts+`) la
 		JOIN question q      ON q.id = la.question_id
 		JOIN bank b          ON b.id = q.bank_id AND b.slug = ?
 		JOIN question_tag qt ON qt.question_id = q.id
@@ -281,7 +269,7 @@ func (s *service) LoadResume(ctx context.Context, accountID userid.UserID, slug 
 		FROM attempt a JOIN question q ON q.id = a.question_id
 		WHERE a.user_id = ? AND q.bank_id = ? AND a.context IS NOT NULL
 		  AND JSON_UNQUOTE(JSON_EXTRACT(a.context, '$.mode')) NOT IN ('unseen', 'all')
-		ORDER BY a.id DESC LIMIT 1`, accountID, bankID).Scan(&raw, &at)
+		ORDER BY a.created_at DESC, a.id DESC LIMIT 1`, accountID, bankID).Scan(&raw, &at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, nil
 	}
