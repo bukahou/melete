@@ -23,8 +23,8 @@ from pathlib import Path
 
 from currency import Currency, load_currency
 from facetext import FacePreparer
-from load import fold_duplicates
 from paths import REPO, data_root
+from proofread import imported
 
 NOTHING_NEW, FOUND, COULD_NOT_CHECK = 0, 1, 2
 
@@ -239,8 +239,7 @@ def load_questions(bank: str, data_dir: Path) -> list[dict]:
     spec = json.loads(spec_path.read_text(encoding="utf-8")) if spec_path.exists() else {}
     questions = json.loads((data_dir / "enriched.json").read_text(encoding="utf-8"))["questions"]
     FacePreparer(spec, spec_path.parent, data_dir).prepare(questions)
-    kept, _ = fold_duplicates([q for q in questions if q["choices"]])
-    return kept
+    return [q for q in questions if imported(q)]
 
 
 def run(bank: str, data_dir: Path, fetch=fetch_page) -> int:
