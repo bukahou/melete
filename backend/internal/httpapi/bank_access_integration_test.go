@@ -21,6 +21,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/currency"
 	"github.com/bukahou/melete/backend/internal/glossary"
 	"github.com/bukahou/melete/backend/internal/httpauth"
+	"github.com/bukahou/melete/backend/internal/lesson"
 	"github.com/bukahou/melete/backend/internal/question"
 	"github.com/bukahou/melete/backend/internal/study"
 	"github.com/bukahou/melete/backend/internal/userid"
@@ -249,7 +250,7 @@ func openTestDB(t *testing.T) *sqlx.DB {
 func newIntegrationServer(db *sqlx.DB) *Server {
 	qrepo := question.NewMySQLRepository(db)
 	return NewServer(bank.NewService(bank.NewMySQLRepository(db)), question.NewService(qrepo),
-		study.NewService(db, qrepo), glossary.NewService(db), currency.NewService(db), access.NewService(db),
+		study.NewService(db, qrepo), glossary.NewService(db), currency.NewService(db), lesson.NewService(db), access.NewService(db),
 		nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 

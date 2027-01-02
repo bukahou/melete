@@ -37,15 +37,18 @@ func (b *builder) union(tags []Tag) []int {
 
 func (b *builder) fill(c Cell) Cell {
 	indexes := b.union(c.Tags)
-	marks := make([]byte, 0, len(indexes))
+	marks, featured := make([]byte, 0, len(indexes)), []byte{}
 	for _, i := range indexes {
 		c.add(b.questions[i])
 		marks = append(marks, b.questions[i].mark())
+		if b.questions[i].Featured {
+			featured = append(featured, b.questions[i].mark())
+		}
 		if at := b.questions[i].SeenAt; at.After(c.LastAt) {
 			c.LastAt = at
 		}
 	}
-	c.Marks = string(marks)
+	c.Marks, c.FeaturedMarks = string(marks), string(featured)
 	c.SectionID = b.commonSection(c.Tags)
 	return c
 }

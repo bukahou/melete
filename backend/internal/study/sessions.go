@@ -156,7 +156,7 @@ func (s *service) LoadRecentSessions(ctx context.Context, accountID userid.UserI
 			continue
 		}
 		var t TagRef
-		if err := s.db.GetContext(ctx, &t, `SELECT id, type, value, i18n FROM tag WHERE id = ?`, *out[i].TagID); err == nil {
+		if err := s.db.GetContext(ctx, &t, currentTag, *out[i].TagID); err == nil {
 			out[i].Tag = &t
 		}
 	}

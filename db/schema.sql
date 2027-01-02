@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS question (
   raw         JSON,                                -- 原始抽取结果 + warnings，可追溯
   -- 要靠已经停用的东西才答得出：缺省不练，也不进任何题数、正确率与预计。由导入器从 currency_item 算出
   retired     TINYINT(1)   NOT NULL DEFAULT 0,
+  featured    TINYINT(1)   NOT NULL DEFAULT 0,      -- 精选：只想练一部分时先练这些（lessons.json 导入）
   created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -160,6 +161,9 @@ CREATE TABLE IF NOT EXISTS tag (
   type    VARCHAR(16)  NOT NULL,      -- domain | topic | concept（角色；显示名在 bank.meta.tagTypes）
   value   VARCHAR(128) NOT NULL,      -- 'domain-3' | 'S3' | 'cache-cdn'
   i18n    JSON,                       -- {"zh":"高性能架构","ja":"高パフォーマンス設計"}
+  -- 同一样东西的另一个叫法：指着规范名的那个标签（同题库）。题只挂在规范名上；
+  -- 这一行留着，旧地址与旧的作答出处靠它找到现在的考点，检索也认得。NULL = 就是规范名
+  merged_into BIGINT,
   PRIMARY KEY (id),
   UNIQUE KEY uk_tag (bank_id, type, value),
   KEY idx_tag_type (type)
@@ -226,6 +230,38 @@ CREATE TABLE IF NOT EXISTS term_question (
   question_id BIGINT NOT NULL,
   PRIMARY KEY (term_id, question_id),
   KEY idx_tq_question (question_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- 课：把题库按考纲的任务切成一课一课（lessons.json 导入）。⛔ 和 tag.type='topic' 不是一回事：
+-- 那是题目上的服务标签，一课讲的是一件要学会的事，常常跨几个服务。
+CREATE TABLE IF NOT EXISTS lesson_task (           -- 考纲的任务
+  bank_id     BIGINT       NOT NULL,
+  code        VARCHAR(16)  NOT NULL,               -- 考纲里的编号，如 1.1
+  domain      INT          NOT NULL,               -- 它所在的考纲域，对应 tag 的 domain-<n>
+  name        JSON         NOT NULL,               -- {"zh","ja"}
+  sort        INT          NOT NULL,
+  PRIMARY KEY (bank_id, code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS lesson (
+  id          BIGINT       NOT NULL AUTO_INCREMENT,-- 重新导入也不变：别的东西会挂在课上
+  bank_id     BIGINT       NOT NULL,
+  lesson_key  VARCHAR(64)  NOT NULL,               -- 稳定标识，地址与作答出处里用它
+  task_code   VARCHAR(16)  NOT NULL,
+  title       JSON         NOT NULL,               -- {"zh","ja"}
+  scope       JSON         NOT NULL,               -- {"zh","ja"}，这一课管什么、不管什么
+  services    JSON         NOT NULL,               -- ["S3", …]，考点标签的写法
+  sort        INT          NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_lesson (bank_id, lesson_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS lesson_question (
+  question_id BIGINT       NOT NULL,
+  lesson_id   BIGINT       NOT NULL,
+  is_main     TINYINT(1)   NOT NULL,               -- 1 = 归这一课，一道题恰好一行；0 = 只是沾边
+  PRIMARY KEY (question_id, lesson_id),
+  KEY idx_lq_lesson (lesson_id, is_main)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS article (               -- atlantis 迁入（P5）
@@ -357,6 +393,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_login_ip        VARBINARY(16) NULL,       -- ⚠️ 必须是解析后的可信 IP
   deleted_at           DATETIME      NULL,
   current_bank_id      BIGINT        NULL,       -- P9：首页显示哪个题库。NULL = 没选过（⛔ 不给默认值）
+  practice_featured    TINYINT(1)    NOT NULL DEFAULT 0,   -- 练题只练精选（跟着账号走，同上一列）
   -- 账号种类：0 未知 / 1 本地（邮箱 + 密码）/ 2 第三方。建号时写下，之后不变。
   -- ⛔ 零值是「未知」，不属于任何一种：漏写种类的账号经身份内核登不进来，而不是被当成某一种。
   kind                 TINYINT       NOT NULL DEFAULT 0,

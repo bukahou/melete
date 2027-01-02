@@ -50,9 +50,9 @@ export function setProgress(t: HomeT, context: HomeHighlight["context"], offset:
   return isShrinking(context) ? t("remaining", { n: total }) : t("position", { n: offset + 1, total });
 }
 
-function actionLabel(t: HomeT, { context, offset, topic, set }: HomeHighlight): string {
+function actionLabel(t: HomeT, { context, offset, practiceCount, set }: HomeHighlight): string {
   if (set) return isShrinking(context) ? t("resumeRemaining", { n: set.total }) : t("resumeAt", { n: offset + 1 });
-  if (context.status === "wrong") return t("redoWrong", { n: topic?.wrongCount ?? 0 });
+  if (context.status === "wrong") return t("redoWrong", { n: practiceCount ?? 0 });
   if (context.status === "unseen") return t("doUnseen");
   return t("fromFirst");
 }

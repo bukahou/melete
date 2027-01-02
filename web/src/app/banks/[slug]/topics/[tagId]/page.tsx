@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Play } from "lucide-react";
 import { HeroFrame } from "@/components/cover/HeroFrame";
@@ -8,13 +8,14 @@ import { nameLang } from "@/components/home/text";
 import { LocalTime } from "@/components/LocalTime";
 import { MarkLegend } from "@/components/MarkLegend";
 import { PillNav } from "@/components/PillNav";
+import { PoolSwitch } from "@/components/practice/PoolSwitch";
 import { QuestionGrid } from "@/components/practice/QuestionGrid";
 import { QuestionList } from "@/components/QuestionList";
 import { TopicCard } from "@/components/topic/TopicCard";
 import { getBank, getTopic, listQuestions } from "@/lib/api";
 import { orNotFound } from "@/lib/bankPage";
 import type { DrillContext, TopicPage as TopicData } from "@/lib/claims";
-import { drillHref, listParams, sectionHref, topicHref } from "@/lib/drillSpec";
+import { drillHref, inPool, listParams, sectionHref, topicHref } from "@/lib/drillSpec";
 import { glossaryHref } from "@/lib/glossary";
 import { GRID_PAGE, gridPageOf, gridPages } from "@/lib/gridPage";
 import { cellsOfMarks, toQuestionItem } from "@/lib/questionSet";
@@ -36,13 +37,17 @@ export default async function TopicPage({ params, searchParams }: {
   const [t, practice, locale, bank, data] = await Promise.all([
     getTranslations("topic"), getTranslations("practice"), getLocale(), orNotFound(getBank(slug)), orNotFound(getTopic(slug, tagId)),
   ]);
+  if (!data.topic.tagIds.includes(Number(tagId))) redirect(topicHref(slug, data.topic)); // 并进别的考点了：换成现在的地址
   const { topic, summary, groupName, next, wrong, siblings } = data;
-  const set: DrillContext = { mode: "domain", tagIds: topic.tagIds };
+  // 要练的那批题：全部的，或只有精选 —— 接口给的 next 是哪一种，格子与题目就是哪一种
+  const featuredOnly = next.context.featuredOnly ?? false;
+  const set: DrillContext = inPool({ mode: "domain", tagIds: topic.tagIds }, { featuredOnly });
+  const marks = data.practiceMarks ?? topic.marks ?? "";
   const current = next.kind === "resume" ? next.offset : undefined;
-  const page = gridPageOf(p, topic.questionCount, current);
+  const page = gridPageOf(p, marks.length, current);
   const from = page * GRID_PAGE;
   const { items } = await listQuestions(slug, { ...listParams(set), limit: GRID_PAGE, offset: from, fresh: true });
-  const pages = gridPages(topic.questionCount);
+  const pages = gridPages(marks.length);
   const here = topicHref(slug, topic);
   return (
     <>
@@ -54,17 +59,18 @@ export default async function TopicPage({ params, searchParams }: {
                    </Link>
                    {wrong.count > 0 && <Link href={drillHref(slug, wrong.context, { via: "topic" })} className="btn-quiet">{t("redoWrong", { n: wrong.count })}</Link>}
                  </>} />
+      <PoolSwitch pool={{ featuredOnly, featuredCount: data.featuredCount ?? 0, questionCount: topic.questionCount }} />
       <div className="topic-split">
         <div>
           <section>
             <div className="section-head"><h2>{practice("choose")}</h2><MarkLegend inHead current={current != null} /></div>
             {pages.length > 0 && <PillNav label={practice("gridPages")} items={pages.map((x) => ({ href: `${here}?p=${x.page + 1}`, label: practice("gridPage", x), current: x.page === page }))} />}
-            <QuestionGrid slug={slug} context={set} via="topic" cells={cellsOfMarks(topic.marks ?? "", from)} current={current} />
+            <QuestionGrid slug={slug} context={set} via="topic" cells={cellsOfMarks(marks, from)} current={current} />
           </section>
           <section className="home-section">
             <div className="section-head"><h2>{practice("questionsTitle")}</h2></div>
             {/* 换一段就是另一批题：展开过的那些不留着 */}
-            <QuestionList key={page} slug={slug} context={set} via="topic" start={from} items={items.map((q) => toQuestionItem(q))} ofOneTopic />
+            <QuestionList key={`${featuredOnly}-${page}`} slug={slug} context={set} via="topic" start={from} items={items.map((q) => toQuestionItem(q))} ofOneTopic />
           </section>
         </div>
         <aside>

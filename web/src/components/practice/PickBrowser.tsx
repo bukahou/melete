@@ -26,8 +26,10 @@ type FacetKey = "topics" | "domains" | "range";
  * 条件写进地址：刷新、后退、从做题页退回来都还在。集合怎么定只在 pickForm 与 drillSpec 两处，
  * 列表第 i 行 = 做题页的第 i 题。
  */
-export function PickBrowser({ slug, initial, statuses, facets }: {
+export function PickBrowser({ slug, featuredOnly, initial, statuses, facets }: {
   slug: string;
+  /** 现在只练精选：取题与出处都带上，⛔ 不写进这一页的地址 —— 它跟着账号走，旧地址里的会过期 */
+  featuredOnly?: boolean;
   /** 进页时的查询串 */
   initial: string;
   statuses: { value: string; label: string }[];
@@ -49,9 +51,10 @@ export function PickBrowser({ slug, initial, statuses, facets }: {
     if (seed) q.set("seed", seed);
     return q.toString();
   }, [status, picked, range, seed]);
-  const context = useMemo(() => pickContextFromForm(new URLSearchParams(query)), [query]);
+  const request = featuredOnly ? `${query}${query && "&"}f=1` : query;
+  const context = useMemo(() => pickContextFromForm(new URLSearchParams(request)), [request]);
   const { removed, mark, reset } = useRemovedBookmarks(status === "bookmarked");
-  const { items, total, marks: allMarks, state, more } = usePickedQuestions(slug, query, removed.size, reset);
+  const { items, total, marks: allMarks, state, more } = usePickedQuestions(slug, query, request, removed.size, reset);
 
   const selected: Record<FacetKey, string[]> = { ...picked, range: [range] };
   const toggle = (key: FacetKey, value: string) => {
@@ -164,9 +167,9 @@ type Listed = { key: string; items: QuestionItem[]; total: number; /** 整批每
 /** 上一次列出来的那一批。用浏览器的后退回来时先摆出它，页面够高，才回得到刚才看的那一行。 */
 let lastListed: Listed | undefined;
 
-/** 条件变了就重新取，并把条件写进地址。晚到的旧结果作废：连点几下时它会盖掉新的。 */
-function usePickedQuestions(slug: string, query: string, removed: number, onReload: () => void) {
-  const key = `${slug}?${query}`;
+/** 条件变了就重新取，并把条件（query）写进地址。request 是取题用的，比它多一个「只要精选」。晚到的旧结果作废：连点几下时它会盖掉新的。 */
+function usePickedQuestions(slug: string, query: string, request: string, removed: number, onReload: () => void) {
+  const key = `${slug}?${request}`;
   const [listed, setListed] = useState<Listed | undefined>(() => (lastListed?.key === key ? lastListed : undefined));
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
 
@@ -178,18 +181,18 @@ function usePickedQuestions(slug: string, query: string, removed: number, onRelo
     setState("loading");
     // 后退回来的：刚才列到第几页就重新取到第几页，做过的题对错已经变了
     const pages = lastListed?.key === key ? Math.max(1, Math.ceil(lastListed.items.length / LIST_PAGE)) : 1;
-    Promise.all(Array.from({ length: pages }, (_, i) => fetchPage(slug, query, i * LIST_PAGE, ctl.signal)))
+    Promise.all(Array.from({ length: pages }, (_, i) => fetchPage(slug, request, i * LIST_PAGE, ctl.signal)))
       .then((got) => { setListed({ key, items: got.flatMap((p) => p.items), total: got[0].total, marks: got[0].marks ?? "" }); onReload(); setState("ready"); })
       .catch(() => { if (!ctl.signal.aborted) { setListed(undefined); setState("failed"); } });
     return () => ctl.abort();
-  }, [slug, query, key, onReload]);
+  }, [slug, query, request, key, onReload]);
   useEffect(() => { lastListed = listed; }, [listed]);
 
   const items = listed?.items ?? NOTHING;
   async function more() {
     try {
       // 当场取消收藏的已经不在集合里了，接着取的位置要跟着往前
-      const page = await fetchPage(slug, query, items.length - removed);
+      const page = await fetchPage(slug, request, items.length - removed);
       setListed((now) => now && { ...now, items: [...now.items, ...page.items.filter((q) => !now.items.some((x) => x.id === q.id))] });
       setState("ready");
     } catch {

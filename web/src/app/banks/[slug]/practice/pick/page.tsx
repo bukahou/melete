@@ -2,7 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import type { FilterOption } from "@/components/practice/FilterDialog";
 import { PickBrowser } from "@/components/practice/PickBrowser";
 import { PracticePage } from "@/components/practice/PracticePage";
-import { getBank, listAxisTags } from "@/lib/api";
+import { getBank, getMyPracticePool, listAxisTags } from "@/lib/api";
 import { orNotFound } from "@/lib/bankPage";
 import { tagTypeLabel } from "@/lib/claims";
 import { sessionLabel } from "@/lib/drillLabel";
@@ -19,8 +19,8 @@ export default async function PickPage({ params, searchParams }: {
   params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
-  const [t, dash, locale, bank, tags] = await Promise.all([
-    getTranslations("practice"), getTranslations("dash"), getLocale(), orNotFound(getBank(slug)), orNotFound(listAxisTags(slug)),
+  const [t, dash, locale, bank, tags, pool] = await Promise.all([
+    getTranslations("practice"), getTranslations("dash"), getLocale(), orNotFound(getBank(slug)), orNotFound(listAxisTags(slug)), orNotFound(getMyPracticePool(slug)),
   ]);
   const count = (x: { questionCount?: number }) => x.questionCount ?? 0;
   const topicTags = tags.filter((x) => x.type === "topic").sort((a, b) => count(b) - count(a));
@@ -40,10 +40,10 @@ export default async function PickPage({ params, searchParams }: {
   for (const [k, v] of Object.entries(sp)) for (const x of Array.isArray(v) ? v : v != null ? [v] : []) initial.append(k, x);
 
   return (
-    <PracticePage bank={bank} way="pick">
-      <PickBrowser slug={slug} initial={initial.toString()} statuses={STATUSES.map((s) => ({ value: s, label: dash(`status_${s}`) }))}
+    <PracticePage bank={bank} way="pick" pool={pool}>
+      <PickBrowser slug={slug} featuredOnly={pool.featuredOnly} initial={initial.toString()} statuses={STATUSES.map((s) => ({ value: s, label: dash(`status_${s}`) }))}
                    facets={{
-                     topics: { title: topic, any: t("pickTopic", { topic }), options: topicTags.map((x) => ({ value: String(x.id), label: x.name, count: count(x) })) },
+                     topics: { title: topic, any: t("pickTopic", { topic }), options: topicTags.map((x) => ({ value: String(x.id), label: x.name, count: count(x), aliases: x.aliases })) },
                      domains: { title: domain, any: t("pickDomain", { domain }), options: domains },
                      range: { title: t("pickRangeTitle"), any: t("pickRange"), options: ranges },
                    }} />

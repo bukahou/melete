@@ -1475,6 +1475,15 @@ type BankDetailKind string
 // 普通用户永远只会拿到 public 的题库 —— 看不到的题库在所有接口里都当作不存在。
 type BankDetailVisibility string
 
+// BankLessons defines model for BankLessons.
+type BankLessons struct {
+	// Domains 考纲域，次序同考纲
+	Domains []LessonDomain `json:"domains"`
+
+	// PracticePool 练全部的题还是只练精选
+	PracticePool PracticePool `json:"practicePool"`
+}
+
 // BankMeta 题库的**自描述展示元数据**。前端不得写死任何题库特有的词：
 // 标签轴叫什么（AWS 是「服务」、LPIC 是「命令与工具」）、考纲权重、及格线，
 // 全部从这里读。换一个题库只有这个对象不同，页面代码零改动。
@@ -1532,6 +1541,9 @@ type BankStats struct {
 
 	// EnrichedCount 已完成 AI 富化的题数
 	EnrichedCount int `json:"enrichedCount"`
+
+	// LessonCount 切成了几课。0 = 这个题库没有课
+	LessonCount *int `json:"lessonCount,omitempty"`
 
 	// QuestionCount 题目总数（不含停用的题，以下各项都是）
 	QuestionCount int `json:"questionCount"`
@@ -1629,8 +1641,15 @@ type DrillContext struct {
 	BookmarkedOnly *bool `json:"bookmarkedOnly,omitempty"`
 
 	// Count random 一轮的题数
-	Count *int             `json:"count,omitempty"`
-	Mode  DrillContextMode `json:"mode"`
+	Count *int `json:"count,omitempty"`
+
+	// FeaturedOnly 在其余条件之上再只留精选的题。不认得这个字段的客户端不会收到它（见 practicePool 参数）。
+	FeaturedOnly *bool `json:"featuredOnly,omitempty"`
+
+	// Lesson 按课练：集合就是归在这一课的题，值是课的 key。mode 仍是 domain，这时 tagIds 不参与取题 ——
+	// 它是这一课所在的考纲域，留给不认得 lesson 的客户端当退路。整个出处由 `GET /banks/{slug}/lessons` 的 practice 给。
+	Lesson *string          `json:"lesson,omitempty"`
+	Mode   DrillContextMode `json:"mode"`
 
 	// NoFrom 题号下限（year / pick）
 	NoFrom *int `json:"noFrom,omitempty"`
@@ -1791,6 +1810,9 @@ type Home struct {
 	// OpenSets 做到一半的几组题，最近做的在前。做完了的不列；没有记录时是空数组
 	OpenSets []OpenSet `json:"openSets"`
 
+	// PracticePool 现在练全部还是只练精选。只在请求带了 practicePool=true 时给
+	PracticePool *PracticePool `json:"practicePool,omitempty"`
+
 	// Reinforce 先补这几个。次序与 TopicMap.weakest 相同，只是列得更多
 	Reinforce HomeReinforce `json:"reinforce"`
 
@@ -1816,6 +1838,9 @@ type HomeHighlight struct {
 
 	// Offset 主按钮从 context 那批题的第几题开始（0 起）
 	Offset int `json:"offset"`
+
+	// PracticeCount context 那一批有几题
+	PracticeCount *int `json:"practiceCount,omitempty"`
 
 	// Reason 为什么是它。resume = 接着做；weak = 先补这一块；almost = 快拿稳了；new = 还没开始；
 	// size = 前几种都没有了，给题最多的。没见过的取值当作 size
@@ -1844,6 +1869,65 @@ type HomeReinforce struct {
 
 // HomeReinforceBasis 含义同 TopicMapWeakest.basis。没见过的取值当作 size
 type HomeReinforceBasis string
+
+// Lesson defines model for Lesson.
+type Lesson struct {
+	// AnsweredCount 做过几题
+	AnsweredCount int `json:"answeredCount"`
+
+	// CorrectCount 其中最近一次答对的
+	CorrectCount int `json:"correctCount"`
+
+	// FeaturedCount 其中精选几题
+	FeaturedCount int `json:"featuredCount"`
+
+	// Key 稳定标识，地址里用它
+	Key string `json:"key"`
+
+	// Practice 练这一课的出处，原样使用
+	Practice DrillContext `json:"practice"`
+
+	// PracticeCount practice 那一批有几题。只练精选而这一课没有精选时，practice 给的是这一课全部的题
+	PracticeCount int `json:"practiceCount"`
+
+	// PracticeOffset practice 里第一道没做过的是第几题（0 起）；都做过了为 0
+	PracticeOffset int `json:"practiceOffset"`
+
+	// QuestionCount 归在这一课的题数。0 = 考纲里有、题库里没有题
+	QuestionCount int `json:"questionCount"`
+
+	// Rate 对的占做过的百分之几（0–100，四舍五入）。没做过时缺省
+	Rate *int `json:"rate,omitempty"`
+
+	// Scope 这一课管什么、不管什么（已按请求语言挑好）
+	Scope string `json:"scope"`
+
+	// Services 讲到的服务
+	Services []string `json:"services"`
+
+	// Title 课名（已按请求语言挑好）
+	Title string `json:"title"`
+}
+
+// LessonDomain defines model for LessonDomain.
+type LessonDomain struct {
+	// Name 考纲域的名字（已按请求语言挑好）
+	Name string `json:"name"`
+
+	// Number 考纲域的编号
+	Number int          `json:"number"`
+	Tasks  []LessonTask `json:"tasks"`
+}
+
+// LessonTask defines model for LessonTask.
+type LessonTask struct {
+	// Code 考纲里的编号
+	Code    string   `json:"code"`
+	Lessons []Lesson `json:"lessons"`
+
+	// Name 这个任务的名字（已按请求语言挑好）
+	Name string `json:"name"`
+}
 
 // LockedUser defines model for LockedUser.
 type LockedUser struct {
@@ -1938,6 +2022,14 @@ type MyProfile struct {
 	Tier Tier `json:"tier"`
 }
 
+// MyQuestionState defines model for MyQuestionState.
+type MyQuestionState struct {
+	Bookmarked bool `json:"bookmarked"`
+
+	// LastCorrect 最近一次作答对不对；没做过时缺省
+	LastCorrect *bool `json:"lastCorrect,omitempty"`
+}
+
 // NewAdminUser defines model for NewAdminUser.
 type NewAdminUser struct {
 	// Email 本人用它登录，建好以后不能改
@@ -1975,6 +2067,9 @@ type OpenSet struct {
 
 	// LastAt 这一组里最近一次作答
 	LastAt time.Time `json:"lastAt"`
+
+	// LessonTitle 按课练时那一课的名字（已按请求语言挑好）
+	LessonTitle *string `json:"lessonTitle,omitempty"`
 
 	// Offset 接着做的位置（0 起）。会缩短的集合（做对就离开的）恒为 0，这时只看 total 还剩几题
 	Offset int `json:"offset"`
@@ -2096,6 +2191,18 @@ type PickedExplanation struct {
 // PickedExplanationSource defines model for PickedExplanation.Source.
 type PickedExplanationSource string
 
+// PracticePool 练全部的题还是只练精选
+type PracticePool struct {
+	// FeaturedCount 精选有几题。0 = 这个题库没挑过，界面不放开关
+	FeaturedCount int `json:"featuredCount"`
+
+	// FeaturedOnly 在这个题库里现在是不是只练精选：账号选了，而且这个题库挑过精选。没挑过的恒为 false
+	FeaturedOnly bool `json:"featuredOnly"`
+
+	// QuestionCount 全部有几题（不含停用的）
+	QuestionCount int `json:"questionCount"`
+}
+
 // Progress defines model for Progress.
 type Progress struct {
 	// AttemptCorrectCount 作答为对的次数（含重做）。练习正确率 = attemptCorrectCount / attemptCount。
@@ -2191,6 +2298,9 @@ type QuestionDetail struct {
 	// LastCorrect 我最近一次作答这题是否答对；没做过（或未登录）时缺省。列表据此打 ✓ / ✕
 	LastCorrect *bool `json:"lastCorrect,omitempty"`
 
+	// Lessons 这道题归在哪一课（main 为 true 的那一项，排在最前），以及另外沾边的课。没有课的题库、停用的题是空数组
+	Lessons *[]QuestionLesson `json:"lessons,omitempty"`
+
 	// Localized stem 是否为请求语言（Accept-Language 协商结果）的译文。
 	// **false 表示回退到了源语言原文** —— 与 `sourceLocale` 比对后决定是否标注
 	// 「本题暂无该语言版本」。请求源语言本身时同样是 false（那本就不是译文）。
@@ -2226,6 +2336,17 @@ type QuestionDetail struct {
 
 // QuestionDetailKind defines model for QuestionDetail.Kind.
 type QuestionDetailKind string
+
+// QuestionLesson defines model for QuestionLesson.
+type QuestionLesson struct {
+	Key string `json:"key"`
+
+	// Main true = 归在这一课；false = 只是沾边
+	Main bool `json:"main"`
+
+	// Title 课名（已按请求语言挑好）
+	Title string `json:"title"`
+}
 
 // QuestionPage defines model for QuestionPage.
 type QuestionPage struct {
@@ -2814,6 +2935,9 @@ type StudySession struct {
 // localized 为 false 表示 name 不是请求的语言，界面要标出来。
 // 没有多语言名字的标签（服务名等）name 就是 value，localized 为 true。
 type Tag struct {
+	// Aliases 同一样东西的别的叫法，按名字检索时也要认。只在题库的标签列表里给，没有就缺省
+	Aliases *[]string `json:"aliases,omitempty"`
+
 	// Cover 考点的封面。只有考点有，题库没给时缺省。
 	// 只在 /banks/{slug}/tags、题目详情、/me/home 的 openSets 里给，别处的标签不带。
 	Cover *TopicCover `json:"cover,omitempty"`
@@ -3182,6 +3306,9 @@ type TopicNextKind string
 
 // TopicPage defines model for TopicPage.
 type TopicPage struct {
+	// FeaturedCount 这个考点有几题是精选的
+	FeaturedCount *int `json:"featuredCount,omitempty"`
+
 	// GroupName 所属大类的名字（已按请求语言挑好）；不属于任何大类时缺省
 	GroupName *string `json:"groupName,omitempty"`
 
@@ -3190,6 +3317,10 @@ type TopicPage struct {
 
 	// Next 主按钮从哪里开始
 	Next TopicNext `json:"next"`
+
+	// PracticeMarks next.context 那一批每道题上次做得怎样，写法同 topic.marks：只练精选时只有精选的那些。
+	// 只练精选而这个考点一道精选都没有时，照旧是全部的题。只在请求带了 practicePool=true 时给
+	PracticeMarks *string `json:"practiceMarks,omitempty"`
 
 	// SharePercent 题库里百分之几的题考到它，留一位小数
 	SharePercent float32 `json:"sharePercent"`
@@ -3280,11 +3411,20 @@ type BankQuery = string
 // BookmarkedQuery defines model for BookmarkedQuery.
 type BookmarkedQuery = bool
 
+// FeaturedQuery defines model for FeaturedQuery.
+type FeaturedQuery = bool
+
+// LessonQuery defines model for LessonQuery.
+type LessonQuery = string
+
 // NoFromQuery defines model for NoFromQuery.
 type NoFromQuery = int
 
 // NoToQuery defines model for NoToQuery.
 type NoToQuery = int
+
+// PracticePoolQuery defines model for PracticePoolQuery.
+type PracticePoolQuery = bool
 
 // RetiredItemQuery defines model for RetiredItemQuery.
 type RetiredItemQuery = string
@@ -3406,8 +3546,14 @@ type ListQuestionsParams struct {
 	// RetiredItem 只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
 	// 停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
 	RetiredItem *RetiredItemQuery `form:"retiredItem,omitempty" json:"retiredItem,omitempty"`
-	Limit       *int              `form:"limit,omitempty" json:"limit,omitempty"`
-	Offset      *int              `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Lesson 只要归在这一课的题（`GET /banks/{slug}/lessons` 里的 key）。只是沾边的不算。没有这一课时一道题也没有
+	Lesson *LessonQuery `form:"lesson,omitempty" json:"lesson,omitempty"`
+
+	// Featured 只要精选的题。与其余条件取交集；随机时先只留精选、再打乱取前几题
+	Featured *FeaturedQuery `form:"featured,omitempty" json:"featured,omitempty"`
+	Limit    *int           `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset   *int           `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // ListQuestionsParamsMode defines parameters for ListQuestions.
@@ -3452,6 +3598,12 @@ type ListQuestionStatusesParams struct {
 	// RetiredItem 只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
 	// 停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
 	RetiredItem *RetiredItemQuery `form:"retiredItem,omitempty" json:"retiredItem,omitempty"`
+
+	// Lesson 只要归在这一课的题（`GET /banks/{slug}/lessons` 里的 key）。只是沾边的不算。没有这一课时一道题也没有
+	Lesson *LessonQuery `form:"lesson,omitempty" json:"lesson,omitempty"`
+
+	// Featured 只要精选的题。与其余条件取交集；随机时先只留精选、再打乱取前几题
+	Featured *FeaturedQuery `form:"featured,omitempty" json:"featured,omitempty"`
 
 	// WithRetired 把停用的题也放进 items（带 retired 标记，占着它原来的位置），其余各项给出自己在题目列表里的 offset。
 	// 合计与 firstUnseenOffset 不变：停用的题不计数。缺省时 items 里没有停用的题。
@@ -3500,6 +3652,12 @@ type SummarizeQuestionsParams struct {
 	// RetiredItem 只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
 	// 停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
 	RetiredItem *RetiredItemQuery `form:"retiredItem,omitempty" json:"retiredItem,omitempty"`
+
+	// Lesson 只要归在这一课的题（`GET /banks/{slug}/lessons` 里的 key）。只是沾边的不算。没有这一课时一道题也没有
+	Lesson *LessonQuery `form:"lesson,omitempty" json:"lesson,omitempty"`
+
+	// Featured 只要精选的题。与其余条件取交集；随机时先只留精选、再打乱取前几题
+	Featured *FeaturedQuery `form:"featured,omitempty" json:"featured,omitempty"`
 }
 
 // SummarizeQuestionsParamsMode defines parameters for SummarizeQuestions.
@@ -3513,6 +3671,13 @@ type ListBankTagsParams struct {
 
 // ListBankTagsParamsType defines parameters for ListBankTags.
 type ListBankTagsParamsType string
+
+// GetTopicParams defines parameters for GetTopic.
+type GetTopicParams struct {
+	// PracticePool true = 客户端认得精选：响应里的出处按账号现在的「只练精选」给，该带 featuredOnly 的带上，位置与题数按那一批算。
+	// 不带 = 出处里不会有 featuredOnly，位置与题数按全部的题算；只从精选里抽的那几轮随机也不列出来。
+	PracticePool *PracticePoolQuery `form:"practicePool,omitempty" json:"practicePool,omitempty"`
+}
 
 // GetMyActivityParams defines parameters for GetMyActivity.
 type GetMyActivityParams struct {
@@ -3532,6 +3697,21 @@ type ChooseMyBankJSONBody struct {
 type GetMyHomeParams struct {
 	// Bank 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库）
 	Bank *BankQuery `form:"bank,omitempty" json:"bank,omitempty"`
+
+	// PracticePool true = 客户端认得精选：响应里的出处按账号现在的「只练精选」给，该带 featuredOnly 的带上，位置与题数按那一批算。
+	// 不带 = 出处里不会有 featuredOnly，位置与题数按全部的题算；只从精选里抽的那几轮随机也不列出来。
+	PracticePool *PracticePoolQuery `form:"practicePool,omitempty" json:"practicePool,omitempty"`
+}
+
+// GetMyPracticePoolParams defines parameters for GetMyPracticePool.
+type GetMyPracticePoolParams struct {
+	// Bank 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库）
+	Bank *BankQuery `form:"bank,omitempty" json:"bank,omitempty"`
+}
+
+// ChooseMyPracticePoolJSONBody defines parameters for ChooseMyPracticePool.
+type ChooseMyPracticePoolJSONBody struct {
+	FeaturedOnly bool `json:"featuredOnly"`
 }
 
 // GetMyProgressParams defines parameters for GetMyProgress.
@@ -3543,8 +3723,12 @@ type GetMyProgressParams struct {
 // ListMyRandomRoundsParams defines parameters for ListMyRandomRounds.
 type ListMyRandomRoundsParams struct {
 	// Bank 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库）
-	Bank  *BankQuery `form:"bank,omitempty" json:"bank,omitempty"`
-	Limit *int       `form:"limit,omitempty" json:"limit,omitempty"`
+	Bank *BankQuery `form:"bank,omitempty" json:"bank,omitempty"`
+
+	// PracticePool true = 客户端认得精选：响应里的出处按账号现在的「只练精选」给，该带 featuredOnly 的带上，位置与题数按那一批算。
+	// 不带 = 出处里不会有 featuredOnly，位置与题数按全部的题算；只从精选里抽的那几轮随机也不列出来。
+	PracticePool *PracticePoolQuery `form:"practicePool,omitempty" json:"practicePool,omitempty"`
+	Limit        *int               `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // GetMyRecentParams defines parameters for GetMyRecent.
@@ -3577,6 +3761,12 @@ type GetMyTagStatsParamsType string
 type GetMyTopicMapParams struct {
 	// Bank 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库）
 	Bank *BankQuery `form:"bank,omitempty" json:"bank,omitempty"`
+}
+
+// GetQuestionParams defines parameters for GetQuestion.
+type GetQuestionParams struct {
+	// Mine false = 不带只属于本人的东西（bookmarked）。要把响应缓存起来的客户端用它，本人的另取 `GET /me/questions/{id}`。
+	Mine *bool `form:"mine,omitempty" json:"mine,omitempty"`
 }
 
 // UnlockAddressJSONRequestBody defines body for UnlockAddress for application/json ContentType.
@@ -3641,6 +3831,9 @@ type SetupPasswordJSONRequestBody = SetupPasswordRequest
 
 // ChooseMyBankJSONRequestBody defines body for ChooseMyBank for application/json ContentType.
 type ChooseMyBankJSONRequestBody ChooseMyBankJSONBody
+
+// ChooseMyPracticePoolJSONRequestBody defines body for ChooseMyPracticePool for application/json ContentType.
+type ChooseMyPracticePoolJSONRequestBody ChooseMyPracticePoolJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -3740,6 +3933,9 @@ type ServerInterface interface {
 	// 停用速查 —— 题库里用到的、已经停用或改了名字的东西
 	// (GET /banks/{slug}/currency)
 	GetBankCurrency(w http.ResponseWriter, r *http.Request, slug Slug)
+	// 课 —— 题库按考纲的任务切成一课一课
+	// (GET /banks/{slug}/lessons)
+	GetBankLessons(w http.ResponseWriter, r *http.Request, slug Slug)
 	// 题目列表（分页 + 标签筛选）
 	// (GET /banks/{slug}/questions)
 	ListQuestions(w http.ResponseWriter, r *http.Request, slug Slug, params ListQuestionsParams)
@@ -3760,7 +3956,7 @@ type ServerInterface interface {
 	ListTopics(w http.ResponseWriter, r *http.Request, slug Slug)
 	// 一个考点的页面要的全部内容
 	// (GET /banks/{slug}/topics/{tagId})
-	GetTopic(w http.ResponseWriter, r *http.Request, slug Slug, tagId int64)
+	GetTopic(w http.ResponseWriter, r *http.Request, slug Slug, tagId int64, params GetTopicParams)
 	// 我的档位
 	// (GET /me/access)
 	GetMyAccess(w http.ResponseWriter, r *http.Request)
@@ -3785,12 +3981,21 @@ type ServerInterface interface {
 	// 跨题库总览（今天 / 连续天数 / 累计）
 	// (GET /me/overview)
 	GetMyOverview(w http.ResponseWriter, r *http.Request)
+	// 练全部的题还是只练精选
+	// (GET /me/practice-pool)
+	GetMyPracticePool(w http.ResponseWriter, r *http.Request, params GetMyPracticePoolParams)
+	// 切换练全部还是只练精选
+	// (PUT /me/practice-pool)
+	ChooseMyPracticePool(w http.ResponseWriter, r *http.Request)
 	// 我的资料（「我的」页面）
 	// (GET /me/profile)
 	GetMyProfile(w http.ResponseWriter, r *http.Request)
 	// 我的学习进度总览
 	// (GET /me/progress)
 	GetMyProgress(w http.ResponseWriter, r *http.Request, params GetMyProgressParams)
+	// 一道题上只属于我的东西：收藏了没有、上次对错
+	// (GET /me/questions/{questionId})
+	GetMyQuestionState(w http.ResponseWriter, r *http.Request, questionId int64)
 	// 最近几轮随机
 	// (GET /me/random-rounds)
 	ListMyRandomRounds(w http.ResponseWriter, r *http.Request, params ListMyRandomRoundsParams)
@@ -3808,7 +4013,7 @@ type ServerInterface interface {
 	GetMyTopicMap(w http.ResponseWriter, r *http.Request, params GetMyTopicMapParams)
 	// 单题详情（题干 + 选项 + 各方答案主张 + 解析 + 标签）
 	// (GET /questions/{id})
-	GetQuestion(w http.ResponseWriter, r *http.Request, id int64)
+	GetQuestion(w http.ResponseWriter, r *http.Request, id int64, params GetQuestionParams)
 	// 术语详情：释义 + 出题历史
 	// (GET /terms/{id})
 	GetTerm(w http.ResponseWriter, r *http.Request, id int64)
@@ -4010,6 +4215,12 @@ func (_ Unimplemented) GetBankCurrency(w http.ResponseWriter, r *http.Request, s
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// 课 —— 题库按考纲的任务切成一课一课
+// (GET /banks/{slug}/lessons)
+func (_ Unimplemented) GetBankLessons(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // 题目列表（分页 + 标签筛选）
 // (GET /banks/{slug}/questions)
 func (_ Unimplemented) ListQuestions(w http.ResponseWriter, r *http.Request, slug Slug, params ListQuestionsParams) {
@@ -4048,7 +4259,7 @@ func (_ Unimplemented) ListTopics(w http.ResponseWriter, r *http.Request, slug S
 
 // 一个考点的页面要的全部内容
 // (GET /banks/{slug}/topics/{tagId})
-func (_ Unimplemented) GetTopic(w http.ResponseWriter, r *http.Request, slug Slug, tagId int64) {
+func (_ Unimplemented) GetTopic(w http.ResponseWriter, r *http.Request, slug Slug, tagId int64, params GetTopicParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4100,6 +4311,18 @@ func (_ Unimplemented) GetMyOverview(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// 练全部的题还是只练精选
+// (GET /me/practice-pool)
+func (_ Unimplemented) GetMyPracticePool(w http.ResponseWriter, r *http.Request, params GetMyPracticePoolParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 切换练全部还是只练精选
+// (PUT /me/practice-pool)
+func (_ Unimplemented) ChooseMyPracticePool(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // 我的资料（「我的」页面）
 // (GET /me/profile)
 func (_ Unimplemented) GetMyProfile(w http.ResponseWriter, r *http.Request) {
@@ -4109,6 +4332,12 @@ func (_ Unimplemented) GetMyProfile(w http.ResponseWriter, r *http.Request) {
 // 我的学习进度总览
 // (GET /me/progress)
 func (_ Unimplemented) GetMyProgress(w http.ResponseWriter, r *http.Request, params GetMyProgressParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 一道题上只属于我的东西：收藏了没有、上次对错
+// (GET /me/questions/{questionId})
+func (_ Unimplemented) GetMyQuestionState(w http.ResponseWriter, r *http.Request, questionId int64) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4144,7 +4373,7 @@ func (_ Unimplemented) GetMyTopicMap(w http.ResponseWriter, r *http.Request, par
 
 // 单题详情（题干 + 选项 + 各方答案主张 + 解析 + 标签）
 // (GET /questions/{id})
-func (_ Unimplemented) GetQuestion(w http.ResponseWriter, r *http.Request, id int64) {
+func (_ Unimplemented) GetQuestion(w http.ResponseWriter, r *http.Request, id int64, params GetQuestionParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4865,6 +5094,38 @@ func (siw *ServerInterfaceWrapper) GetBankCurrency(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetBankLessons operation middleware
+func (siw *ServerInterfaceWrapper) GetBankLessons(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBankLessons(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListQuestions operation middleware
 func (siw *ServerInterfaceWrapper) ListQuestions(w http.ResponseWriter, r *http.Request) {
 
@@ -5067,6 +5328,32 @@ func (siw *ServerInterfaceWrapper) ListQuestions(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "retiredItem"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "retiredItem", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "lesson" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "lesson", r.URL.Query(), &params.Lesson, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "lesson"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lesson", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "featured" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "featured", r.URL.Query(), &params.Featured, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "featured"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "featured", Err: err})
 		}
 		return
 	}
@@ -5301,6 +5588,32 @@ func (siw *ServerInterfaceWrapper) ListQuestionStatuses(w http.ResponseWriter, r
 		return
 	}
 
+	// ------------- Optional query parameter "lesson" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "lesson", r.URL.Query(), &params.Lesson, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "lesson"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lesson", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "featured" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "featured", r.URL.Query(), &params.Featured, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "featured"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "featured", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "withRetired" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "withRetired", r.URL.Query(), &params.WithRetired, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
@@ -5518,6 +5831,32 @@ func (siw *ServerInterfaceWrapper) SummarizeQuestions(w http.ResponseWriter, r *
 		return
 	}
 
+	// ------------- Optional query parameter "lesson" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "lesson", r.URL.Query(), &params.Lesson, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "lesson"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lesson", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "featured" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "featured", r.URL.Query(), &params.Featured, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "featured"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "featured", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SummarizeQuestions(w, r, slug, params)
 	}))
@@ -5671,8 +6010,24 @@ func (siw *ServerInterfaceWrapper) GetTopic(w http.ResponseWriter, r *http.Reque
 
 	r = r.WithContext(ctx)
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetTopicParams
+
+	// ------------- Optional query parameter "practicePool" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "practicePool", r.URL.Query(), &params.PracticePool, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "practicePool"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "practicePool", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetTopic(w, r, slug, tagId)
+		siw.Handler.GetTopic(w, r, slug, tagId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5886,6 +6241,19 @@ func (siw *ServerInterfaceWrapper) GetMyHome(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// ------------- Optional query parameter "practicePool" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "practicePool", r.URL.Query(), &params.PracticePool, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "practicePool"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "practicePool", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMyHome(w, r, params)
 	}))
@@ -5908,6 +6276,65 @@ func (siw *ServerInterfaceWrapper) GetMyOverview(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMyOverview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyPracticePool operation middleware
+func (siw *ServerInterfaceWrapper) GetMyPracticePool(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMyPracticePoolParams
+
+	// ------------- Optional query parameter "bank" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bank", r.URL.Query(), &params.Bank, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bank"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bank", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyPracticePool(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChooseMyPracticePool operation middleware
+func (siw *ServerInterfaceWrapper) ChooseMyPracticePool(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChooseMyPracticePool(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5976,6 +6403,38 @@ func (siw *ServerInterfaceWrapper) GetMyProgress(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyQuestionState operation middleware
+func (siw *ServerInterfaceWrapper) GetMyQuestionState(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "questionId" -------------
+	var questionId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "questionId", chi.URLParam(r, "questionId"), &questionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "questionId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyQuestionState(w, r, questionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMyRandomRounds operation middleware
 func (siw *ServerInterfaceWrapper) ListMyRandomRounds(w http.ResponseWriter, r *http.Request) {
 
@@ -6000,6 +6459,19 @@ func (siw *ServerInterfaceWrapper) ListMyRandomRounds(w http.ResponseWriter, r *
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bank"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bank", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "practicePool" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "practicePool", r.URL.Query(), &params.PracticePool, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "practicePool"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "practicePool", Err: err})
 		}
 		return
 	}
@@ -6231,8 +6703,24 @@ func (siw *ServerInterfaceWrapper) GetQuestion(w http.ResponseWriter, r *http.Re
 
 	r = r.WithContext(ctx)
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetQuestionParams
+
+	// ------------- Optional query parameter "mine" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mine", r.URL.Query(), &params.Mine, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mine"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mine", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetQuestion(w, r, id)
+		siw.Handler.GetQuestion(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6484,6 +6972,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/banks/{slug}/currency", wrapper.GetBankCurrency)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/banks/{slug}/lessons", wrapper.GetBankLessons)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/banks/{slug}/questions", wrapper.ListQuestions)
 	})
 	r.Group(func(r chi.Router) {
@@ -6529,10 +7020,19 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/me/overview", wrapper.GetMyOverview)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/practice-pool", wrapper.GetMyPracticePool)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/me/practice-pool", wrapper.ChooseMyPracticePool)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/profile", wrapper.GetMyProfile)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/progress", wrapper.GetMyProgress)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/questions/{questionId}", wrapper.GetMyQuestionState)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/random-rounds", wrapper.ListMyRandomRounds)
@@ -8538,6 +9038,42 @@ func (response GetBankCurrency404JSONResponse) VisitGetBankCurrencyResponse(w ht
 	return err
 }
 
+type GetBankLessonsRequestObject struct {
+	Slug Slug `json:"slug"`
+}
+
+type GetBankLessonsResponseObject interface {
+	VisitGetBankLessonsResponse(w http.ResponseWriter) error
+}
+
+type GetBankLessons200JSONResponse BankLessons
+
+func (response GetBankLessons200JSONResponse) VisitGetBankLessonsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBankLessons404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetBankLessons404JSONResponse) VisitGetBankLessonsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListQuestionsRequestObject struct {
 	Slug   Slug `json:"slug"`
 	Params ListQuestionsParams
@@ -8759,8 +9295,9 @@ func (response ListTopics404JSONResponse) VisitListTopicsResponse(w http.Respons
 }
 
 type GetTopicRequestObject struct {
-	Slug  Slug  `json:"slug"`
-	TagId int64 `json:"tagId"`
+	Slug   Slug  `json:"slug"`
+	TagId  int64 `json:"tagId"`
+	Params GetTopicParams
 }
 
 type GetTopicResponseObject interface {
@@ -9034,6 +9571,58 @@ func (response GetMyOverview200JSONResponse) VisitGetMyOverviewResponse(w http.R
 	return err
 }
 
+type GetMyPracticePoolRequestObject struct {
+	Params GetMyPracticePoolParams
+}
+
+type GetMyPracticePoolResponseObject interface {
+	VisitGetMyPracticePoolResponse(w http.ResponseWriter) error
+}
+
+type GetMyPracticePool200JSONResponse PracticePool
+
+func (response GetMyPracticePool200JSONResponse) VisitGetMyPracticePoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPracticePool404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMyPracticePool404JSONResponse) VisitGetMyPracticePoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChooseMyPracticePoolRequestObject struct {
+	Body *ChooseMyPracticePoolJSONRequestBody
+}
+
+type ChooseMyPracticePoolResponseObject interface {
+	VisitChooseMyPracticePoolResponse(w http.ResponseWriter) error
+}
+
+type ChooseMyPracticePool204Response struct {
+}
+
+func (response ChooseMyPracticePool204Response) VisitChooseMyPracticePoolResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
 type GetMyProfileRequestObject struct {
 }
 
@@ -9080,6 +9669,42 @@ func (response GetMyProgress200JSONResponse) VisitGetMyProgressResponse(w http.R
 type GetMyProgress404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response GetMyProgress404JSONResponse) VisitGetMyProgressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyQuestionStateRequestObject struct {
+	QuestionId int64 `json:"questionId"`
+}
+
+type GetMyQuestionStateResponseObject interface {
+	VisitGetMyQuestionStateResponse(w http.ResponseWriter) error
+}
+
+type GetMyQuestionState200JSONResponse MyQuestionState
+
+func (response GetMyQuestionState200JSONResponse) VisitGetMyQuestionStateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyQuestionState404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMyQuestionState404JSONResponse) VisitGetMyQuestionStateResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -9258,7 +9883,8 @@ func (response GetMyTopicMap404JSONResponse) VisitGetMyTopicMapResponse(w http.R
 }
 
 type GetQuestionRequestObject struct {
-	Id int64 `json:"id"`
+	Id     int64 `json:"id"`
+	Params GetQuestionParams
 }
 
 type GetQuestionResponseObject interface {
@@ -9427,6 +10053,9 @@ type StrictServerInterface interface {
 	// 停用速查 —— 题库里用到的、已经停用或改了名字的东西
 	// (GET /banks/{slug}/currency)
 	GetBankCurrency(ctx context.Context, request GetBankCurrencyRequestObject) (GetBankCurrencyResponseObject, error)
+	// 课 —— 题库按考纲的任务切成一课一课
+	// (GET /banks/{slug}/lessons)
+	GetBankLessons(ctx context.Context, request GetBankLessonsRequestObject) (GetBankLessonsResponseObject, error)
 	// 题目列表（分页 + 标签筛选）
 	// (GET /banks/{slug}/questions)
 	ListQuestions(ctx context.Context, request ListQuestionsRequestObject) (ListQuestionsResponseObject, error)
@@ -9472,12 +10101,21 @@ type StrictServerInterface interface {
 	// 跨题库总览（今天 / 连续天数 / 累计）
 	// (GET /me/overview)
 	GetMyOverview(ctx context.Context, request GetMyOverviewRequestObject) (GetMyOverviewResponseObject, error)
+	// 练全部的题还是只练精选
+	// (GET /me/practice-pool)
+	GetMyPracticePool(ctx context.Context, request GetMyPracticePoolRequestObject) (GetMyPracticePoolResponseObject, error)
+	// 切换练全部还是只练精选
+	// (PUT /me/practice-pool)
+	ChooseMyPracticePool(ctx context.Context, request ChooseMyPracticePoolRequestObject) (ChooseMyPracticePoolResponseObject, error)
 	// 我的资料（「我的」页面）
 	// (GET /me/profile)
 	GetMyProfile(ctx context.Context, request GetMyProfileRequestObject) (GetMyProfileResponseObject, error)
 	// 我的学习进度总览
 	// (GET /me/progress)
 	GetMyProgress(ctx context.Context, request GetMyProgressRequestObject) (GetMyProgressResponseObject, error)
+	// 一道题上只属于我的东西：收藏了没有、上次对错
+	// (GET /me/questions/{questionId})
+	GetMyQuestionState(ctx context.Context, request GetMyQuestionStateRequestObject) (GetMyQuestionStateResponseObject, error)
 	// 最近几轮随机
 	// (GET /me/random-rounds)
 	ListMyRandomRounds(ctx context.Context, request ListMyRandomRoundsRequestObject) (ListMyRandomRoundsResponseObject, error)
@@ -10454,6 +11092,32 @@ func (sh *strictHandler) GetBankCurrency(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetBankLessons operation middleware
+func (sh *strictHandler) GetBankLessons(w http.ResponseWriter, r *http.Request, slug Slug) {
+	var request GetBankLessonsRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBankLessons(ctx, request.(GetBankLessonsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBankLessons")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBankLessonsResponseObject); ok {
+		if err := validResponse.VisitGetBankLessonsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListQuestions operation middleware
 func (sh *strictHandler) ListQuestions(w http.ResponseWriter, r *http.Request, slug Slug, params ListQuestionsParams) {
 	var request ListQuestionsRequestObject
@@ -10615,11 +11279,12 @@ func (sh *strictHandler) ListTopics(w http.ResponseWriter, r *http.Request, slug
 }
 
 // GetTopic operation middleware
-func (sh *strictHandler) GetTopic(w http.ResponseWriter, r *http.Request, slug Slug, tagId int64) {
+func (sh *strictHandler) GetTopic(w http.ResponseWriter, r *http.Request, slug Slug, tagId int64, params GetTopicParams) {
 	var request GetTopicRequestObject
 
 	request.Slug = slug
 	request.TagId = tagId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetTopic(ctx, request.(GetTopicRequestObject))
@@ -10848,6 +11513,63 @@ func (sh *strictHandler) GetMyOverview(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetMyPracticePool operation middleware
+func (sh *strictHandler) GetMyPracticePool(w http.ResponseWriter, r *http.Request, params GetMyPracticePoolParams) {
+	var request GetMyPracticePoolRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyPracticePool(ctx, request.(GetMyPracticePoolRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyPracticePool")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyPracticePoolResponseObject); ok {
+		if err := validResponse.VisitGetMyPracticePoolResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChooseMyPracticePool operation middleware
+func (sh *strictHandler) ChooseMyPracticePool(w http.ResponseWriter, r *http.Request) {
+	var request ChooseMyPracticePoolRequestObject
+
+	var body ChooseMyPracticePoolJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ChooseMyPracticePool(ctx, request.(ChooseMyPracticePoolRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChooseMyPracticePool")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChooseMyPracticePoolResponseObject); ok {
+		if err := validResponse.VisitChooseMyPracticePoolResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMyProfile operation middleware
 func (sh *strictHandler) GetMyProfile(w http.ResponseWriter, r *http.Request) {
 	var request GetMyProfileRequestObject
@@ -10891,6 +11613,32 @@ func (sh *strictHandler) GetMyProgress(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMyProgressResponseObject); ok {
 		if err := validResponse.VisitGetMyProgressResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyQuestionState operation middleware
+func (sh *strictHandler) GetMyQuestionState(w http.ResponseWriter, r *http.Request, questionId int64) {
+	var request GetMyQuestionStateRequestObject
+
+	request.QuestionId = questionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyQuestionState(ctx, request.(GetMyQuestionStateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyQuestionState")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyQuestionStateResponseObject); ok {
+		if err := validResponse.VisitGetMyQuestionStateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -11029,10 +11777,11 @@ func (sh *strictHandler) GetMyTopicMap(w http.ResponseWriter, r *http.Request, p
 }
 
 // GetQuestion operation middleware
-func (sh *strictHandler) GetQuestion(w http.ResponseWriter, r *http.Request, id int64) {
+func (sh *strictHandler) GetQuestion(w http.ResponseWriter, r *http.Request, id int64, params GetQuestionParams) {
 	var request GetQuestionRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetQuestion(ctx, request.(GetQuestionRequestObject))

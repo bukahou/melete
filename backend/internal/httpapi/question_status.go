@@ -29,6 +29,7 @@ func (s *Server) ListQuestionStatuses(ctx context.Context, req api.ListQuestionS
 		Contested: deref(p.Contested), Bookmarked: deref(p.Bookmarked),
 		Mode: string(deref(p.Mode)), Session: p.Session,
 		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take), RetiredItem: deref(p.RetiredItem),
+		Lesson: deref(p.Lesson), Featured: deref(p.Featured),
 	}.filter(accountID)
 	f.WithRetired = deref(p.WithRetired)
 	set, err := s.questions.ListStatuses(ctx, b.ID, f)

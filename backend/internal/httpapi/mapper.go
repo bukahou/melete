@@ -114,6 +114,7 @@ func toAPIBankDetail(b *bank.Bank, s *bank.Stats) api.BankDetail {
 		Stats: api.BankStats{
 			QuestionCount:  s.QuestionCount,
 			RetiredCount:   &s.RetiredCount,
+			LessonCount:    &s.LessonCount,
 			EnrichedCount:  s.EnrichedCount,
 			ContestedCount: s.ContestedCount,
 			Sessions:       toAPISessions(s.Sessions),
@@ -161,6 +162,9 @@ func toAPIBankTag(t bank.Tag, locale string) api.Tag {
 	count := t.QuestionCount
 	out := toAPITag(t.ID, t.Type, t.Value, t.I18n, locale)
 	out.QuestionCount = &count
+	if len(t.Aliases) > 0 {
+		out.Aliases = &t.Aliases
+	}
 	return out
 }
 

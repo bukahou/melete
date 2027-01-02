@@ -22,6 +22,7 @@ type Stats struct {
 	QuestionCount int `db:"question_count"`
 	// RetiredCount 停用的题数（见 currency 包）；不在 QuestionCount 里
 	RetiredCount   int `db:"retired_count"`
+	LessonCount    int `db:"lesson_count"`
 	EnrichedCount  int `db:"enriched_count"`
 	ContestedCount int `db:"contested_count"`
 	// Sessions 各套卷子（P9 4.1）。单套题库只有一项、Session 为空串。
@@ -45,4 +46,6 @@ type Tag struct {
 	Value         string  `db:"value"`
 	I18n          *string `db:"i18n"`
 	QuestionCount int     `db:"question_count"`
+	// Aliases 同一样东西的别的叫法，检索时也认
+	Aliases []string `db:"-"`
 }

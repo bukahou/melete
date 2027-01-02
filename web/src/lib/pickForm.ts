@@ -7,6 +7,7 @@ import type { DrillContext } from "./claims";
  *   d    另一组标签，写法同 t：两组之间取交集。只选了考点或只选了考纲域时只有 t
  *   r    范围："" 全部 / "s:<session>" 一套卷子 / "n:<from>-<to>" 一段题号
  *   seed 打乱顺序（可选）
+ *   f    1 = 只要精选的。页面按账号现在的选择给，⛔ 不写进自选条件页的地址
  *
  * 列表（list 路由）、页面初始状态、从做题页返回都用这一处 ——
  *   各解析一份的话，列表里看到的与点进去做的就可能是两个集合，而且不报错。
@@ -28,6 +29,7 @@ export function pickContextFromForm(q: URLSearchParams): DrillContext {
   if (m) Object.assign(ctx, { session: "", noFrom: Number(m[1]), noTo: Number(m[2]) });
   const seed = Number(q.get("seed"));
   if (q.get("seed") && Number.isInteger(seed) && seed >= 0) ctx.seed = seed;
+  if (q.get("f") === "1") ctx.featuredOnly = true;
   return ctx;
 }
 

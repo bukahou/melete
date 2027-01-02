@@ -19,13 +19,12 @@ func TestBookmarkIntegration(t *testing.T) {
 
 	is := func(step, who string, want bool) {
 		t.Helper()
-		var got bool
-		var err error
-		if who == "me" {
-			got, err = svc.IsBookmarked(ctx, me, q)
-		} else {
-			got, err = svc.IsBookmarked(ctx, other, q)
+		account := me
+		if who != "me" {
+			account = other
 		}
+		state, err := svc.LoadQuestionState(ctx, account, q)
+		got := state.Bookmarked
 		if err != nil || got != want {
 			t.Fatalf("%s: 得到 %v（%v），期望 %v", step, got, err, want)
 		}

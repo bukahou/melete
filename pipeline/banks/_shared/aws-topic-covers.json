@@ -1,13 +1,13 @@
 {
-  "_note": "考点的封面。一组里的考点同一个颜色（hue 是 oklch 的色相，0~359）；每个考点写用哪种画法（画法按几何样子起名，由网页实现）。写成 {\"same_as\": \"另一个考点\"} 的是同一样东西的另一个叫法，用同一张封面。画面里的随机部分由考点名算出来的种子定；要换一张，写 {\"motif\": \"…\", \"seed\": 数字}。",
+  "_note": "考点的封面。一组里的考点同一个颜色（hue 是 oklch 的色相，0~359）；每个考点写用哪种画法（画法按几何样子起名，由网页实现）。只写规范名，别的叫法在 aws-topic-aliases.json。画面里的随机部分由考点名算出来的种子定；要换一张，写 {\"motif\": \"…\", \"seed\": 数字}。",
   "groups": [
     {"hue": 262, "topics": {
       "General": "swirl"
     }},
     {"hue": 48, "topics": {
-      "EC2": "blocks", "EC2 Auto Scaling": {"same_as": "Auto Scaling"}, "Auto Scaling": "ramp",
+      "EC2": "blocks", "Auto Scaling": "ramp",
       "Application Auto Scaling": "stacks", "EC2 Image Builder": "steps", "EC2 Instance Connect": "cable",
-      "Elastic IP": "radar", "Lambda": "strokes", "Lambda@Edge": "orbits", "AWS Batch": {"same_as": "Batch"},
+      "Elastic IP": "radar", "Lambda": "strokes", "Lambda@Edge": "orbits",
       "Batch": "halftone", "Elastic Beanstalk": "mound", "Lightsail": "curtain", "Outposts": "pillars",
       "Local Zones": "globe", "Compute Optimizer": "sliders", "SAM": "hatch", "App Runner": "floaters",
       "Launch Wizard": "burst"
@@ -17,9 +17,9 @@
       "App2Container": "fort", "App Mesh": "chords"
     }},
     {"hue": 156, "topics": {
-      "S3": "fountain", "S3 Glacier": "snowflake", "S3 Storage Lens": {"same_as": "Storage Lens"},
+      "S3": "fountain", "S3 Glacier": "snowflake",
       "Storage Lens": "lens", "Multi-Region Access Points": "globe", "EBS": "platters", "EFS": "cascade",
-      "FSx": "sheets", "Storage Gateway": "archway", "AWS Backup": {"same_as": "Backup"}, "Backup": "swirl",
+      "FSx": "sheets", "Storage Gateway": "archway", "Backup": "swirl",
       "Data Lifecycle Manager": "exchange", "Elastic Disaster Recovery": "bridge"
     }},
     {"hue": 262, "topics": {
@@ -30,21 +30,20 @@
     }},
     {"hue": 296, "topics": {
       "VPC": "fort", "VPC Flow Logs": "text-rows", "VPC Lattice": "hatch", "Internet Gateway": "archway",
-      "NAT": {"same_as": "NAT Gateway"}, "NAT Gateway": "slit", "Transit Gateway": "chords",
+      "NAT Gateway": "slit", "Transit Gateway": "chords",
       "Direct Connect": "cable", "VPN": "exchange", "Site-to-Site VPN": "bore", "Client VPN": "relay",
       "PrivateLink": "bridge", "Route 53": "branches", "Route 53 Resolver": "lens", "CloudFront": "globe",
-      "Global Accelerator": "orbits", "ELB": "funnel", "Elastic Load Balancing": {"same_as": "ELB"},
-      "ALB": "trident", "Application Load Balancer": {"same_as": "ALB"}, "NLB": "comb",
-      "Network Load Balancer": {"same_as": "NLB"}, "GWLB": {"same_as": "Gateway Load Balancer"},
+      "Global Accelerator": "orbits", "ELB": "funnel",
+      "ALB": "trident", "NLB": "comb",
       "Gateway Load Balancer": "loom", "Network Manager": "radial-tree", "API Gateway": "gate"
     }},
     {"hue": 20, "topics": {
       "IAM": "fingerprint", "IAM Identity Center": "relay", "IAM Roles Anywhere": "orbits",
-      "SSO": {"same_as": "IAM Identity Center"}, "STS": "exchange", "Cognito": "overlap",
+      "STS": "exchange", "Cognito": "overlap",
       "Directory Service": "radial-tree", "AD Connector": "bridge", "Managed Microsoft AD": "wheel",
-      "RAM": {"same_as": "Resource Access Manager"}, "Resource Access Manager": "burst", "KMS": "rosette",
-      "CloudHSM": "sheets", "ACM": "seal", "Certificate Manager": {"same_as": "ACM"},
-      "AWS Private CA": {"same_as": "Private CA"}, "Private CA": "branches", "Secrets Manager": "knot",
+      "Resource Access Manager": "burst", "KMS": "rosette",
+      "CloudHSM": "sheets", "ACM": "seal",
+      "Private CA": "branches", "Secrets Manager": "knot",
       "WAF": "bricks", "Shield": "dome", "Firewall Manager": "hatch", "Network Firewall": "fort",
       "GuardDuty": "radar", "Inspector": "scanline", "Macie": "lens", "Detective": "chords",
       "Security Hub": "honeycomb", "Security Lake": "ripples", "Audit Manager": "text-rows"
@@ -60,17 +59,17 @@
     {"hue": 84, "topics": {
       "Athena": "text-rows", "Glue": "hatch", "EMR": "honeycomb", "Kinesis": "streams",
       "Kinesis Data Streams": "trail", "Kinesis Data Firehose": "uplift",
-      "Data Firehose": {"same_as": "Kinesis Data Firehose"}, "Kinesis Video Streams": "curtain",
-      "Managed Service for Apache Flink": "loom", "MSK": "conveyor", "OpenSearch": {"same_as": "OpenSearch Service"},
+      "Kinesis Video Streams": "curtain",
+      "Managed Service for Apache Flink": "loom", "MSK": "conveyor",
       "OpenSearch Service": "lens", "QuickSight": "sunburst", "Lake Formation": "ripples", "Data Pipeline": "layers"
     }},
     {"hue": 346, "topics": {
       "SQS": "conveyor", "SNS": "burst", "EventBridge": "loom", "Step Functions": "layers", "Amazon MQ": "comb",
-      "MQ": {"same_as": "Amazon MQ"}, "AppFlow": "streams"
+      "AppFlow": "streams"
     }},
     {"hue": 126, "topics": {
-      "DMS": "bridge", "Database Migration Service": {"same_as": "DMS"},
-      "SCT": {"same_as": "Schema Conversion Tool"}, "Schema Conversion Tool": "knot", "DataSync": "exchange",
+      "DMS": "bridge",
+      "Schema Conversion Tool": "knot", "DataSync": "exchange",
       "Transfer Family": "uplift", "Snowball": "snowflake", "Snowball Edge": "honeycomb", "Snowcone": "mound",
       "Application Migration Service": "ramp", "Server Migration Service": "steps",
       "Application Discovery Service": "radar", "Migration Hub": "wheel", "Migration Evaluator": "dials",
@@ -86,7 +85,7 @@
       "Forecast": "ramp", "Contact Lens": "radar"
     }},
     {"hue": 104, "topics": {
-      "AWS Budgets": {"same_as": "Budgets"}, "Budgets": "dials", "Cost Explorer": "sunburst",
+      "Budgets": "dials", "Cost Explorer": "sunburst",
       "Cost Anomaly Detection": "radar", "Cost and Usage Report": "text-rows", "Savings Plans": "swirl",
       "Pricing Calculator": "sliders", "Marketplace": "halftone"
     }},
@@ -94,7 +93,7 @@
       "Amplify": "ramp", "AppSync": "chords", "Pinpoint": "burst"
     }},
     {"hue": 66, "topics": {
-      "Amazon Connect": {"same_as": "Connect"}, "Connect": "relay", "SES": "uplift", "WorkSpaces": "floaters",
+      "Connect": "relay", "SES": "uplift", "WorkSpaces": "floaters",
       "AppStream 2.0": "streams", "WorkLink": "bridge"
     }},
     {"hue": 142, "topics": {

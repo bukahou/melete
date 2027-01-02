@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { listQuestions } from "@/lib/api";
 import type { DrillContext, Tag } from "@/lib/claims";
-import { drillHref, listParams, type Via } from "@/lib/drillSpec";
+import { drillHref, listParams, randomStartHref, type Via } from "@/lib/drillSpec";
 import { questionLabel } from "@/lib/questionSet";
 import { loadRound } from "@/lib/round";
 import { RoundCells } from "./RoundPanel";
@@ -23,7 +23,7 @@ export async function RoundSummary({ slug, context, via, label, tags }: { slug: 
   // 题太多时只有前一页的题，列出来会让人以为只错了这些
   const wrong = round.cells ? page.items.map((q, i) => ({ q, i })).filter(({ q }) => q.lastCorrect === false) : [];
   const again = context.mode === "random"
-    ? `/banks/${slug}/practice/random/start?n=${context.count ?? 10}` // 再来一轮 = 换一批题
+    ? randomStartHref(slug, context.count ?? 10, context.featuredOnly) // 再来一轮 = 换一批题
     : drillHref(slug, context, { via });
 
   return (

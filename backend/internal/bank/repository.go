@@ -57,6 +57,7 @@ func (r *mysqlRepository) LoadStats(ctx context.Context, bankID int64) (*Stats, 
 		SELECT
 		  COUNT(*) AS question_count,
 		  (SELECT COUNT(*) FROM question r WHERE r.bank_id = ? AND NOT (`+currency.Counted("r")+`)) AS retired_count,
+		  (SELECT COUNT(*) FROM lesson l WHERE l.bank_id = ?) AS lesson_count,
 		  COALESCE(SUM(EXISTS(
 		    SELECT 1 FROM explanation e WHERE e.question_id = q.id
 		  )), 0) AS enriched_count,
@@ -67,7 +68,7 @@ func (r *mysqlRepository) LoadStats(ctx context.Context, bankID int64) (*Stats, 
 		    WHERE bl.question_id = q.id AND bl.source = 'bank_label'
 		      AND bl.answer <> cv.answer
 		  )), 0) AS contested_count
-		FROM question q WHERE q.bank_id = ? AND `+currency.Counted("q"), bankID, bankID)
+		FROM question q WHERE q.bank_id = ? AND `+currency.Counted("q"), bankID, bankID, bankID)
 	if err != nil {
 		return nil, fmt.Errorf("统计题库 %d: %w", bankID, err)
 	}
@@ -98,6 +99,23 @@ func (r *mysqlRepository) ListTags(ctx context.Context, bankID int64, tagType st
 	tags := []Tag{}
 	if err := r.db.SelectContext(ctx, &tags, query, args...); err != nil {
 		return nil, fmt.Errorf("查询题库 %d 的标签: %w", bankID, err)
+	}
+	var aliases []struct {
+		Of   int64  `db:"merged_into"`
+		Name string `db:"value"`
+	}
+	if err := r.db.SelectContext(ctx, &aliases, `
+		SELECT merged_into, value FROM tag WHERE bank_id = ? AND merged_into IS NOT NULL ORDER BY value`, bankID); err != nil {
+		return nil, fmt.Errorf("查询题库 %d 标签的别名: %w", bankID, err)
+	}
+	at := make(map[int64]int, len(tags))
+	for i, t := range tags {
+		at[t.ID] = i
+	}
+	for _, a := range aliases {
+		if i, ok := at[a.Of]; ok {
+			tags[i].Aliases = append(tags[i].Aliases, a.Name)
+		}
 	}
 	return tags, nil
 }

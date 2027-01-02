@@ -23,6 +23,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/glossary"
 	"github.com/bukahou/melete/backend/internal/httpauth"
 	"github.com/bukahou/melete/backend/internal/httplocale"
+	"github.com/bukahou/melete/backend/internal/lesson"
 	"github.com/bukahou/melete/backend/internal/question"
 	"github.com/bukahou/melete/backend/internal/study"
 	"github.com/bukahou/melete/backend/internal/userid"
@@ -35,6 +36,7 @@ type Server struct {
 	studies   study.Service
 	glossary  glossary.Service
 	currency  currency.Service
+	lessons   lesson.Service
 	// access 决定「谁能看哪个题库、谁能改谁的档位」（P9 #27）。所有题库相关端点第一步都经过它（见 access.go）。
 	access access.Service
 	// auth 是登录与会话的唯一入口
@@ -48,12 +50,12 @@ type Server struct {
 
 func NewServer(
 	banks bank.Service, questions question.Service, studies study.Service, glossarySvc glossary.Service,
-	currencySvc currency.Service,
+	currencySvc currency.Service, lessonSvc lesson.Service,
 	accessSvc access.Service, authSvc *auth.Service, credentialsSvc *credentials.Service,
 	adminSvc *accountadmin.Service, log *slog.Logger,
 ) *Server {
 	return &Server{
-		banks: banks, questions: questions, studies: studies, glossary: glossarySvc, currency: currencySvc, access: accessSvc,
+		banks: banks, questions: questions, studies: studies, glossary: glossarySvc, currency: currencySvc, lessons: lessonSvc, access: accessSvc,
 		auth: authSvc, credentials: credentialsSvc, accountAdmin: adminSvc, log: log,
 	}
 }
@@ -159,6 +161,7 @@ func (s *Server) ListQuestions(ctx context.Context, req api.ListQuestionsRequest
 		Contested: deref(p.Contested), Bookmarked: deref(p.Bookmarked),
 		Mode: string(deref(p.Mode)), Session: p.Session,
 		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take), RetiredItem: deref(p.RetiredItem),
+		Lesson: deref(p.Lesson), Featured: deref(p.Featured),
 	}.filter(accountOf(ctx))
 	f.OnlyEnriched = deref(p.Enriched)
 	f.Limit, f.Offset = deref(p.Limit), deref(p.Offset)
@@ -204,6 +207,7 @@ func (s *Server) SummarizeQuestions(ctx context.Context, req api.SummarizeQuesti
 		Contested: deref(p.Contested), Bookmarked: deref(p.Bookmarked),
 		Mode: string(deref(p.Mode)), Session: p.Session,
 		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take), RetiredItem: deref(p.RetiredItem),
+		Lesson: deref(p.Lesson), Featured: deref(p.Featured),
 	}.filter(accountID)
 	sum, err := s.questions.SummarizeSet(ctx, b.ID, f)
 	if err != nil {
@@ -233,13 +237,18 @@ func (s *Server) GetQuestion(ctx context.Context, req api.GetQuestionRequestObje
 		return nil, s.fail("GetQuestion", err)
 	}
 	out := toAPIDetail(d, httplocale.RequestLocale(ctx))
-	on, err := s.studies.IsBookmarked(ctx, accountID, d.ID)
-	if err != nil {
-		return nil, s.fail("GetQuestion.bookmark", err)
+	if req.Params.Mine == nil || *req.Params.Mine {
+		mine, err := s.studies.LoadQuestionState(ctx, accountID, d.ID)
+		if err != nil {
+			return nil, s.fail("GetQuestion.bookmark", err)
+		}
+		out.Bookmarked = &mine.Bookmarked
 	}
-	out.Bookmarked = &on
 	if out.Currency, err = s.questionCurrency(ctx, d.ID); err != nil {
 		return nil, s.fail("GetQuestion.currency", err)
+	}
+	if out.Lessons, err = s.questionLessons(ctx, d.ID); err != nil {
+		return nil, s.fail("GetQuestion.lessons", err)
 	}
 	b, err := s.banks.FindBank(ctx, d.BankSlug)
 	if err != nil {
@@ -249,6 +258,24 @@ func (s *Server) GetQuestion(ctx context.Context, req api.GetQuestionRequestObje
 		return nil, s.fail("GetQuestion.covers", err)
 	}
 	return api.GetQuestion200JSONResponse(out), nil
+}
+
+// GetMyQuestionState 一道题上只属于本人的东西。题目本身可以缓存，这些不行，所以分开取。
+func (s *Server) GetMyQuestionState(ctx context.Context, req api.GetMyQuestionStateRequestObject) (api.GetMyQuestionStateResponseObject, error) {
+	accountID, scope, err := s.viewer(ctx, "GetMyQuestionState")
+	if err != nil {
+		return nil, err
+	}
+	if ok, err := s.questionVisible(ctx, scope, req.QuestionId); err != nil {
+		return nil, s.fail("GetMyQuestionState.access", err)
+	} else if !ok {
+		return api.GetMyQuestionState404JSONResponse{NotFoundJSONResponse: notFound("题目不存在")}, nil
+	}
+	mine, err := s.studies.LoadQuestionState(ctx, accountID, req.QuestionId)
+	if err != nil {
+		return nil, s.fail("GetMyQuestionState", err)
+	}
+	return api.GetMyQuestionState200JSONResponse{Bookmarked: mine.Bookmarked, LastCorrect: mine.LastCorrect}, nil
 }
 
 // AddBookmark / RemoveBookmark：收藏是「答题时不懂、靠猜」的自选标记（P9 #20）。两个方向都幂等。

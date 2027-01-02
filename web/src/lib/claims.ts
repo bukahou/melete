@@ -17,7 +17,8 @@ export type BankMeta = components["schemas"]["BankMeta"];
 export type BankDetail = components["schemas"]["BankDetail"];
 export type Tag = components["schemas"]["Tag"];
 export type QuestionSummary = components["schemas"]["QuestionSummary"];
-export type QuestionDetail = components["schemas"]["QuestionDetail"];
+/** 题目本身。⛔ 没有收藏与上次对错：这一份要缓存，本人的另取（MyQuestionState）。 */
+export type QuestionDetail = Omit<components["schemas"]["QuestionDetail"], "bookmarked" | "lastCorrect">;
 export type QuestionPage = components["schemas"]["QuestionPage"];
 export type AnswerClaim = components["schemas"]["AnswerClaim"];
 export type PickedExplanation = components["schemas"]["PickedExplanation"];
@@ -54,7 +55,7 @@ export type TopicCover = components["schemas"]["TopicCover"];
 export type TopicStanding = components["schemas"]["TopicStanding"];
 export type TopicCatalog = components["schemas"]["TopicCatalog"];
 export type TopicPage = components["schemas"]["TopicPage"];
-export type Home = components["schemas"]["Home"];
+export type Home = components["schemas"]["Home"] & { practicePool: PracticePool }; // 取首页时总说认得精选，接口就总给
 export type HomeHighlight = components["schemas"]["HomeHighlight"];
 export type OpenSet = components["schemas"]["OpenSet"];
 export type QuestionStatusSet = components["schemas"]["QuestionStatusSet"];
@@ -66,6 +67,13 @@ export type BankCurrency = components["schemas"]["BankCurrency"];
 export type QuestionTerm = components["schemas"]["QuestionTerm"];
 export type CurrentBank = components["schemas"]["CurrentBank"];
 export type RandomRound = components["schemas"]["RandomRound"];
+/** 练全部的题还是只练精选 */
+export type PracticePool = components["schemas"]["PracticePool"];
+export type BankLessons = components["schemas"]["BankLessons"];
+export type Lesson = components["schemas"]["Lesson"];
+export type QuestionLesson = components["schemas"]["QuestionLesson"];
+/** 一道题上只属于本人的东西 */
+export type MyQuestionState = components["schemas"]["MyQuestionState"];
 export type SetSummary = components["schemas"]["SetSummary"];
 export type DrillCursor = components["schemas"]["DrillCursor"];
 export type BankSession = components["schemas"]["BankSession"];

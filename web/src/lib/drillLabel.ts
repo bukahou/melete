@@ -15,6 +15,8 @@ export type LabelKit = {
   mode: (key: never) => string;
   /** 按术语练时那个术语的名字 */
   term?: string;
+  /** 按课练时那一课的名字 */
+  lesson?: string;
   /** 从停用速查练时那一样东西的名字 */
   retired?: string;
 };
@@ -43,6 +45,11 @@ export function tagSetLabel(ids: number[], k: LabelKit): string {
 }
 
 export function describeContext(c: DrillContext, k: LabelKit): string {
+  const conditions = describeConditions(c, k);
+  return c.featuredOnly ? `${conditions} · ${k.t("featuredLabel")}` : conditions;
+}
+
+function describeConditions(c: DrillContext, k: LabelKit): string {
   const range = () => {
     const parts: string[] = [];
     if (c.session) parts.push(sessionLabel(k.meta, c.session, k.locale));
@@ -53,7 +60,7 @@ export function describeContext(c: DrillContext, k: LabelKit): string {
     case "year":
       return range() || k.t("allQuestions");
     case "domain":
-      return (c.termId && k.term) || tagSetLabel(c.tagIds ?? [], k);
+      return (c.termId && k.term) || (c.lesson && k.lesson) || tagSetLabel(c.tagIds ?? [], k);
     case "pick": {
       if (c.retiredItem) return k.retired ?? k.t("retiredLabel");
       const parts = [k.t(`status_${c.status ?? "all"}`)];

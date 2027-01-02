@@ -73,7 +73,7 @@ func TestHomeHighlights(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			h := toAPIHome(speaking(t, "zh"), m, c.sets)
+			h := toAPIHome(speaking(t, "zh"), m, c.sets, practicePool{})
 			if got := summary(h); got != c.want {
 				t.Fatalf("得到 %s\n期望 %s", got, c.want)
 			}
@@ -83,7 +83,7 @@ func TestHomeHighlights(t *testing.T) {
 		})
 	}
 
-	h := toAPIHome(speaking(t, "zh"), m, []openSet{random, topicSet(1)})
+	h := toAPIHome(speaking(t, "zh"), m, []openSet{random, topicSet(1)}, practicePool{})
 	if h.Highlights[1].GroupName == nil || *h.Highlights[1].GroupName != "甲类" || h.Highlights[4].GroupName != nil {
 		t.Fatalf("大类名：得到 %+v", h.Highlights)
 	}
@@ -104,30 +104,39 @@ func TestHomeHighlights(t *testing.T) {
 	}
 }
 
-// 快拿稳了、但没有错的：去做没做过的；错的没做过的都没有了就从头做。
+// 快拿稳了、但没有错的：去做没做过的；错的没做过的都没有了就从头做。只练精选时在精选里这样挑，一道精选都没有的照旧。
 func TestPracticeContext(t *testing.T) {
-	at := func(reason topicmap.Reason, questions, seen, correct int) string {
-		c := practiceContext(topicmap.Highlight{Reason: reason, Cell: topicmap.Cell{
-			Tags: []topicmap.Tag{{ID: 9}}, Tally: topicmap.Tally{Questions: questions, Seen: seen, Correct: correct},
-		}})
-		return jsonOf(t, c)
-	}
-	for got, want := range map[string]string{
-		at(topicmap.ReasonAlmost, 20, 10, 8):  `{"mode":"pick","status":"wrong","tagIds":[9]}`,
-		at(topicmap.ReasonAlmost, 20, 10, 10): `{"mode":"pick","status":"unseen","tagIds":[9]}`,
-		at(topicmap.ReasonAlmost, 10, 10, 10): `{"mode":"domain","tagIds":[9]}`,
-		at(topicmap.ReasonNew, 10, 0, 0):      `{"mode":"domain","tagIds":[9]}`,
-		at(topicmap.ReasonSize, 10, 5, 1):     `{"mode":"domain","tagIds":[9]}`,
+	all, featuredOnly := practicePool{}, practicePool{PracticePool: study.PracticePool{FeaturedOnly: true}, known: true}
+	for _, c := range []struct {
+		name            string
+		reason          topicmap.Reason
+		pool            practicePool
+		marks, featured string
+		want            string
+		count           int
+	}{
+		{"有错的", topicmap.ReasonAlmost, all, "yyx-", "yy", `{"mode":"pick","status":"wrong","tagIds":[9]}`, 1},
+		{"没有错的", topicmap.ReasonAlmost, all, "yyy-", "", `{"mode":"pick","status":"unseen","tagIds":[9]}`, 1},
+		{"全做对了", topicmap.ReasonAlmost, all, "yyy", "", `{"mode":"domain","tagIds":[9]}`, 3},
+		{"还没开始", topicmap.ReasonNew, all, "---", "-", `{"mode":"domain","tagIds":[9]}`, 3},
+		{"题多", topicmap.ReasonSize, all, "yx--", "x", `{"mode":"domain","tagIds":[9]}`, 4},
+		{"精选里有错的", topicmap.ReasonWeak, featuredOnly, "xxy-", "xy", `{"featuredOnly":true,"mode":"pick","status":"wrong","tagIds":[9]}`, 1},
+		{"精选里没有错的", topicmap.ReasonWeak, featuredOnly, "xxy-", "y-", `{"featuredOnly":true,"mode":"pick","status":"unseen","tagIds":[9]}`, 1},
+		{"精选都做对了", topicmap.ReasonWeak, featuredOnly, "xxy-", "y", `{"featuredOnly":true,"mode":"domain","tagIds":[9]}`, 1},
+		{"没有精选", topicmap.ReasonWeak, featuredOnly, "xxy-", "", `{"mode":"pick","status":"wrong","tagIds":[9]}`, 2},
 	} {
-		if got != want {
-			t.Errorf("得到 %s，期望 %s", got, want)
+		picked, count := practiceContext(topicmap.Highlight{Reason: c.reason, Cell: topicmap.Cell{
+			Tags: []topicmap.Tag{{ID: 9}}, Marks: c.marks, FeaturedMarks: c.featured,
+		}}, c.pool)
+		if got := jsonOf(t, picked); got != c.want || count != c.count {
+			t.Errorf("%s：得到 %s 共 %d 题，期望 %s 共 %d 题", c.name, got, count, c.want, c.count)
 		}
 	}
 }
 
 // 一个考点都没有的题库：每一项都是空数组，⛔ 不是 null。
 func TestHomeOfEmptyBank(t *testing.T) {
-	got := jsonOf(t, toAPIHome(speaking(t, "ja"), homeBank(), nil))
+	got := jsonOf(t, toAPIHome(speaking(t, "ja"), homeBank(), nil, practicePool{}))
 	want := `{"bankSlug":"demo","highlights":[],"map":{"bankSlug":"demo","domains":[],"groups":[],"weakest":{"basis":"size","topics":[]}},` +
 		`"openSets":[],"reinforce":{"basis":"size","topics":[]},"unstarted":[]}`
 	if got != want {

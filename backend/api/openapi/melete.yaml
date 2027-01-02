@@ -972,6 +972,58 @@ paths:
         "204": { description: 已切换 }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /me/questions/{questionId}:
+    get:
+      tags: [study]
+      summary: 一道题上只属于我的东西：收藏了没有、上次对错
+      description: 刚点过收藏、刚答完就会变，⛔ 不要缓存。题目内容在 `GET /questions/{id}`。
+      operationId: getMyQuestionState
+      parameters:
+        - name: questionId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyQuestionState" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /me/practice-pool:
+    get:
+      tags: [study]
+      summary: 练全部的题还是只练精选
+      description: |
+        跟着账号走，与当前题库一样。它只决定**练哪些题**：练题页的各种挑法（考点页在内）、随机、接着做、首页推荐的那几批。
+        ⛔ 不影响统计：预计得分、正确率、知识地图、做过几题，都按全部的题算；也不影响用语集、停用速查给出的那几批题。
+      operationId: getMyPracticePool
+      parameters:
+        - $ref: "#/components/parameters/BankQuery"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PracticePool" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [study]
+      summary: 切换练全部还是只练精选
+      operationId: chooseMyPracticePool
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [featuredOnly]
+              properties:
+                featuredOnly: { type: boolean }
+      responses:
+        "204": { description: 已切换 }
+
   /me/bookmarks/{questionId}:
     parameters:
       - name: questionId
@@ -1070,6 +1122,7 @@ paths:
     get:
       tags: [study]
       summary: 一个考点的页面要的全部内容
+      # 考点并过的：拿旧 id 来照样给，topic.tagIds 是现在的那个，客户端据此换成新地址
       description: |
         名字、说明、封面、做得怎样、每道题上次对错、从哪里接着做、同类的其他考点、这里的术语，一次给齐。
         不是这个题库的考点、或名下一道题都没有：404。
@@ -1080,6 +1133,7 @@ paths:
           in: path
           required: true
           schema: { type: integer, format: int64 }
+        - $ref: "#/components/parameters/PracticePoolQuery"
       responses:
         "200":
           description: OK
@@ -1098,6 +1152,7 @@ paths:
       operationId: getMyHome
       parameters:
         - $ref: "#/components/parameters/BankQuery"
+        - $ref: "#/components/parameters/PracticePoolQuery"
       responses:
         "200":
           description: OK
@@ -1152,6 +1207,7 @@ paths:
       operationId: listMyRandomRounds
       parameters:
         - $ref: "#/components/parameters/BankQuery"
+        - $ref: "#/components/parameters/PracticePoolQuery"
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 20, default: 5 }
@@ -1302,6 +1358,8 @@ paths:
         - $ref: "#/components/parameters/SeedQuery"
         - $ref: "#/components/parameters/TakeQuery"
         - $ref: "#/components/parameters/RetiredItemQuery"
+        - $ref: "#/components/parameters/LessonQuery"
+        - $ref: "#/components/parameters/FeaturedQuery"
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
@@ -1346,6 +1404,8 @@ paths:
         - $ref: "#/components/parameters/SeedQuery"
         - $ref: "#/components/parameters/TakeQuery"
         - $ref: "#/components/parameters/RetiredItemQuery"
+        - $ref: "#/components/parameters/LessonQuery"
+        - $ref: "#/components/parameters/FeaturedQuery"
       responses:
         "200":
           description: OK
@@ -1384,6 +1444,8 @@ paths:
         - $ref: "#/components/parameters/SeedQuery"
         - $ref: "#/components/parameters/TakeQuery"
         - $ref: "#/components/parameters/RetiredItemQuery"
+        - $ref: "#/components/parameters/LessonQuery"
+        - $ref: "#/components/parameters/FeaturedQuery"
         - name: withRetired
           in: query
           description: |
@@ -1396,6 +1458,26 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/QuestionStatusSet" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /banks/{slug}/lessons:
+    get:
+      tags: [study]
+      summary: 课 —— 题库按考纲的任务切成一课一课
+      description: |
+        考纲域 → 任务 → 课，次序就是显示的次序。一道题归在恰好一课；停用的题不归课。
+        ⛔ 课和 type=topic 的标签不是一回事：标签是题目涉及的服务，一课讲的是一件要学会的事，常常跨几个服务。
+        题数、做过几题、正确率都按这一课全部的题算，与「只练精选」无关；practice 按「只练精选」给。
+        没有课的题库 domains 是空数组（`BankStats.lessonCount` 为 0 时界面不放入口）。需要会话。
+      operationId: getBankLessons
+      parameters:
+        - $ref: "#/components/parameters/Slug"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BankLessons" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /banks/{slug}/currency:
@@ -1465,6 +1547,11 @@ paths:
           in: path
           required: true
           schema: { type: integer, format: int64 }
+        - name: mine
+          in: query
+          description: |
+            false = 不带只属于本人的东西（bookmarked）。要把响应缓存起来的客户端用它，本人的另取 `GET /me/questions/{id}`。
+          schema: { type: boolean, default: true }
       responses:
         "200":
           description: OK
@@ -1546,6 +1633,23 @@ components:
         只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
         停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
       schema: { type: string }
+    LessonQuery:
+      name: lesson
+      in: query
+      description: 只要归在这一课的题（`GET /banks/{slug}/lessons` 里的 key）。只是沾边的不算。没有这一课时一道题也没有
+      schema: { type: string }
+    FeaturedQuery:
+      name: featured
+      in: query
+      description: 只要精选的题。与其余条件取交集；随机时先只留精选、再打乱取前几题
+      schema: { type: boolean }
+    PracticePoolQuery:
+      name: practicePool
+      in: query
+      description: |
+        true = 客户端认得精选：响应里的出处按账号现在的「只练精选」给，该带 featuredOnly 的带上，位置与题数按那一批算。
+        不带 = 出处里不会有 featuredOnly，位置与题数按全部的题算；只从精选里抽的那几轮随机也不列出来。
+      schema: { type: boolean }
     BankQuery:
       name: bank
       in: query
@@ -1881,6 +1985,9 @@ components:
           description: 一道都没做过的考点，题多的在前。已经列在 reinforce 里的不重复列
           items: { $ref: "#/components/schemas/TopicMapTopic" }
         map: { $ref: "#/components/schemas/TopicMap" }
+        practicePool:
+          allOf: [{ $ref: "#/components/schemas/PracticePool" }]
+          description: 现在练全部还是只练精选。只在请求带了 practicePool=true 时给
 
     HomeReinforce:
       type: object
@@ -1913,7 +2020,86 @@ components:
         summary:   { type: string, description: topic 是干什么的，一句话（已按请求语言挑好）；题库没给时缺省 }
         groupName: { type: string, description: topic 所属大类的名字（已按请求语言挑好）；不属于任何大类时缺省 }
         context:   { $ref: "#/components/schemas/DrillContext" }
+        practiceCount: { type: integer, description: context 那一批有几题 }
         offset:    { type: integer, description: 主按钮从 context 那批题的第几题开始（0 起） }
+
+    MyQuestionState:
+      type: object
+      required: [bookmarked]
+      properties:
+        bookmarked:  { type: boolean }
+        lastCorrect: { type: boolean, description: 最近一次作答对不对；没做过时缺省 }
+
+    PracticePool:
+      type: object
+      description: 练全部的题还是只练精选
+      required: [featuredOnly, featuredCount, questionCount]
+      properties:
+        featuredOnly:
+          type: boolean
+          description: 在这个题库里现在是不是只练精选：账号选了，而且这个题库挑过精选。没挑过的恒为 false
+        featuredCount: { type: integer, description: 精选有几题。0 = 这个题库没挑过，界面不放开关 }
+        questionCount: { type: integer, description: 全部有几题（不含停用的） }
+
+    BankLessons:
+      type: object
+      required: [domains, practicePool]
+      properties:
+        domains:
+          type: array
+          description: 考纲域，次序同考纲
+          items: { $ref: "#/components/schemas/LessonDomain" }
+        practicePool: { $ref: "#/components/schemas/PracticePool" }
+
+    LessonDomain:
+      type: object
+      required: [number, name, tasks]
+      properties:
+        number: { type: integer, description: 考纲域的编号 }
+        name:   { type: string, description: 考纲域的名字（已按请求语言挑好） }
+        tasks:
+          type: array
+          items: { $ref: "#/components/schemas/LessonTask" }
+
+    LessonTask:
+      type: object
+      required: [code, name, lessons]
+      properties:
+        code: { type: string, description: 考纲里的编号, example: "1.1" }
+        name: { type: string, description: 这个任务的名字（已按请求语言挑好） }
+        lessons:
+          type: array
+          items: { $ref: "#/components/schemas/Lesson" }
+
+    Lesson:
+      type: object
+      required: [key, title, scope, services, questionCount, featuredCount, answeredCount, correctCount, practice, practiceCount, practiceOffset]
+      properties:
+        key:      { type: string, description: 稳定标识，地址里用它 }
+        title:    { type: string, description: 课名（已按请求语言挑好） }
+        scope:    { type: string, description: 这一课管什么、不管什么（已按请求语言挑好） }
+        services:
+          type: array
+          description: 讲到的服务
+          items: { type: string }
+        questionCount: { type: integer, description: 归在这一课的题数。0 = 考纲里有、题库里没有题 }
+        featuredCount: { type: integer, description: 其中精选几题 }
+        answeredCount: { type: integer, description: 做过几题 }
+        correctCount:  { type: integer, description: 其中最近一次答对的 }
+        rate:          { type: integer, description: 对的占做过的百分之几（0–100，四舍五入）。没做过时缺省 }
+        practice:
+          allOf: [{ $ref: "#/components/schemas/DrillContext" }]
+          description: 练这一课的出处，原样使用
+        practiceCount: { type: integer, description: practice 那一批有几题。只练精选而这一课没有精选时，practice 给的是这一课全部的题 }
+        practiceOffset: { type: integer, description: practice 里第一道没做过的是第几题（0 起）；都做过了为 0 }
+
+    QuestionLesson:
+      type: object
+      required: [key, title, main]
+      properties:
+        key:   { type: string }
+        title: { type: string, description: 课名（已按请求语言挑好） }
+        main:  { type: boolean, description: true = 归在这一课；false = 只是沾边 }
 
     OpenSet:
       type: object
@@ -1931,6 +2117,7 @@ components:
           description: context 里提到的考纲域与考点，次序同 context；已经不在题库里的不列
           items: { $ref: "#/components/schemas/Tag" }
         termName: { type: string, description: 按术语练时那个术语的名字（已按请求语言挑好） }
+        lessonTitle: { type: string, description: 按课练时那一课的名字（已按请求语言挑好） }
         cover:
           allOf: [{ $ref: "#/components/schemas/TopicCover" }]
           description: 只练一个考点的，是它的封面；其余用最近做的那道题的主要考点的
@@ -2071,6 +2258,12 @@ components:
         unseen:
           allOf: [{ $ref: "#/components/schemas/TopicSet" }]
           description: 没做过的
+        featuredCount: { type: integer, description: 这个考点有几题是精选的 }
+        practiceMarks:
+          type: string
+          description: |
+            next.context 那一批每道题上次做得怎样，写法同 topic.marks：只练精选时只有精选的那些。
+            只练精选而这个考点一道精选都没有时，照旧是全部的题。只在请求带了 practicePool=true 时给
         siblings:
           type: array
           description: 同一个大类里的其他考点，题多的在前
@@ -2309,6 +2502,15 @@ components:
           description: |
             停用速查里的「就练这些」：靠这一样停用的东西才答得出的题。mode 仍是 pick，其余条件不参与取题。
             整个出处由 `GET /banks/{slug}/currency` 的 practice 给。从这里做的题不会出现在首页的「继续」里。
+        lesson:
+          type: string
+          description: |
+            按课练：集合就是归在这一课的题，值是课的 key。mode 仍是 domain，这时 tagIds 不参与取题 ——
+            它是这一课所在的考纲域，留给不认得 lesson 的客户端当退路。整个出处由 `GET /banks/{slug}/lessons` 的 practice 给。
+        featuredOnly:
+          type: boolean
+          description: |
+            在其余条件之上再只留精选的题。不认得这个字段的客户端不会收到它（见 practicePool 参数）。
 
     AttemptInput:
       type: object
@@ -3083,6 +3285,7 @@ components:
       properties:
         questionCount:  { type: integer, description: 题目总数（不含停用的题，以下各项都是） }
         retiredCount:   { type: integer, description: 停用的题数。0 = 这个题库没有停用标记 }
+        lessonCount:    { type: integer, description: 切成了几课。0 = 这个题库没有课 }
         enrichedCount:  { type: integer, description: 已完成 AI 富化的题数 }
         contestedCount: { type: integer, description: 题库标注与社区投票不一致的题数 }
         sessions:
@@ -3215,6 +3418,10 @@ components:
           description: 各语言的名字（原始数据）。显示请用 name
           additionalProperties: { type: string }
         questionCount: { type: integer, description: 挂在该标签下的题数 }
+        aliases:
+          type: array
+          items: { type: string }
+          description: 同一样东西的别的叫法，按名字检索时也要认。只在题库的标签列表里给，没有就缺省
         cover:
           allOf: [{ $ref: "#/components/schemas/TopicCover" }]
           description: |
@@ -3365,6 +3572,10 @@ components:
                 「请求的就是源语言」区分开 —— 只看 localized 两者都是 false。
               example: zh
             currency: { $ref: "#/components/schemas/QuestionCurrency" }
+            lessons:
+              type: array
+              description: 这道题归在哪一课（main 为 true 的那一项，排在最前），以及另外沾边的课。没有课的题库、停用的题是空数组
+              items: { $ref: "#/components/schemas/QuestionLesson" }
             reference: { $ref: "#/components/schemas/Reference" }
             dataIssue:
               type: string

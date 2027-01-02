@@ -43,6 +43,44 @@ def spec_topics(spec: dict, spec_dir: Path) -> set[str]:
     return {t for f in families or [] for t in f["topics"]} | {v["name"] for v in spec.get("topic_vocabulary") or []}
 
 
+def topic_aliases(spec: dict, spec_dir: Path) -> dict[str, str]:
+    """
+    考点的别的叫法 → 规范名，来源是 spec 的 topic_aliases（相对 spec 目录的文件路径）；没有 ⇒ 空。
+
+    规范名必须是题库声明过的考点，别名必须不是：两边都算考点的话，同一样东西又会变成两个。
+    """
+    ref = spec.get("topic_aliases")
+    if not ref:
+        return {}
+    aliases = json.loads((spec_dir / ref).read_text(encoding="utf-8"))["aliases"]
+    topics = spec_topics(spec, spec_dir)
+    unknown = sorted({name for name in aliases.values() if name not in topics})
+    if unknown:
+        raise ValueError(f"topic_aliases 指到了没有声明过的考点：{', '.join(unknown)}")
+    both = sorted(aliases.keys() & topics)
+    if both:
+        raise ValueError(f"这些名字既是别名又是考点，只能留一边：{', '.join(both)}")
+    return aliases
+
+
+def topic_field_of(spec: dict) -> str:
+    """富化产物里哪一栏是考点，由题库 spec 自己声明。"""
+    return spec.get("tag_types", {}).get("topic", {}).get("enrichment_field", "topics")
+
+
+def use_canonical_topics(qs: list, aliases: dict[str, str], topic_field: str) -> dict[str, int]:
+    """题上考点的别的叫法换成规范名，次序不变，两个叫法都有的只留一个。只改进库的，产物文件不动。返回 别名 → 换了几题。"""
+    replaced: dict[str, int] = {}
+    for q in qs:
+        e = q.get("enrichment")
+        if not e or not e.get(topic_field):
+            continue
+        for name in aliases.keys() & set(e[topic_field]):
+            replaced[name] = replaced.get(name, 0) + 1
+        e[topic_field] = list(dict.fromkeys(aliases.get(s, s) for s in e[topic_field]))
+    return replaced
+
+
 def cover_seed(name: str) -> int:
     """考点名 → 封面里随机部分的种子（32 位无符号）。同一个名字永远同一张画。"""
     seed = 7
@@ -66,8 +104,7 @@ def topic_covers(spec: dict, spec_dir: Path) -> dict | None:
     for group in json.loads((spec_dir / ref).read_text(encoding="utf-8"))["groups"]:
         for topic, drawn in group["topics"].items():
             one = {"motif": drawn} if isinstance(drawn, str) else drawn
-            covers[topic] = one if "same_as" in one else {
-                "motif": one["motif"], "hue": group["hue"], "seed": one.get("seed", cover_seed(topic))}
+            covers[topic] = {"motif": one["motif"], "hue": group["hue"], "seed": one.get("seed", cover_seed(topic))}
     return per_topic(covers, spec_topics(spec, spec_dir), "topic_covers", "封面")
 
 
@@ -96,22 +133,17 @@ def topic_summaries(spec: dict, spec_dir: Path) -> dict | None:
 
 def per_topic(written: dict[str, dict], topics: set[str], key: str, what: str) -> dict[str, dict]:
     """
-    「一个考点一份」的配置：展开 same_as（与另一个考点是同一个东西），再核对不多不少正好是题库的全部考点。
+    「一个考点一份」的配置：核对不多不少正好是题库的全部考点。
 
     :param key:  spec 里的键名，报错时指路
     :param what: 每个考点写的是什么，报错时用
     """
-    own = {t: one for t, one in written.items() if "same_as" not in one}
-    same = {t: one["same_as"] for t, one in written.items() if "same_as" in one}
-    dangling = sorted(t for t, target in same.items() if target not in own)
-    if dangling:
-        raise ValueError(f"{key} 里 same_as 指到了没有{what}的考点：{', '.join(dangling)}")
     missing, unknown = sorted(topics - written.keys()), sorted(written.keys() - topics)
     if missing:
         raise ValueError(f"这些考点没有{what}：{', '.join(missing)}")
     if unknown:
         raise ValueError(f"{key} 里有题库没有的考点：{', '.join(unknown)}")
-    return own | {t: own[target] for t, target in same.items()}
+    return written
 
 
 def topic_tree(spec: dict) -> list | None:

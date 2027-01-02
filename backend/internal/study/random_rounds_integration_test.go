@@ -28,7 +28,7 @@ func TestRandomRoundsIntegration(t *testing.T) {
 	round := func(seed, count int) string {
 		return fmt.Sprintf(`{"mode":"random","seed":%d,"count":%d}`, seed, count)
 	}
-	if got, err := svc.LoadRandomRounds(ctx, me, b.slug, 5); err != nil || len(got) != 0 {
+	if got, err := svc.LoadRandomRounds(ctx, me, b.slug, true, 5); err != nil || len(got) != 0 {
 		t.Fatalf("没做过随机应为空，得到 %+v（%v）", got, err)
 	}
 	// 第一轮：做了 2 题，歇了一天又回来，把第 1 题改对
@@ -43,7 +43,7 @@ func TestRandomRoundsIntegration(t *testing.T) {
 	do(me, other.qs[0], 1, round(9, 2), "2026-01-03 10:02:00")
 	do(stranger, b.qs[0], 1, round(10, 2), "2026-01-03 10:03:00")
 
-	got, err := svc.LoadRandomRounds(ctx, me, b.slug, 5)
+	got, err := svc.LoadRandomRounds(ctx, me, b.slug, true, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestRandomRoundsIntegration(t *testing.T) {
 	if show(got) != want {
 		t.Fatalf("得到 %s\n期望 %s", show(got), want)
 	}
-	if got, err := svc.LoadRandomRounds(ctx, me, b.slug, 1); err != nil || len(got) != 1 || got[0].Seed != 7 {
+	if got, err := svc.LoadRandomRounds(ctx, me, b.slug, true, 1); err != nil || len(got) != 1 || got[0].Seed != 7 {
 		t.Fatalf("只要一轮时应是最近的那轮，得到 %s（%v）", show(got), err)
 	}
 }

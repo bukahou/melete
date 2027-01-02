@@ -5,7 +5,7 @@ import { nameLang } from "@/components/home/text";
 import { PillNav } from "@/components/PillNav";
 import { PracticePage } from "@/components/practice/PracticePage";
 import { TopicCard } from "@/components/topic/TopicCard";
-import { getBank, listTopics } from "@/lib/api";
+import { getBank, getMyPracticePool, listTopics } from "@/lib/api";
 import { orNotFound } from "@/lib/bankPage";
 import { allTopicsHref } from "@/lib/drillSpec";
 import { parseShow, showHref, SHOWS, wallGroups } from "@/lib/topicWall";
@@ -17,11 +17,11 @@ export default async function TopicWallPage({ params, searchParams }: {
   params: Promise<{ slug: string }>; searchParams: Promise<{ show?: string | string[] }>;
 }) {
   const [{ slug }, { show: wanted }] = await Promise.all([params, searchParams]);
-  const [t, locale, bank, catalog] = await Promise.all([getTranslations("practice"), getLocale(), orNotFound(getBank(slug)), orNotFound(listTopics(slug))]);
+  const [t, locale, bank, catalog, pool] = await Promise.all([getTranslations("practice"), getLocale(), orNotFound(getBank(slug)), orNotFound(listTopics(slug)), orNotFound(getMyPracticePool(slug))]);
   const show = parseShow(wanted);
   const wall = wallGroups(catalog, show);
   return (
-    <PracticePage bank={bank} way="topic">
+    <PracticePage bank={bank} way="topic" pool={pool}>
       <div className="wall-tools">
         <PillNav label={t("showLabel")} items={SHOWS.map((s) => ({ href: showHref(slug, s), label: t(`show_${s}`, { n: catalog.counts[s] }), current: s === show }))} />
         {wall.length > 1 && (
