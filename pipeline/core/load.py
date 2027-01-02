@@ -26,8 +26,10 @@ except ImportError:
     sys.exit("✗ 需要 mysql-connector-python：pip install mysql-connector-python")
 
 from bankmeta import bank_meta
+from currency import Currency, CurrencyError, load_currency
 from paths import REPO, bank_dir, rel  # 路径解析的唯一归属地, 见该模块 docstring
 from enrich import fingerprint
+from explanation_errata import ExplanationErrataError, correct_explanations
 from facetext import ErrataError, FacePreparer
 from notes_i18n import load_translations
 BATCH = 200
@@ -255,6 +257,43 @@ class Loader:
                       VALUES (%s,%s,%s,%s)
                       ON DUPLICATE KEY UPDATE rationale=VALUES(rationale)""", rows)
         return len(rows)
+
+    # ---- 时效标记 ----
+    def sync_currency(self, bank_id: int, qmap: dict, currency: Currency | None) -> int:
+        """
+        currency.json → currency_item、question_currency 与 question.retired，三处在同一个事务里换成新的。
+
+        先清后插：从文件里去掉的标记，库里也要跟着没有。没有这个文件的题库也走一遍，清掉以前的。
+        question.retired 是「算不算数」唯一的判据，由这里从 kind=retired 的条目算出，别处不写。
+        多套卷子的题库里题号不唯一，标记文件没有「哪一套」，所以只认单套题库（session 为空）。
+        """
+        self.cur.execute("SELECT id FROM currency_item WHERE bank_id=%s", (bank_id,))
+        old = [row[0] for row in self.cur.fetchall()]
+        if old:
+            marks = ",".join(["%s"] * len(old))
+            self.cur.execute(f"DELETE FROM question_currency WHERE item_id IN ({marks})", old)
+            self.cur.execute("DELETE FROM currency_item WHERE bank_id=%s", (bank_id,))
+        self.cur.execute("UPDATE question SET retired=0 WHERE bank_id=%s AND retired=1", (bank_id,))
+
+        def text(value):
+            return None if value is None else json.dumps(value, ensure_ascii=False)
+        links = 0
+        for sort, it in enumerate(currency.items if currency else ()):
+            self.cur.execute(
+                """INSERT INTO currency_item (bank_id, item_key, kind, stage, closed_on, ended_on, since, name, about,
+                                              replacement, exam_status, exam_name, sources, checked_on, sort)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (bank_id, it.key, it.kind, it.stage, it.closed_on, it.ended_on, it.since, text(it.name), text(it.about),
+                 text(it.replacement), it.exam_status, it.exam_name, text(it.sources), currency.checked_on, sort))
+            item_id = self.cur.lastrowid
+            self.cur.executemany("INSERT INTO question_currency (question_id, item_id) VALUES (%s,%s)",
+                                 [(qmap[("", no)], item_id) for no in it.questions])
+            links += len(it.questions)
+        retired = sorted(currency.retired_numbers) if currency else []
+        if retired:
+            self.cur.executemany("UPDATE question SET retired=1 WHERE id=%s", [(qmap[("", no)],) for no in retired])
+        self.conn.commit()
+        return links
 
     # ---- tag ----
     def upsert_tags(self, bank_id: int, qs: list, spec: dict) -> dict:
@@ -630,6 +669,27 @@ def main() -> None:
             print(f"    {e}")
         sys.exit("  先用 notes_i18n.py next / write 重译这些题，再 merge")
 
+    # 各语言的译文（translated.<locale>.json，translate.py merge 的产物）：先读进来，勘误要同时套到每种语言上
+    translated = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(bank_dir(args.bank).glob("translated.*.json"))]
+
+    # 解析与点评的勘误。放在译文的指纹校验之后：指纹算的是文件里的原文，勘误不改文件
+    explanation_locale = (spec.get("explanation_locale") or doc["bank"].get("locale", "zh")).split("-")[0]
+    explanations = {explanation_locale: {q["no"]: q["enrichment"] for q in qs if q.get("enrichment")}}
+    explanations |= {tr["locale"]: {it["no"]: it for it in tr.get("items", [])}
+                     for tr in translated if tr["locale"] != explanation_locale}
+    notes_by_locale = {tr["locale"]: tr["items"] for tr in notes_tr}
+    if choice_notes:
+        notes_by_locale[choice_notes["locale"]] = choice_notes["items"]
+    try:
+        n_corrected = correct_explanations(bank_dir(args.bank), explanations, notes_by_locale)
+        currency = load_currency(bank_dir(args.bank), {q["no"] for q in qs})
+    except (ExplanationErrataError, CurrencyError) as e:
+        what = "解析勘误" if isinstance(e, ExplanationErrataError) else "时效标记"
+        print(f"✗ {what}不成立（{len(e.problems)} 个问题），未写入任何数据：")
+        for p in e.problems[:30]:
+            print(f"    {p}")
+        sys.exit(1)
+
     conn = mysql.connect(**parse_go_dsn(args.dsn), charset="utf8mb4", autocommit=False)
     ld = Loader(conn)
     bank_id = ld.upsert_bank(doc["bank"], meta, display_locale, bank_visibility(spec))
@@ -652,7 +712,7 @@ def main() -> None:
     # 解析的语言 ≠ 题库的语言：SAP-C02 题面是英文，但富化会话按学习者语言写中文解析。
     # 由 spec 声明 explanation_locale，缺省才退回题库 locale（SAA 中文题库两者相同）。
     n_ex = ld.upsert_explanations(qmap, qs, spec.get("explanation_locale") or doc["bank"].get("locale", "zh"))
-    # ---- 译文：translated.<locale>.json（translate.py merge 的产物）----
+    # ---- 译文：translated.<locale>.json ----
     #
     # ⚠️ 与上面 display_text() 那条【烧死译文】的老路是两回事，两者暂时并存：
     #   老路：译文覆盖 question.stem，原文从库里消失（SAP-C02 的英文就是这么丢的）
@@ -660,11 +720,10 @@ def main() -> None:
     # 老路要拆，但那会把 SAP-C02 的展示语言从 zh 改成 en，是对既有题库的行为变更，
     # 单独一步做。⛔ 别在这个改动里顺手改掉。
     n_i18n = {}
-    for tr_path in sorted(bank_dir(args.bank).glob("translated.*.json")):
-        tr_doc = json.loads(tr_path.read_text(encoding="utf-8"))
+    for tr_doc in translated:
         tr_locale, tr_items = tr_doc["locale"], tr_doc.get("items", [])
         if tr_locale == display_locale:
-            print(f"⚠ 跳过 {tr_path.name}：它的语言与题面展示语言相同（{tr_locale}），"
+            print(f"⚠ 跳过 translated.{tr_locale}.json：它的语言与题面展示语言相同（{tr_locale}），"
                   f"存进 i18n 表没有意义")
             continue
         cmap = ld.choice_ids(qmap)
@@ -676,6 +735,7 @@ def main() -> None:
     tmap = ld.upsert_tags(bank_id, qs, spec)
     topic_field = spec.get("tag_types", {}).get("topic", {}).get("enrichment_field", "topics")
     n_qt = ld.link_question_tags(bank_id, qmap, qs, tmap, topic_field)
+    n_marks = ld.sync_currency(bank_id, qmap, currency)
     conn.close()
 
     n_enriched = sum(1 for q in qs if q.get("enrichment"))
@@ -686,7 +746,10 @@ def main() -> None:
         print(f"✓ 译文 {loc}    题干 {a} · 选项 {b} · 解析 {c}{flag}")
     print(f"✓ 选项      {n_ch}")
     print(f"✓ 答案主张  {n_cl}")
-    print(f"✓ 解析      {n_ex}")
+    print(f"✓ 解析      {n_ex}" + (f"   勘误 {n_corrected} 处" if n_corrected else ""))
+    if currency:
+        print(f"✓ 时效标记  {len(currency.items)} 条 · 关联 {n_marks} · 停用 {len(currency.retired_numbers)} 题"
+              f"（核对于 {currency.checked_on}）")
     if choice_notes is None:
         print("· 逐项点评  没有 choice_notes.json，AI 裁决理由保持富化时的整段原文")
     else:
