@@ -33,6 +33,10 @@ type drillQuery struct {
 	Take       int
 	// RetiredItem 停用速查的「就练这些」
 	RetiredItem string
+	// Lesson 按课练：课的 key
+	Lesson string
+	// Featured 只要精选的
+	Featured bool
 }
 
 func (d drillQuery) filter(account userid.UserID) question.ListFilter {
@@ -42,6 +46,7 @@ func (d drillQuery) filter(account userid.UserID) question.ListFilter {
 		Mode: d.Mode, AccountID: account,
 		Session: d.Session, NoFrom: d.NoFrom, NoTo: d.NoTo,
 		Seed: d.Seed, Take: d.Take, RetiredItem: d.RetiredItem,
+		LessonKey: d.Lesson, FeaturedOnly: d.Featured,
 	}
 }
 
@@ -64,7 +69,7 @@ func deref[T any](p *T) (v T) {
 // drillQueryFromContext 把作答出处翻回它的题目集合。
 // ok=false 表示这条出处重建不出集合（坏数据 / 缺必填字段）—— 调用方当作没有游标。
 func drillQueryFromContext(c api.DrillContext) (drillQuery, bool) {
-	d := drillQuery{Session: c.Session, NoFrom: deref(c.NoFrom), NoTo: deref(c.NoTo)}
+	d := drillQuery{Session: c.Session, NoFrom: deref(c.NoFrom), NoTo: deref(c.NoTo), Featured: deref(c.FeaturedOnly)}
 	switch c.Mode {
 	// ---- P9 的四个入口 ----
 	case api.DrillContextModeYear:
@@ -76,6 +81,10 @@ func drillQueryFromContext(c api.DrillContext) (drillQuery, bool) {
 		// 按术语练：tagIds 是留给不认得 termId 的客户端的，⛔ 不一起用，否则会漏掉没挂那个考点的题
 		if c.TermId != nil {
 			d.Term = *c.TermId
+			return d, true
+		}
+		if c.Lesson != nil { // 同上，tagIds 只是退路
+			d.Lesson = *c.Lesson
 			return d, true
 		}
 		if c.TagIds == nil || len(*c.TagIds) == 0 {
@@ -132,6 +141,10 @@ func (s *Server) loadCursor(ctx context.Context, accountID userid.UserID, slug s
 	var c api.DrillContext
 	if json.Unmarshal([]byte(*last.Context), &c) != nil {
 		return nil, nil // 一行脏 JSON 不该让首页报错
+	}
+	c, ok := practicePool{}.apply(c) // 这个接口没有地方说认不认得精选，一律按全部的题给
+	if !ok {
+		return nil, nil
 	}
 	d, ok := drillQueryFromContext(c)
 	if !ok {

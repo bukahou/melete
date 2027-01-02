@@ -36,6 +36,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/httpauth"
 	"github.com/bukahou/melete/backend/internal/httplocale"
 	"github.com/bukahou/melete/backend/internal/identitykernel"
+	"github.com/bukahou/melete/backend/internal/lesson"
 	"github.com/bukahou/melete/backend/internal/mailer"
 	"github.com/bukahou/melete/backend/internal/maillog"
 	"github.com/bukahou/melete/backend/internal/platform/database"
@@ -187,7 +188,7 @@ func newApp(ctx context.Context, cfg *config.Config, db *sqlx.DB, ext externals,
 		return nil, err
 	}
 
-	server := httpapi.NewServer(bankSvc, questionSvc, studySvc, glossary.NewService(db), currency.NewService(db), accessSvc, authSvc, credentialsSvc, adminSvc, log)
+	server := httpapi.NewServer(bankSvc, questionSvc, studySvc, glossary.NewService(db), currency.NewService(db), lesson.NewService(db), accessSvc, authSvc, credentialsSvc, adminSvc, log)
 
 	r := chi.NewRouter()
 	// ⚠️ 刻意【不用】middleware.RealIP：它信任谁都能写的 X-Forwarded-For。来源地址只认 clientsource 那一个头。

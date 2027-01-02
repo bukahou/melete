@@ -139,6 +139,14 @@ func buildFilter(bankID int64, f ListFilter) (where string, args []any) {
 		conds = append(conds, currency.InRetiredItem("q"))
 		args = append(args, bankID, f.RetiredItem)
 	}
+	if f.LessonKey != "" {
+		conds = append(conds, `q.id IN (SELECT lq.question_id FROM lesson_question lq JOIN lesson l ON l.id = lq.lesson_id
+			WHERE l.bank_id = ? AND l.lesson_key = ? AND lq.is_main = 1)`)
+		args = append(args, bankID, f.LessonKey)
+	}
+	if f.FeaturedOnly {
+		conds = append(conds, "q.featured = 1")
+	}
 	switch f.Mode {
 	case "wrong":
 		conds = append(conds, "q.id IN (SELECT last.question_id FROM ("+LatestAttempts+") last WHERE last.correct = 0)")
@@ -293,7 +301,7 @@ func orderBy(f ListFilter) (string, []any) {
 // 只取 id，一个题库一千来题也只是几 KB —— 定位与小结在应用层做，比把同一套过滤再写成 SQL 窗口函数简单可靠。
 func (r *mysqlRepository) ListMembers(ctx context.Context, bankID int64, f ListFilter) ([]Member, error) {
 	where, args := buildFilter(bankID, f)
-	query := `SELECT q.id, q.retired FROM question q` + where
+	query := `SELECT q.id, q.retired, q.featured FROM question q` + where
 	order, orderArgs := orderBy(f)
 	query += order
 	args = append(args, orderArgs...)

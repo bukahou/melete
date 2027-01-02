@@ -29,7 +29,7 @@ func (s *Server) ListMyRandomRounds(ctx context.Context, req api.ListMyRandomRou
 	if req.Params.Limit != nil {
 		limit = min(max(*req.Params.Limit, 1), 20)
 	}
-	rounds, err := s.studies.LoadRandomRounds(ctx, accountID, slug, limit)
+	rounds, err := s.studies.LoadRandomRounds(ctx, accountID, slug, deref(req.Params.PracticePool), limit)
 	if err != nil {
 		return nil, s.fail("ListMyRandomRounds", err)
 	}
@@ -41,8 +41,12 @@ func (s *Server) ListMyRandomRounds(ctx context.Context, req api.ListMyRandomRou
 }
 
 func toAPIRandomRound(r study.RandomRound) api.RandomRound {
+	drawn := api.DrillContext{Mode: api.DrillContextModeRandom, Seed: &r.Seed, Count: &r.Count}
+	if r.FeaturedOnly {
+		drawn.FeaturedOnly = new(true)
+	}
 	return api.RandomRound{
-		Context: api.DrillContext{Mode: api.DrillContextModeRandom, Seed: &r.Seed, Count: &r.Count},
+		Context: drawn,
 		LastAt:  r.LastAt, Total: r.Total, Answered: r.Answered, Correct: r.Correct, Rate: r.Rate(),
 	}
 }

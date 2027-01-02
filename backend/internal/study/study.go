@@ -90,17 +90,20 @@ type Service interface {
 	LoadActivity(ctx context.Context, accountID userid.UserID, slug string, r ActivityRange) (*Activity, error)
 	LoadRecentSessions(ctx context.Context, accountID userid.UserID, scope access.Scope, limit int) ([]Session, error)
 	// LoadRandomRounds 最近几轮随机：见 random_rounds.go。
-	LoadRandomRounds(ctx context.Context, accountID userid.UserID, slug string, limit int) ([]RandomRound, error)
+	LoadRandomRounds(ctx context.Context, accountID userid.UserID, slug string, withFeatured bool, limit int) ([]RandomRound, error)
 	// LoadPracticedSets 最近练过的几批题：见 practiced_sets.go。
 	LoadPracticedSets(ctx context.Context, accountID userid.UserID, slug string, limit int) ([]PracticedSet, error)
 	LoadDueSummary(ctx context.Context, accountID userid.UserID) ([]DueSummary, error)
 	// 当前题库（P9）：首页显示哪一个，跟着账号走。见 current_bank.go。
 	LoadCurrentBank(ctx context.Context, accountID userid.UserID, scope access.Scope) (*CurrentBank, error)
 	ChooseCurrentBank(ctx context.Context, accountID userid.UserID, scope access.Scope, slug string) error
+	// 练全部还是只练精选，跟着账号走：见 practice_pool.go
+	LoadPracticePool(ctx context.Context, accountID userid.UserID, slug string) (PracticePool, error)
+	ChoosePracticePool(ctx context.Context, accountID userid.UserID, featuredOnly bool) error
 	LoadLastAttempt(ctx context.Context, accountID userid.UserID, slug string) (*LastAttempt, error)
 	// 收藏（P9 #20）：见 bookmark.go
 	SetBookmark(ctx context.Context, accountID userid.UserID, questionID int64, on bool) error
-	IsBookmarked(ctx context.Context, accountID userid.UserID, questionID int64) (bool, error)
+	LoadQuestionState(ctx context.Context, accountID userid.UserID, questionID int64) (QuestionState, error)
 }
 
 type service struct {

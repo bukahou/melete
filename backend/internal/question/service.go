@@ -86,14 +86,16 @@ func (s *service) LocateAfter(ctx context.Context, bankID int64, f ListFilter, q
 	if err := needsAccount(f); err != nil {
 		return 0, 0, err
 	}
-	f.WithRetired = true // 停用的题也要看到：最近做的可能正是后来停用的那一道
+	// 不在集合里的题也要看到：最近做的那一道可能后来停用了，也可能是改成只练精选之前做的
+	featuredOnly := f.FeaturedOnly
+	f.WithRetired, f.FeaturedOnly = true, false
 	members, err := s.repo.ListMembers(ctx, bankID, f)
 	if err != nil {
 		return 0, 0, err
 	}
 	next, total := 0, 0 // next：questionID 之后那一题的位置
 	for _, m := range members {
-		if f.admits(m.Retired) {
+		if f.admits(m.Retired) && (m.Featured || !featuredOnly) {
 			total++
 		}
 		if m.ID == questionID {

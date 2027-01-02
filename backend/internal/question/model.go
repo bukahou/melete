@@ -153,8 +153,9 @@ type Status struct {
 
 // Member 是集合里的一道题，只带定位要用的。
 type Member struct {
-	ID      int64 `db:"id"`
-	Retired bool  `db:"retired"`
+	ID       int64 `db:"id"`
+	Retired  bool  `db:"retired"`
+	Featured bool  `db:"featured"`
 }
 
 // Term 是题目用到的一个术语。
@@ -209,6 +210,10 @@ type ListFilter struct {
 	OnlyBookmarked bool
 	// RetiredItem 非空 = 只要靠这一样停用的东西才答得出的题（currency 条目的 key）。
 	RetiredItem string
+	// LessonKey 非空 = 只要归在这一课的题（只是沾边的不算）。
+	LessonKey string
+	// FeaturedOnly = 只要精选的题。
+	FeaturedOnly bool
 	// WithRetired：把停用的题也取回来，占着它原来的位置。给「一题一格」与定位用，⛔ 不改变集合有多大。
 	WithRetired bool
 	// Seed 非 nil = 按种子固定打乱。与 Mode=due 互斥（复习队列按到期时间排）。

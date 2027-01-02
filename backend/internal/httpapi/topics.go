@@ -84,7 +84,11 @@ func (s *Server) GetTopic(ctx context.Context, req api.GetTopicRequestObject) (a
 	if !ok {
 		return api.GetTopic404JSONResponse{NotFoundJSONResponse: notFound("考点不存在")}, nil
 	}
-	next, err := s.nextInTopic(ctx, accountID, b, cell)
+	pool, err := s.loadPracticePool(ctx, accountID, b.Slug, deref(req.Params.PracticePool))
+	if err != nil {
+		return nil, s.fail("GetTopic.pool", err)
+	}
+	next, err := s.nextInTopic(ctx, accountID, b, cell, pool)
 	if err != nil {
 		return nil, s.fail("GetTopic.next", err)
 	}
@@ -93,18 +97,27 @@ func (s *Server) GetTopic(ctx context.Context, req api.GetTopicRequestObject) (a
 		return nil, s.fail("GetTopic.terms", err)
 	}
 	locale, rest := httplocale.RequestLocale(ctx), restTopics.in(ctx)
+	narrowed, marks := pool.forTopic(cell)
+	subset := func(mark rune, status api.DrillContextStatus) api.TopicSet {
+		c, _ := narrowed.apply(topicSubset(req.TagId, status))
+		return api.TopicSet{Count: strings.Count(marks, string(mark)), Context: c}
+	}
 	out := api.TopicPage{
 		Topic:        toAPICells([]topicmap.Cell{cell}, rest, locale)[0],
 		Summary:      pickSummary(cell, locale),
 		SharePercent: sharePercent(cell.Questions, m.QuestionCount),
 		Next:         next,
-		Wrong:        api.TopicSet{Count: cell.Wrong(), Context: topicSubset(req.TagId, api.DrillContextStatusWrong)},
-		Unseen:       api.TopicSet{Count: cell.Questions - cell.Seen, Context: topicSubset(req.TagId, api.DrillContextStatusUnseen)},
+		Wrong:        subset(topicmap.MarkWrong, api.DrillContextStatusWrong),
+		Unseen:       subset(topicmap.MarkUnseen, api.DrillContextStatusUnseen),
 		Siblings:     toAPICells(m.Siblings(req.TagId), rest, locale),
 		Terms:        toAPITopicTerms(terms, locale),
 		TermCount:    len(terms),
 	}
 	out.Topic.Marks = &cell.Marks
+	out.FeaturedCount = new(len(cell.FeaturedMarks))
+	if pool.known {
+		out.PracticeMarks = &marks
+	}
 	name, _ := pickLabel(section, locale)
 	out.GroupName = nonEmpty(name)
 	if !cell.LastAt.IsZero() {
@@ -120,9 +133,12 @@ func (s *Server) GetTopic(ctx context.Context, req api.GetTopicRequestObject) (a
 //
 // 按这个考点练过的，接在最近做的那道后面 —— 与首页「接着做」是同一个位置；
 // 没按考点练过、或者上次已经走到最后一题的，从第一道没做过的开始；全做过了就从头再来。
-func (s *Server) nextInTopic(ctx context.Context, accountID userid.UserID, b *bank.Bank, cell topicmap.Cell) (api.TopicNext, error) {
-	whole := wholeTopic(cell.Tags[0].ID)
-	if cell.Seen == 0 {
+//
+// 只练精选时，位置按这个考点的精选算；之前在全部的题里练的那一批，接着做时也换成精选里的位置。
+func (s *Server) nextInTopic(ctx context.Context, accountID userid.UserID, b *bank.Bank, cell topicmap.Cell, pool practicePool) (api.TopicNext, error) {
+	pool, marks := pool.forTopic(cell)
+	whole, _ := pool.apply(wholeTopic(cell.Tags[0].ID))
+	if strings.Count(marks, string(topicmap.MarkUnseen)) == len(marks) {
 		return api.TopicNext{Kind: api.TopicNextStart, Context: whole}, nil
 	}
 	set, _ := drillQueryFromContext(whole)
@@ -137,6 +153,10 @@ func (s *Server) nextInTopic(ctx context.Context, accountID userid.UserID, b *ba
 	for _, r := range recent {
 		var c api.DrillContext
 		if json.Unmarshal([]byte(r.Context), &c) != nil {
+			continue
+		}
+		c, ok := pool.apply(c)
+		if !ok {
 			continue
 		}
 		d, ok := drillQueryFromContext(c)
@@ -155,7 +175,7 @@ func (s *Server) nextInTopic(ctx context.Context, accountID userid.UserID, b *ba
 		}
 		break
 	}
-	if first := strings.IndexByte(cell.Marks, topicmap.MarkUnseen); first >= 0 {
+	if first := strings.IndexByte(marks, topicmap.MarkUnseen); first >= 0 {
 		return api.TopicNext{Kind: api.TopicNextResume, Context: whole, Offset: first}, nil
 	}
 	return api.TopicNext{Kind: api.TopicNextRestart, Context: whole}, nil

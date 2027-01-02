@@ -114,6 +114,7 @@ func toAPIBankDetail(b *bank.Bank, s *bank.Stats) api.BankDetail {
 		Stats: api.BankStats{
 			QuestionCount:  s.QuestionCount,
 			RetiredCount:   &s.RetiredCount,
+			LessonCount:    &s.LessonCount,
 			EnrichedCount:  s.EnrichedCount,
 			ContestedCount: s.ContestedCount,
 			Sessions:       toAPISessions(s.Sessions),

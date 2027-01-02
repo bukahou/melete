@@ -899,6 +899,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/questions/{questionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 一道题上只属于我的东西：收藏了没有、上次对错
+         * @description 刚点过收藏、刚答完就会变，⛔ 不要缓存。题目内容在 `GET /questions/{id}`。
+         */
+        get: operations["getMyQuestionState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/practice-pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 练全部的题还是只练精选
+         * @description 跟着账号走，与当前题库一样。它只决定**练哪些题**：练题页的各种挑法（考点页在内）、随机、接着做、首页推荐的那几批。
+         *     ⛔ 不影响统计：预计得分、正确率、知识地图、做过几题，都按全部的题算；也不影响用语集、停用速查给出的那几批题。
+         */
+        get: operations["getMyPracticePool"];
+        /** 切换练全部还是只练精选 */
+        put: operations["chooseMyPracticePool"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/bookmarks/{questionId}": {
         parameters: {
             query?: never;
@@ -1241,6 +1283,29 @@ export interface paths {
          *     total / answered / correct 与 `/questions/summary` 是同一组数。需要会话。
          */
         get: operations["listQuestionStatuses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/banks/{slug}/lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 课 —— 题库按考纲的任务切成一课一课
+         * @description 考纲域 → 任务 → 课，次序就是显示的次序。一道题归在恰好一课；停用的题不归课。
+         *     ⛔ 课和 type=topic 的标签不是一回事：标签是题目涉及的服务，一课讲的是一件要学会的事，常常跨几个服务。
+         *     题数、做过几题、正确率都按这一课全部的题算，与「只练精选」无关；practice 按「只练精选」给。
+         *     没有课的题库 domains 是空数组（`BankStats.lessonCount` 为 0 时界面不放入口）。需要会话。
+         */
+        get: operations["getBankLessons"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1602,6 +1667,8 @@ export interface components {
             /** @description 一道都没做过的考点，题多的在前。已经列在 reinforce 里的不重复列 */
             unstarted: components["schemas"]["TopicMapTopic"][];
             map: components["schemas"]["TopicMap"];
+            /** @description 现在练全部还是只练精选。只在请求带了 practicePool=true 时给 */
+            practicePool?: components["schemas"]["PracticePool"];
         };
         /** @description 先补这几个。次序与 TopicMap.weakest 相同，只是列得更多 */
         HomeReinforce: {
@@ -1626,8 +1693,79 @@ export interface components {
             /** @description topic 所属大类的名字（已按请求语言挑好）；不属于任何大类时缺省 */
             groupName?: string;
             context: components["schemas"]["DrillContext"];
+            /** @description context 那一批有几题 */
+            practiceCount?: number;
             /** @description 主按钮从 context 那批题的第几题开始（0 起） */
             offset: number;
+        };
+        MyQuestionState: {
+            bookmarked: boolean;
+            /** @description 最近一次作答对不对；没做过时缺省 */
+            lastCorrect?: boolean;
+        };
+        /** @description 练全部的题还是只练精选 */
+        PracticePool: {
+            /** @description 在这个题库里现在是不是只练精选：账号选了，而且这个题库挑过精选。没挑过的恒为 false */
+            featuredOnly: boolean;
+            /** @description 精选有几题。0 = 这个题库没挑过，界面不放开关 */
+            featuredCount: number;
+            /** @description 全部有几题（不含停用的） */
+            questionCount: number;
+        };
+        BankLessons: {
+            /** @description 考纲域，次序同考纲 */
+            domains: components["schemas"]["LessonDomain"][];
+            practicePool: components["schemas"]["PracticePool"];
+        };
+        LessonDomain: {
+            /** @description 考纲域的编号 */
+            number: number;
+            /** @description 考纲域的名字（已按请求语言挑好） */
+            name: string;
+            tasks: components["schemas"]["LessonTask"][];
+        };
+        LessonTask: {
+            /**
+             * @description 考纲里的编号
+             * @example 1.1
+             */
+            code: string;
+            /** @description 这个任务的名字（已按请求语言挑好） */
+            name: string;
+            lessons: components["schemas"]["Lesson"][];
+        };
+        Lesson: {
+            /** @description 稳定标识，地址里用它 */
+            key: string;
+            /** @description 课名（已按请求语言挑好） */
+            title: string;
+            /** @description 这一课管什么、不管什么（已按请求语言挑好） */
+            scope: string;
+            /** @description 讲到的服务 */
+            services: string[];
+            /** @description 归在这一课的题数。0 = 考纲里有、题库里没有题 */
+            questionCount: number;
+            /** @description 其中精选几题 */
+            featuredCount: number;
+            /** @description 做过几题 */
+            answeredCount: number;
+            /** @description 其中最近一次答对的 */
+            correctCount: number;
+            /** @description 对的占做过的百分之几（0–100，四舍五入）。没做过时缺省 */
+            rate?: number;
+            /** @description 练这一课的出处，原样使用 */
+            practice: components["schemas"]["DrillContext"];
+            /** @description practice 那一批有几题。只练精选而这一课没有精选时，practice 给的是这一课全部的题 */
+            practiceCount: number;
+            /** @description practice 里第一道没做过的是第几题（0 起）；都做过了为 0 */
+            practiceOffset: number;
+        };
+        QuestionLesson: {
+            key: string;
+            /** @description 课名（已按请求语言挑好） */
+            title: string;
+            /** @description true = 归在这一课；false = 只是沾边 */
+            main: boolean;
         };
         /** @description 做到一半的一组题 */
         OpenSet: {
@@ -1645,6 +1783,8 @@ export interface components {
             tags: components["schemas"]["Tag"][];
             /** @description 按术语练时那个术语的名字（已按请求语言挑好） */
             termName?: string;
+            /** @description 按课练时那一课的名字（已按请求语言挑好） */
+            lessonTitle?: string;
             /** @description 只练一个考点的，是它的封面；其余用最近做的那道题的主要考点的 */
             cover?: components["schemas"]["TopicCover"];
         };
@@ -1765,6 +1905,13 @@ export interface components {
             wrong: components["schemas"]["TopicSet"];
             /** @description 没做过的 */
             unseen: components["schemas"]["TopicSet"];
+            /** @description 这个考点有几题是精选的 */
+            featuredCount?: number;
+            /**
+             * @description next.context 那一批每道题上次做得怎样，写法同 topic.marks：只练精选时只有精选的那些。
+             *     只练精选而这个考点一道精选都没有时，照旧是全部的题。只在请求带了 practicePool=true 时给
+             */
+            practiceMarks?: string;
             /** @description 同一个大类里的其他考点，题多的在前 */
             siblings: components["schemas"]["TopicMapTopic"][];
             /** @description 用语集里归在这个考点名下的术语，考过的题多的在前 */
@@ -2007,6 +2154,13 @@ export interface components {
              *     整个出处由 `GET /banks/{slug}/currency` 的 practice 给。从这里做的题不会出现在首页的「继续」里。
              */
             retiredItem?: string;
+            /**
+             * @description 按课练：集合就是归在这一课的题，值是课的 key。mode 仍是 domain，这时 tagIds 不参与取题 ——
+             *     它是这一课所在的考纲域，留给不认得 lesson 的客户端当退路。整个出处由 `GET /banks/{slug}/lessons` 的 practice 给。
+             */
+            lesson?: string;
+            /** @description 在其余条件之上再只留精选的题。不认得这个字段的客户端不会收到它（见 practicePool 参数）。 */
+            featuredOnly?: boolean;
         };
         AttemptInput: {
             /** Format: int64 */
@@ -2688,6 +2842,8 @@ export interface components {
             questionCount: number;
             /** @description 停用的题数。0 = 这个题库没有停用标记 */
             retiredCount?: number;
+            /** @description 切成了几课。0 = 这个题库没有课 */
+            lessonCount?: number;
             /** @description 已完成 AI 富化的题数 */
             enrichedCount: number;
             /** @description 题库标注与社区投票不一致的题数 */
@@ -2937,6 +3093,8 @@ export interface components {
              */
             sourceLocale?: string;
             currency?: components["schemas"]["QuestionCurrency"];
+            /** @description 这道题归在哪一课（main 为 true 的那一项，排在最前），以及另外沾边的课。没有课的题库、停用的题是空数组 */
+            lessons?: components["schemas"]["QuestionLesson"][];
             reference?: components["schemas"]["Reference"];
             /** @description 题目本身有缺陷时的说明（题库脏点），正常不出现 */
             dataIssue?: string;
@@ -3052,6 +3210,15 @@ export interface components {
          *     停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
          */
         RetiredItemQuery: string;
+        /** @description 只要归在这一课的题（`GET /banks/{slug}/lessons` 里的 key）。只是沾边的不算。没有这一课时一道题也没有 */
+        LessonQuery: string;
+        /** @description 只要精选的题。与其余条件取交集；随机时先只留精选、再打乱取前几题 */
+        FeaturedQuery: boolean;
+        /**
+         * @description true = 客户端认得精选：响应里的出处按账号现在的「只练精选」给，该带 featuredOnly 的带上，位置与题数按那一批算。
+         *     不带 = 出处里不会有 featuredOnly，位置与题数按全部的题算；只从精选里抽的那几轮随机也不列出来。
+         */
+        PracticePoolQuery: boolean;
         /** @description 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库） */
         BankQuery: string;
         /** @description 题库 slug，如 aws-saa-c03 */
@@ -4038,6 +4205,77 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getMyQuestionState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyQuestionState"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMyPracticePool: {
+        parameters: {
+            query?: {
+                /** @description 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库） */
+                bank?: components["parameters"]["BankQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticePool"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    chooseMyPracticePool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    featuredOnly: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 已切换 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     addBookmark: {
         parameters: {
             query?: never;
@@ -4161,7 +4399,13 @@ export interface operations {
     };
     getTopic: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description true = 客户端认得精选：响应里的出处按账号现在的「只练精选」给，该带 featuredOnly 的带上，位置与题数按那一批算。
+                 *     不带 = 出处里不会有 featuredOnly，位置与题数按全部的题算；只从精选里抽的那几轮随机也不列出来。
+                 */
+                practicePool?: components["parameters"]["PracticePoolQuery"];
+            };
             header?: never;
             path: {
                 /** @description 题库 slug，如 aws-saa-c03 */
@@ -4189,6 +4433,11 @@ export interface operations {
             query?: {
                 /** @description 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库） */
                 bank?: components["parameters"]["BankQuery"];
+                /**
+                 * @description true = 客户端认得精选：响应里的出处按账号现在的「只练精选」给，该带 featuredOnly 的带上，位置与题数按那一批算。
+                 *     不带 = 出处里不会有 featuredOnly，位置与题数按全部的题算；只从精选里抽的那几轮随机也不列出来。
+                 */
+                practicePool?: components["parameters"]["PracticePoolQuery"];
             };
             header?: never;
             path?: never;
@@ -4255,6 +4504,11 @@ export interface operations {
             query?: {
                 /** @description 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库） */
                 bank?: components["parameters"]["BankQuery"];
+                /**
+                 * @description true = 客户端认得精选：响应里的出处按账号现在的「只练精选」给，该带 featuredOnly 的带上，位置与题数按那一批算。
+                 *     不带 = 出处里不会有 featuredOnly，位置与题数按全部的题算；只从精选里抽的那几轮随机也不列出来。
+                 */
+                practicePool?: components["parameters"]["PracticePoolQuery"];
                 limit?: number;
             };
             header?: never;
@@ -4457,6 +4711,10 @@ export interface operations {
                  *     停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
                  */
                 retiredItem?: components["parameters"]["RetiredItemQuery"];
+                /** @description 只要归在这一课的题（`GET /banks/{slug}/lessons` 里的 key）。只是沾边的不算。没有这一课时一道题也没有 */
+                lesson?: components["parameters"]["LessonQuery"];
+                /** @description 只要精选的题。与其余条件取交集；随机时先只留精选、再打乱取前几题 */
+                featured?: components["parameters"]["FeaturedQuery"];
                 limit?: number;
                 offset?: number;
             };
@@ -4519,6 +4777,10 @@ export interface operations {
                  *     停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
                  */
                 retiredItem?: components["parameters"]["RetiredItemQuery"];
+                /** @description 只要归在这一课的题（`GET /banks/{slug}/lessons` 里的 key）。只是沾边的不算。没有这一课时一道题也没有 */
+                lesson?: components["parameters"]["LessonQuery"];
+                /** @description 只要精选的题。与其余条件取交集；随机时先只留精选、再打乱取前几题 */
+                featured?: components["parameters"]["FeaturedQuery"];
             };
             header?: never;
             path: {
@@ -4579,6 +4841,10 @@ export interface operations {
                  *     停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
                  */
                 retiredItem?: components["parameters"]["RetiredItemQuery"];
+                /** @description 只要归在这一课的题（`GET /banks/{slug}/lessons` 里的 key）。只是沾边的不算。没有这一课时一道题也没有 */
+                lesson?: components["parameters"]["LessonQuery"];
+                /** @description 只要精选的题。与其余条件取交集；随机时先只留精选、再打乱取前几题 */
+                featured?: components["parameters"]["FeaturedQuery"];
                 /**
                  * @description 把停用的题也放进 items（带 retired 标记，占着它原来的位置），其余各项给出自己在题目列表里的 offset。
                  *     合计与 firstUnseenOffset 不变：停用的题不计数。缺省时 items 里没有停用的题。
@@ -4601,6 +4867,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuestionStatusSet"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getBankLessons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 题库 slug，如 aws-saa-c03 */
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankLessons"];
                 };
             };
             404: components["responses"]["NotFound"];
@@ -4679,7 +4969,10 @@ export interface operations {
     };
     getQuestion: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description false = 不带只属于本人的东西（bookmarked）。要把响应缓存起来的客户端用它，本人的另取 `GET /me/questions/{id}`。 */
+                mine?: boolean;
+            };
             header?: never;
             path: {
                 id: number;

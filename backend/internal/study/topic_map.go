@@ -93,9 +93,10 @@ func (s *service) loadMapQuestions(ctx context.Context, accountID userid.UserID,
 		TagID      sql.NullInt64 `db:"tag_id"`
 		Correct    sql.NullBool  `db:"correct"`
 		SeenAt     sql.NullTime  `db:"created_at"`
+		Featured   bool          `db:"featured"`
 	}
 	err := s.db.SelectContext(ctx, &rows, `
-		SELECT q.id AS question_id, tagged.tag_id, la.correct, la.created_at
+		SELECT q.id AS question_id, q.featured, tagged.tag_id, la.correct, la.created_at
 		FROM question q
 		LEFT JOIN (
 		  SELECT qt.question_id, qt.tag_id
@@ -115,7 +116,7 @@ func (s *service) loadMapQuestions(ctx context.Context, accountID userid.UserID,
 		if !ok {
 			i = len(out)
 			at[r.QuestionID] = i
-			out = append(out, topicmap.Question{Seen: r.Correct.Valid, Correct: r.Correct.Bool, SeenAt: r.SeenAt.Time})
+			out = append(out, topicmap.Question{Seen: r.Correct.Valid, Correct: r.Correct.Bool, SeenAt: r.SeenAt.Time, Featured: r.Featured})
 		}
 		if r.TagID.Valid {
 			out[i].TagIDs = append(out[i].TagIDs, r.TagID.Int64)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/bukahou/melete/backend/internal/api"
 	"github.com/bukahou/melete/backend/internal/bank"
@@ -43,11 +44,15 @@ func (s *Server) GetMyHome(ctx context.Context, req api.GetMyHomeRequestObject) 
 	if err != nil {
 		return nil, s.fail("GetMyHome.map", err)
 	}
-	sets, err := s.loadOpenSets(ctx, accountID, slug)
+	pool, err := s.loadPracticePool(ctx, accountID, slug, deref(req.Params.PracticePool))
+	if err != nil {
+		return nil, s.fail("GetMyHome.pool", err)
+	}
+	sets, err := s.loadOpenSets(ctx, accountID, slug, pool)
 	if err != nil {
 		return nil, s.fail("GetMyHome.sets", err)
 	}
-	return api.GetMyHome200JSONResponse(toAPIHome(ctx, m, sets)), nil
+	return api.GetMyHome200JSONResponse(toAPIHome(ctx, m, sets, pool)), nil
 }
 
 // openSet 是做到一半的一组题。
@@ -58,10 +63,14 @@ type openSet struct {
 	offset   int
 	total    int
 	termName string
+	// lessonTitle 按课练时那一课的名字
+	lessonTitle string
 }
 
 // loadOpenSets 从最近练过的几批题里找出还没做完的。重建不出集合的出处跳过，规则同 loadCursor。
-func (s *Server) loadOpenSets(ctx context.Context, accountID userid.UserID, slug string) ([]openSet, error) {
+//
+// 出处按现在练全部还是只练精选改过，位置与题数跟着改过的算：同一批题换个范围接着做，⛔ 不是两批。
+func (s *Server) loadOpenSets(ctx context.Context, accountID userid.UserID, slug string, pool practicePool) ([]openSet, error) {
 	recent, err := s.studies.LoadPracticedSets(ctx, accountID, slug, homeSetScan)
 	if err != nil || len(recent) == 0 {
 		return nil, err
@@ -78,6 +87,10 @@ func (s *Server) loadOpenSets(ctx context.Context, accountID userid.UserID, slug
 		}
 		var c api.DrillContext
 		if json.Unmarshal([]byte(r.Context), &c) != nil {
+			continue
+		}
+		c, ok := pool.apply(c)
+		if !ok {
 			continue
 		}
 		d, ok := drillQueryFromContext(c)
@@ -97,6 +110,13 @@ func (s *Server) loadOpenSets(ctx context.Context, accountID userid.UserID, slug
 		if err != nil {
 			return nil, err
 		}
+		if total == 0 && pool.FeaturedOnly && d.Mode == "" { // 这一批里一道精选都没有：照旧接着做全部的
+			c, _ = practicePool{}.apply(c)
+			d.Featured = false
+			if offset, total, err = s.questions.LocateAfter(ctx, b.ID, d.filter(accountID), r.LastQuestionID); err != nil {
+				return nil, err
+			}
+		}
 		if offset >= total { // 做到最后一题了，或者会缩短的集合已经空了
 			continue
 		}
@@ -106,6 +126,11 @@ func (s *Server) loadOpenSets(ctx context.Context, accountID userid.UserID, slug
 		}
 		if d.Term != 0 {
 			if set.termName, err = s.termName(ctx, slug, d.Term); err != nil {
+				return nil, err
+			}
+		}
+		if d.Lesson != "" {
+			if set.lessonTitle, err = s.lessonTitle(ctx, b.ID, d.Lesson); err != nil {
 				return nil, err
 			}
 		}
@@ -128,7 +153,7 @@ func (s *Server) termName(ctx context.Context, slug string, termID int64) (strin
 	return name, nil
 }
 
-func toAPIHome(ctx context.Context, m *study.TopicMap, sets []openSet) api.Home {
+func toAPIHome(ctx context.Context, m *study.TopicMap, sets []openSet, pool practicePool) api.Home {
 	locale := httplocale.RequestLocale(ctx)
 	rest := restTopics.in(ctx)
 	out := api.Home{
@@ -138,6 +163,9 @@ func toAPIHome(ctx context.Context, m *study.TopicMap, sets []openSet) api.Home 
 		Reinforce:  api.HomeReinforce{Basis: api.HomeReinforceBasis(m.Basis), Topics: toAPICells(m.Ranked, rest, locale)},
 		Unstarted:  toAPICells(m.Unstarted, rest, locale),
 		Map:        toAPITopicMap(ctx, m),
+	}
+	if pool.known {
+		out.PracticePool = new(pool.toAPI())
 	}
 	for _, set := range sets {
 		out.OpenSets = append(out.OpenSets, toAPIOpenSet(m, set, locale))
@@ -155,29 +183,34 @@ func toAPIHome(ctx context.Context, m *study.TopicMap, sets []openSet) api.Home 
 			h = highlight(api.HighlightResume, cell, section)
 			resumed = append(resumed, sets[0].topicID)
 		}
-		h.Set, h.Context, h.Offset = &out.OpenSets[0], sets[0].context, sets[0].offset
+		h.Set, h.Context, h.Offset, h.PracticeCount = &out.OpenSets[0], sets[0].context, sets[0].offset, &sets[0].total
 		out.Highlights = append(out.Highlights, h)
 	}
 	for _, picked := range m.Highlights(homeHighlights-len(out.Highlights), resumed...) {
 		h := highlight(api.HomeHighlightReason(picked.Reason), picked.Cell, picked.Section)
-		h.Context = practiceContext(picked)
+		var count int
+		h.Context, count = practiceContext(picked, pool)
+		h.PracticeCount = &count
 		out.Highlights = append(out.Highlights, h)
 	}
 	return out
 }
 
-// practiceContext 决定大图上的按钮从哪批题开始：要补的、快拿稳的先重做错的，没有错的就做没做过的；其余从头做。
-func practiceContext(h topicmap.Highlight) api.DrillContext {
+// practiceContext 决定大图上的按钮从哪批题开始，和那一批有几题：
+// 要补的、快拿稳的先重做错的，没有错的就做没做过的；其余从头做。只练精选时在这个考点的精选里这样挑。
+func practiceContext(h topicmap.Highlight, pool practicePool) (api.DrillContext, int) {
+	pool, marks := pool.forTopic(h.Cell)
 	topicID := h.Cell.Tags[0].ID
+	picked, count := wholeTopic(topicID), len(marks)
 	if h.Reason == topicmap.ReasonWeak || h.Reason == topicmap.ReasonAlmost {
-		switch {
-		case h.Cell.Wrong() > 0:
-			return topicSubset(topicID, api.DrillContextStatusWrong)
-		case h.Cell.Seen < h.Cell.Questions:
-			return topicSubset(topicID, api.DrillContextStatusUnseen)
+		if wrong, unseen := strings.Count(marks, string(topicmap.MarkWrong)), strings.Count(marks, string(topicmap.MarkUnseen)); wrong > 0 {
+			picked, count = topicSubset(topicID, api.DrillContextStatusWrong), wrong
+		} else if unseen > 0 {
+			picked, count = topicSubset(topicID, api.DrillContextStatusUnseen), unseen
 		}
 	}
-	return wholeTopic(topicID)
+	picked, _ = pool.apply(picked)
+	return picked, count
 }
 
 // wholeTopic 是一个考点的全部题；topicSubset 是其中上次做错的、没做过的那些。
@@ -194,6 +227,7 @@ func toAPIOpenSet(m *study.TopicMap, set openSet, locale string) api.OpenSet {
 	if set.termName != "" {
 		out.TermName = &set.termName
 	}
+	out.LessonTitle = nonEmpty(set.lessonTitle)
 	known := make(map[int64]study.TagRef, len(m.Tags))
 	for _, t := range m.Tags {
 		known[t.ID] = t

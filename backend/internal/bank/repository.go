@@ -57,6 +57,7 @@ func (r *mysqlRepository) LoadStats(ctx context.Context, bankID int64) (*Stats, 
 		SELECT
 		  COUNT(*) AS question_count,
 		  (SELECT COUNT(*) FROM question r WHERE r.bank_id = ? AND NOT (`+currency.Counted("r")+`)) AS retired_count,
+		  (SELECT COUNT(*) FROM lesson l WHERE l.bank_id = ?) AS lesson_count,
 		  COALESCE(SUM(EXISTS(
 		    SELECT 1 FROM explanation e WHERE e.question_id = q.id
 		  )), 0) AS enriched_count,
@@ -67,7 +68,7 @@ func (r *mysqlRepository) LoadStats(ctx context.Context, bankID int64) (*Stats, 
 		    WHERE bl.question_id = q.id AND bl.source = 'bank_label'
 		      AND bl.answer <> cv.answer
 		  )), 0) AS contested_count
-		FROM question q WHERE q.bank_id = ? AND `+currency.Counted("q"), bankID, bankID)
+		FROM question q WHERE q.bank_id = ? AND `+currency.Counted("q"), bankID, bankID, bankID)
 	if err != nil {
 		return nil, fmt.Errorf("统计题库 %d: %w", bankID, err)
 	}

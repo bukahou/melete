@@ -46,7 +46,7 @@ const worstLevel = 2
 // 点阵里每道题一个字符。
 const (
 	markRight  = 'y' // 最近一次答对
-	markWrong  = 'x' // 最近一次答错
+	MarkWrong  = 'x' // 最近一次答错
 	MarkUnseen = '-' // 没做过
 )
 
@@ -55,7 +55,9 @@ type Question struct {
 	Seen    bool
 	Correct bool      // 最近一次答对；没做过时无意义
 	SeenAt  time.Time // 最近一次作答的时间；没做过时是零值
-	TagIDs  []int64
+	// Featured 是不是精选的题
+	Featured bool
+	TagIDs   []int64
 }
 
 // Label 是还没有按语言挑过的名字：Names 为空时用 Value。
@@ -125,7 +127,7 @@ func (q Question) mark() byte {
 	case q.Correct:
 		return markRight
 	default:
-		return markWrong
+		return MarkWrong
 	}
 }
 
@@ -154,6 +156,8 @@ type Cell struct {
 	// Marks 每道题一个字符（见 markRight 等），次序就是题目给进来的次序，长度等于 Questions。
 	// 同一道题属于几个考点时，那几格里各有一个。
 	Marks string
+	// FeaturedMarks 同 Marks，只有其中精选的题
+	FeaturedMarks string
 	// LastAt 是最近一次做这里的题的时间；没做过时是零值
 	LastAt time.Time
 	Tally
