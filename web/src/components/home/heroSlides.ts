@@ -30,7 +30,7 @@ export function heroSlides(t: HomeT, bank: BankDetail, locale: string, highlight
       rate: topic?.rate == null ? undefined : `${topic.rate}%`,
       facts: facts(t, h),
       action: { href: drillHref(bank.slug, context, { i: offset, via: "home" }), label: actionLabel(t, h) },
-      topicHref: topic && topicHref(bank.slug, topic.tagIds),
+      topicHref: topic && topicHref(bank.slug, topic.tagIds, "home"),
       cover: topic?.cover ?? set?.cover,
     };
   });

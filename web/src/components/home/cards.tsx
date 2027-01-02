@@ -14,7 +14,7 @@ type TopicCardProps = { t: HomeT; slug: string; topic: TopicMapTopic; locale: st
 export function TopicCard({ t, slug, topic, locale, bankLocale }: TopicCardProps) {
   const { name, rate, seenCount, questionCount } = topic;
   return (
-    <Link href={topicHref(slug, topic.tagIds)} prefetch={false} className="topic-card">
+    <Link href={topicHref(slug, topic.tagIds, "home")} prefetch={false} className="topic-card">
       <TopicPoster name={name} lang={nameLang(topic.localized, locale, bankLocale)} cover={topic.cover} badge={rate != null && seenCount > 0 ? `${rate}%` : undefined} />
       <small className="num">{seenCount > 0 ? t("seenOf", { seen: seenCount, count: questionCount }) : t("unseenOf", { count: questionCount })}</small>
     </Link>
@@ -39,7 +39,7 @@ export function OpenSetCard({ t, slug, set, label }: { t: HomeT; slug: string; s
 /** 一个大类：有几个考点、做过几题。 */
 export function GroupCard({ t, slug, group }: { t: HomeT; slug: string; group: TopicMapGroup }) {
   return (
-    <Link href={topicHref(slug, group.tagIds ?? [])} prefetch={false} className="wide-card group-card">
+    <Link href={topicHref(slug, group.tagIds ?? [], "home")} prefetch={false} className="wide-card group-card">
       <CoverArt cover={group.cover} framing="wide" />
       <span>
         <strong>{group.name}</strong>

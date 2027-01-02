@@ -2,14 +2,14 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { BookmarkToggle } from "@/components/BookmarkToggle";
 import { Explanation } from "@/components/quiz/Explanation";
 import { Quiz } from "@/components/quiz/Quiz";
-import { QuizBar } from "@/components/quiz/QuizBar";
+import { QuizFrame } from "@/components/quiz/QuizFrame";
 import { Rationale } from "@/components/quiz/Rationale";
 import { EmptySet, RoundSummary } from "@/components/quiz/RoundEnd";
 import { needsSourceNotice } from "@/i18n/locales";
 import { getBank, getQuestion, listAxisTags, listQuestions } from "@/lib/api";
 import { orNotFound } from "@/lib/bankPage";
 import { describeContext } from "@/lib/drillLabel";
-import { backHref, contextFromSearch, drillHref, isShrinking, listParams, parseVia, setHref } from "@/lib/drillSpec";
+import { backHref, contextFromSearch, drillHref, isShrinking, listParams, parseVia, topicHref } from "@/lib/drillSpec";
 import { splitRationales } from "@/lib/quiz/claims";
 import type { QuizNav } from "@/lib/quiz/actions";
 import { loadRound } from "@/lib/round";
@@ -40,6 +40,10 @@ export default async function DrillPage({ params, searchParams }: {
   ]));
   const label = describeContext(context, { meta: bank.meta, tags, locale, term, t: (k, v) => dash(k as never, v as never), mode: modeT as never });
 
+  // 做的是一个考点（或一类）时用它的封面；别的集合没有自己的样子
+  const coverOf = (id?: number) => tags.find((x) => x.id === id)?.cover;
+  const cover = coverOf(context.tagIds?.[0] ?? context.tagId);
+
   const exit = backHref(slug, context, via);
   const shrinking = isShrinking(context);
   const mode = listParams(context).mode;
@@ -49,12 +53,11 @@ export default async function DrillPage({ params, searchParams }: {
 
   if (page.items.length === 0) {
     return (
-      <>
-        <QuizBar exit={exit} />
+      <QuizFrame exit={exit} hue={cover?.hue}>
         {!shrinking && page.total > 0
           ? <RoundSummary slug={slug} context={context} via={via} label={label} tags={tags} />
           : <EmptySet slug={slug} mode={mode} finished={page.total > 0} />}
-      </>
+      </QuizFrame>
     );
   }
 
@@ -77,23 +80,20 @@ export default async function DrillPage({ params, searchParams }: {
   const query = linkTo(0).split("?")[1] ?? "";
 
   return (
-    <>
-      <QuizBar exit={exit} progress={{ at, of, label: t("progress", { at, of }) }}>
-        <BookmarkToggle key={q.id} questionId={q.id} initial={q.bookmarked ?? false} look="bar" />
-      </QuizBar>
-      <Quiz
-        key={`${q.id}-${index}-${done}`}
-        slug={slug} context={context} nav={nav} externalNo={q.externalNo}
-        question={{
-          id: q.id, stem: q.stem, choices: q.choices, pickCount: q.pickCount, claims: q.claims, reference: q.reference ?? null, terms: q.terms,
-          topics: q.tags.filter((x) => x.type === "topic").map((x) => ({ id: x.id, name: x.name, href: setHref(slug, { mode: "domain", tagIds: [x.id] }) })),
-        }}
-        round={{ label, state: round, index, done, left: page.total, refresh: round && `/banks/${slug}/drill/round?${query}&total=${page.total}` }}
-        // 没有请求的语言的译文时明说，⛔ 不静默把原文当译文端上来
-        notice={needsSourceNotice(q.sourceLocale, locale, q.localized) && <p className="note mb-4">{t("sourceFallback")}</p>}
-        dispute={dispute && <Rationale title={t("whyNot", { source: t(`source_${dispute.against}`) })} claim={dispute.claim} />}
-        explanation={(q.explanation || others.length > 0) && <Explanation slug={slug} explanation={q.explanation} rationales={others} tags={q.tags} />}
-      />
-    </>
+    <Quiz
+      key={`${q.id}-${index}-${done}`}
+      slug={slug} context={context} nav={nav} exit={exit} externalNo={q.externalNo}
+      progress={{ label, cover, at, of }}
+      bookmark={<BookmarkToggle questionId={q.id} initial={q.bookmarked ?? false} look="bar" />}
+      question={{
+        id: q.id, lang: q.localized ? locale : q.sourceLocale, stem: q.stem, choices: q.choices, pickCount: q.pickCount, claims: q.claims, reference: q.reference ?? null, terms: q.terms,
+        topics: q.tags.filter((x) => x.type === "topic").map((x) => ({ id: x.id, name: x.name, href: topicHref(slug, [x.id]), cover: coverOf(x.id) })),
+      }}
+      round={{ state: round, index, done, left: page.total, refresh: round && `/banks/${slug}/drill/round?${query}&total=${page.total}` }}
+      // 没有请求的语言的译文时明说，⛔ 不静默把原文当译文端上来
+      notice={needsSourceNotice(q.sourceLocale, locale, q.localized) && <p className="note mb-4">{t("sourceFallback")}</p>}
+      dispute={dispute && <Rationale title={t("whyNot", { source: t(`source_${dispute.against}`) })} claim={dispute.claim} />}
+      explanation={(q.explanation || others.length > 0) && <Explanation slug={slug} explanation={q.explanation} rationales={others} tags={q.tags} />}
+    />
   );
 }

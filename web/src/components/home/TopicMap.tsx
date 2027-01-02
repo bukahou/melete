@@ -36,7 +36,7 @@ export function TopicMap({ t, slug, map, locale, bankLocale }: { t: HomeT; slug:
             <div key={gi} role="group" aria-label={g.name}>
               {g.name && <div className="map-group" style={at((m) => m.groups[gi].label)} aria-hidden>{g.name}</div>}
               {g.topics.map((topic, ti) => (
-                <Tile key={ti} t={t} topic={topic} href={topicHref(slug, topic.tagIds)} lang={nameLang(topic.localized, locale, bankLocale)}
+                <Tile key={ti} t={t} topic={topic} href={topicHref(slug, topic.tagIds, "home")} lang={nameLang(topic.localized, locale, bankLocale)}
                       position={{ ...at((m) => m.groups[gi].tiles[ti]), "--hue": topic.cover?.hue ?? PLAIN_COVER.hue } as CSSProperties} />
               ))}
             </div>

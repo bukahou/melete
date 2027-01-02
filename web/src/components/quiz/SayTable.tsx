@@ -16,17 +16,17 @@ export function SayTable({ claims, choices, children }: { claims: AnswerClaim[];
   const answer = (a: string) => [...a].join(t("answerJoin"));
 
   if (verdict === "none") {
-    return <section><h2 className="section-title">{t("sayNone")}</h2><p className="cap">{t("sayNoneHint")}</p></section>;
+    return <section className="panel"><h2>{t("sayNone")}</h2><p className="cap">{t("sayNoneHint")}</p></section>;
   }
   return (
-    <section>
-      <h2 className="section-title">{verdict === "single" ? t("saySingle", { source: who(rows[0].source) }) : t(verdict === "agree" ? "sayAgree" : "sayDisagree", { n: rows.length })}</h2>
+    <section className="panel">
+      <h2>{verdict === "single" ? t("saySingle", { source: who(rows[0].source) }) : t(verdict === "agree" ? "sayAgree" : "sayDisagree", { n: rows.length })}</h2>
       <p className="cap">
         {verdict === "disagree"
           ? sides.map((s) => t("saySide", { sources: names(s.sources), answer: answer(s.answer) })).join(t("comma"))
           : verdict === "agree" ? t(rows.length > 2 ? "sayAllSure" : "sayAll", { answer: answer(sides[0].answer) }) : t("sayOnly", { answer: answer(sides[0].answer) })}
       </p>
-      <table className="say" style={{ "--cols": labels.length } as React.CSSProperties}>
+      <table className="say">
         <thead>
           <tr><th><span className="sr-only">{t("sayWho")}</span></th>{labels.map((l) => <th key={l} scope="col">{l}</th>)}</tr>
         </thead>

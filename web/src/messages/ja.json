@@ -271,6 +271,7 @@
     "rationaleOf": "{source}の根拠",
     "rationaleFallback": "根拠はこの言語版がまだありません。以下は原文です",
     "topics": "この問題のテーマ",
+    "terms": "この問題に出てくる用語",
     "term": "用語",
     "newTab": "、新しいタブで開きます",
     "round": "このラウンド",

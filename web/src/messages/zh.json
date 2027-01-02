@@ -271,6 +271,7 @@
     "rationaleOf": "{source}的理由",
     "rationaleFallback": "理由还没有这个语言的版本，下面是原文",
     "topics": "这题考的",
+    "terms": "这题里的术语",
     "term": "术语",
     "newTab": "，在新标签页打开",
     "round": "这一轮",

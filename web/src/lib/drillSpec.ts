@@ -138,8 +138,8 @@ export function setHref(slug: string, c: DrillContext, via?: Origin): string {
   return `/banks/${slug}/practice/set${qs ? `?${qs}` : ""}`;
 }
 
-/** 一个考点（或一类考点）的去处：现在是它的题目列表，从首页来的退回首页。各处的考点卡片、地图格子都只经过这里。 */
-export const topicHref = (slug: string, tagIds: number[]) => setHref(slug, { mode: "domain", tagIds }, "home");
+/** 一个考点（或一类考点）的去处：现在是它的题目列表。各处的考点卡片、地图格子、题目上的考点都只经过这里。 */
+export const topicHref = (slug: string, tagIds: number[], via?: Origin) => setHref(slug, { mode: "domain", tagIds }, via);
 /** 「全部考点」的去处。 */
 export const allTopicsHref = (slug: string) => practiceHref(slug, "domain");
 

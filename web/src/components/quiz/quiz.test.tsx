@@ -7,8 +7,9 @@ import zh from "../../messages/zh.json";
 import type { AnswerClaim, Choice } from "../../lib/claims";
 import { quizActions, type QuizNav, type SaveState } from "../../lib/quiz/actions";
 import { OptionReview } from "./Options";
-import { QuestionTopics } from "./QuestionTopics";
-import { QuizFooter } from "./QuizFooter";
+import { QuestionTerms, TopicChips } from "./QuestionMentions";
+import { Quiz } from "./Quiz";
+import { QuizDock } from "./QuizDock";
 import { RoundPanel } from "./RoundPanel";
 import { SaveNotice } from "./SaveNotice";
 import { SayTable } from "./SayTable";
@@ -111,16 +112,22 @@ describe("揭晓后的选项", () => {
   });
 });
 
-describe("底部操作条", () => {
+describe("底部那一条", () => {
   const nav: QuizNav = { prevHref: "/prev", skipHref: "/skip", shrinking: false, last: false };
+  const progress = { label: "第 1–100 题", at: 43, of: 100 };
   const footer = (save: SaveState, { pickCount = 1, picked = 0 } = {}) =>
-    show(<QuizFooter actions={quizActions({ nav, save, revealed: save !== "idle", pickCount, picked })} prevHref={nav.prevHref}
+    show(<QuizDock progress={progress} actions={quizActions({ nav, save, revealed: save !== "idle", pickCount, picked })} prevHref={nav.prevHref}
                      keys={save === "idle" ? { first: "A", last: "D" } : undefined} onConfirm={() => {}} />);
 
   it("单选没作答：上一题、跳过、怎么按键；没有实底按钮", () => {
     const { text, html } = footer("idle");
-    expect(text).toBe("上一题 跳过，不记录 按 A 到 D 作答");
+    expect(text).toBe("第 1–100 题 43 / 100 按 A 到 D 作答 跳过，不记录");
+    expect(html).toMatch(/<a href="\/prev"[^>]*aria-label="上一题"/);
     expect(html).not.toContain('class="btn"');
+  });
+
+  it("做到第几题读屏也听得到", () => {
+    expect(footer("idle").html).toMatch(/role="progressbar" aria-label="第 43 题，共 100 题"[^>]*><span style="width:43%"/);
   });
 
   it("多选没选够：按钮点不了，说还差几个", () => {
@@ -178,10 +185,28 @@ describe("这一轮", () => {
 });
 
 describe("这题考的", () => {
-  it("术语去查、考点去练，都在新标签页打开；两样都没有就整段不出现", () => {
-    const { html } = show(<QuestionTopics slug="demo" terms={[{ id: 5, name: "某术语", localized: true }]} topics={[{ id: 7, name: "某考点", href: "/练" }]} />);
-    expect(html).toContain('href="/banks/demo/glossary/5" target="_blank"');
-    expect(html).toContain('href="/练" target="_blank"');
-    expect(show(<QuestionTopics slug="demo" terms={[]} topics={[]} />).html).toBe("");
+  it("术语去查、考点去练，都在新标签页打开；没有术语就整块不出现", () => {
+    expect(show(<QuestionTerms slug="demo" terms={[{ id: 5, name: "某术语", localized: true }]} />).html).toContain('href="/banks/demo/glossary/5" target="_blank"');
+    expect(show(<QuestionTerms slug="demo" terms={[]} />).html).toBe("");
+    expect(show(<TopicChips topics={[{ id: 7, name: "某考点", href: "/练" }]} />).html).toContain('href="/练" target="_blank"');
+  });
+});
+
+describe("作答之前", () => {
+  const question = {
+    id: 1, lang: "ja", stem: "问题", choices, pickCount: 1, claims: [claim("ai_verdict", "B")], reference: { answer: "B", source: "ai_verdict" as const },
+    terms: [{ id: 5, name: "某术语", localized: true }], topics: [{ id: 7, name: "某考点", href: "/练", cover: { motif: "", hue: 123, seed: 1 } }],
+  };
+  const quiz = show(<Quiz slug="demo" question={question} context={{ mode: "year", session: "" }} nav={{ shrinking: false, last: false, skipHref: "/skip" }} exit="/list"
+    progress={{ label: "第 1–100 题", at: 1, of: 100 }} round={{ index: 0, done: 0, left: 100 }} externalNo={9} />);
+
+  it("⛔ 考点、术语、答案、各方说法都还不给，连考点的颜色也不给", () => {
+    for (const hint of ["某考点", "某术语", "答案", "AI"]) expect(quiz.text).not.toContain(hint);
+    expect(quiz.html).not.toContain("123");
+  });
+
+  it("能退出；题干与选项标明是哪种语言", () => {
+    expect(quiz.html).toMatch(/<a href="\/list"[^>]*aria-label="退出"/);
+    expect([...quiz.html.matchAll(/lang="ja"/g)]).toHaveLength(1 + choices.length);
   });
 });

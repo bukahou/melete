@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { AnswerClaim, Choice, DrillContext, QuestionTerm, Reference } from "@/lib/claims";
 import { hasDisagreement } from "@/lib/claims";
@@ -9,8 +10,9 @@ import { quizActions, type QuizNav } from "@/lib/quiz/actions";
 import { keyRange, quizKey } from "@/lib/quiz/keys";
 import type { Round } from "@/lib/round";
 import { OptionPicker, OptionReview } from "./Options";
-import { QuestionTopics, type TopicLink } from "./QuestionTopics";
-import { QuizFooter } from "./QuizFooter";
+import { QuestionTerms, TopicChips, type TopicLink } from "./QuestionMentions";
+import { QuizDock, type QuizProgress } from "./QuizDock";
+import { QuizFrame } from "./QuizFrame";
 import { RoundPanel } from "./RoundPanel";
 import { SaveNotice } from "./SaveNotice";
 import { SayTable } from "./SayTable";
@@ -23,17 +25,21 @@ import { Verdict } from "./Verdict";
  * ⛔ 每走一步都必须换 key（不只是换题：重做错题时下一步可能还是同一题）——
  *   不换的话 React 会接着用上一步的状态，表现就是「下一题默认选中了上一题的选项」。
  */
-export function Quiz({ slug, question, context, nav, round, explanation, dispute, notice, externalNo }: {
+export function Quiz({ slug, question, context, nav, exit, progress, round, bookmark, explanation, dispute, notice, externalNo }: {
   slug: string;
   question: {
-    id: number; stem: string; choices: Choice[]; pickCount: number; claims: AnswerClaim[]; reference: Reference | null;
+    id: number; lang?: string; stem: string; choices: Choice[]; pickCount: number; claims: AnswerClaim[]; reference: Reference | null;
     terms: QuestionTerm[]; topics: TopicLink[];
   };
   /** 这道题是从哪个入口做的 —— 随作答记下来，首页的「继续上次」靠它 */
   context: DrillContext;
   nav: QuizNav;
-  /** 这一轮：名字、做到哪、第几题；refresh 是记下作答之后去哪取新的数（会缩短的集合没有） */
-  round: { label: string; state?: Round; index: number; done: number; left: number; refresh?: string };
+  /** 退出去哪 */
+  exit: string;
+  progress: QuizProgress;
+  /** 这一轮：做到哪、第几题；refresh 是记下作答之后去哪取新的数（会缩短的集合没有） */
+  round: { state?: Round; index: number; done: number; left: number; refresh?: string };
+  bookmark?: React.ReactNode;
   /** 完整解析、AI 为什么不同意：服务端画好的内容。没有就不给看的按钮 */
   explanation?: React.ReactNode;
   dispute?: React.ReactNode;
@@ -95,41 +101,42 @@ export function Quiz({ slug, question, context, nav, round, explanation, dispute
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  const more = useRef<HTMLDivElement>(null);
-  function toggleExplanation() {
-    setOpen(!open);
-    if (!open) requestAnimationFrame(() => more.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  }
-
   return (
-    <>
+    // ⛔ 考点与颜色揭晓后才给：作答前写出来等于提示答案。做的本来就是这个考点时，颜色一直是它的
+    <QuizFrame exit={exit} hue={progress.cover?.hue ?? (revealed ? question.topics[0]?.cover?.hue : undefined)}
+               top={<><nav className="quiz-chips" aria-label={t("topics")} hidden={!revealed || question.topics.length === 0}>{revealed && <TopicChips topics={question.topics} />}</nav>{bookmark}</>}>
       <div className="quiz">
         <article className="min-w-0">
           <Verdict revealed={revealed} pickCount={pickCount} chosen={chosen} reference={reference} disputed={hasDisagreement(claims)} />
           <SaveNotice save={answer.save} retry={answer.retry} />
           {notice}
-          <p className="stem">{question.stem}</p>
+          <p className="stem" lang={question.lang}>{question.stem}</p>
           {revealed
-            ? <OptionReview choices={choices} answer={reference?.answer} picked={chosen} />
-            : <OptionPicker choices={choices} picked={picked} onPick={pick} />}
-          {revealed && !explanation && <p className="mt-4 text-[0.84rem] text-muted">{t("noExplanation")}</p>}
-          {open && <div ref={more} className="explanation">{explanation}</div>}
+            ? <OptionReview choices={choices} lang={question.lang} answer={reference?.answer} picked={chosen} />
+            : <OptionPicker choices={choices} lang={question.lang} picked={picked} onPick={pick} />}
+          {revealed && (explanation ? (
+            <>
+              <button type="button" className="btn-quiet mt-6" aria-expanded={open} onClick={() => setOpen(!open)}>
+                {t(open ? "hideExplanation" : "showExplanation")}<ChevronDown size={16} className={open ? "rotate-180" : ""} aria-hidden />
+              </button>
+              {open && <div className="explanation">{explanation}</div>}
+            </>
+          ) : <p className="mt-5 text-[0.84rem] text-muted">{t("noExplanation")}</p>)}
         </article>
         <aside className="quiz-rail">
           {revealed && (
             <>
               <SayTable claims={claims} choices={choices}>{dispute}</SayTable>
-              <QuestionTopics slug={slug} terms={question.terms} topics={question.topics} />
+              <QuestionTerms slug={slug} terms={question.terms} />
             </>
           )}
-          <RoundPanel label={round.label} round={state} index={round.index} done={round.done} left={round.left} />
-          <p className="num text-[0.84rem] text-muted">{t("externalNo", { no: externalNo })}</p>
+          <RoundPanel label={progress.label} round={state} index={round.index} done={round.done} left={round.left} />
+          <p className="num px-1 text-[0.84rem] text-muted">{t("externalNo", { no: externalNo })}</p>
         </aside>
       </div>
-      <QuizFooter actions={actions} prevHref={nav.prevHref} onConfirm={() => setConfirmed(true)}
-                  explanation={revealed && explanation ? { open, toggle: toggleExplanation } : undefined}
-                  keys={revealed ? undefined : keyRange(choices.map((c) => c.label))} />
-    </>
+      <QuizDock progress={progress} actions={actions} prevHref={nav.prevHref} onConfirm={() => setConfirmed(true)}
+                keys={revealed ? undefined : keyRange(choices.map((c) => c.label))} />
+    </QuizFrame>
   );
 }
 
