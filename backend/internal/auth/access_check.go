@@ -57,10 +57,10 @@ func (c *accessChecks) passes(ctx context.Context, claims Claims) bool {
 		return true
 	}
 	key := sessionKey{claims.UserID, claims.SessionID}
-	usable, err := c.usable.Load(key, func() (bool, error) {
-		checkCtx, cancel := context.WithTimeout(ctx, accessCheckTimeout)
-		defer cancel()
-		return c.sessions.IsUsable(checkCtx, key.userID, key.sessionID)
+	checkCtx, cancel := context.WithTimeout(ctx, accessCheckTimeout)
+	defer cancel()
+	usable, err := c.usable.Load(checkCtx, key, func(ctx context.Context) (bool, error) {
+		return c.sessions.IsUsable(ctx, key.userID, key.sessionID)
 	})
 	if err != nil {
 		if ctx.Err() == nil { // 客户端自己断开的不算查不了

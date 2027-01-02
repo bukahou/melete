@@ -1,6 +1,7 @@
 package ttlcache
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -11,7 +12,7 @@ func TestCache(t *testing.T) {
 	c := New[int, string](3*time.Second, 10, func() time.Time { return clock })
 	queries := 0
 	load := func(key int, answer string, err error) (string, error) {
-		return c.Load(key, func() (string, error) { queries++; return answer, err })
+		return c.Load(t.Context(), key, func(context.Context) (string, error) { queries++; return answer, err })
 	}
 	if v, _ := load(1, "旧", nil); v != "旧" {
 		t.Fatal(v)
@@ -39,7 +40,7 @@ func TestCache(t *testing.T) {
 	}
 
 	// 查询途中被清掉的，旧结果不留下
-	if _, err := c.Load(3, func() (string, error) { c.Clear(); return "旧", nil }); err != nil {
+	if _, err := c.Load(t.Context(), 3, func(context.Context) (string, error) { c.Clear(); return "旧", nil }); err != nil {
 		t.Fatal(err)
 	}
 	if v, _ := load(3, "新", nil); v != "新" {
