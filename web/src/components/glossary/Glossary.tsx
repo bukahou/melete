@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
+import { changeAddress } from "@/lib/changeAddress";
 import { categoryCovers, glossaryHref, glossaryView, visibleTerms, type GlossarySection, type GlossaryTerm, type GlossaryView } from "@/lib/glossary";
 import { TERM_QUERY_ID } from "@/lib/keyboard";
 import type { TermSheetData } from "@/lib/termSheet";
@@ -27,8 +28,7 @@ export function Glossary({ slug, terms, sections, initialSheet }: {
   const t = useTranslations("glossary");
   const params = useSearchParams();
   const view = useMemo(() => glossaryView(params), [params]);
-  const go = (next: GlossaryView, how: "push" | "replace" = "push") =>
-    window.history[how === "push" ? "pushState" : "replaceState"](null, "", glossaryHref(slug, next));
+  const go = (next: GlossaryView, how: "push" | "replace" = "push") => changeAddress(glossaryHref(slug, next), how);
 
   // 输入框自己记着打到哪了：每按一键就改地址的话，浏览器会嫌改得太勤
   const [typed, setTyped] = useState(view.q ?? "");

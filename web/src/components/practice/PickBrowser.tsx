@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Play, Plus, Shuffle, X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { changeAddress } from "@/lib/changeAddress";
 import { drillHref } from "@/lib/drillSpec";
 import { GRID_PAGE, gridPages } from "@/lib/gridPage";
 import { pickContextFromForm, rangeValue, selectionOf, selectionQuery, type PickSelection } from "@/lib/pickForm";
@@ -172,7 +173,7 @@ function usePickedQuestions(slug: string, query: string, removed: number, onRelo
   useEffect(() => {
     const search = query ? `?${query}` : "";
     // 没变就不写：多写一次，后退回来时的滚动位置就没了
-    if (search !== window.location.search) window.history.replaceState(null, "", search || window.location.pathname);
+    if (search !== window.location.search) changeAddress(search || window.location.pathname);
     const ctl = new AbortController();
     setState("loading");
     // 后退回来的：刚才列到第几页就重新取到第几页，做过的题对错已经变了
