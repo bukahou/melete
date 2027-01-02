@@ -67,11 +67,10 @@ beforeEach(() => {
 describe("学习履历", () => {
   const page = async (search: { range?: string; all?: string } = {}) => renderPage(await HistoryPage(at(search)));
 
-  it("一句话与首页同一套说法，一排数都是接口给的", async () => {
-    const { text, html } = await page();
-    expect(text).toContain("现在去考，预计能答对 69%，离合格线还差 3 点");
-    expect(html).toContain("预计 69%；合格线 72%，安全线 82%");
-    for (const s of ["做过的题，共 200 120", "总解答数 345", "近 7 天解答数 22", "连续在做 12 天"]) expect(text, s).toContain(s);
+  it("一句话与首页同一套说法，四块数都是接口给的", async () => {
+    const { text } = await page();
+    expect(text).toContain("离合格线还差 3 点");
+    for (const s of ["做过的题，共 200 120", "现在去考，预计能答对 69 %", "近 7 天作答，总共 345 次 22", "连续在做 12 天"]) expect(text, s).toContain(s);
     expect(text).not.toContain("前 ±"); // 没得比的时候不写
   });
   it.each([
@@ -88,7 +87,7 @@ describe("学习履历", () => {
   });
   it("预计比两周前变了多少，负数也写得清", async () => {
     api.getMyProgress.mockResolvedValue(progress({ estimate: { rate: 60, remaining: 0, change: { days: 14, points: -4 } } }));
-    expect((await page()).text).toContain("预计比两周前 −4 点");
+    expect((await page()).text).toContain("现在去考，预计能答对，比两周前 −4 点 60 %");
   });
   it("期间写在地址里，缺省与认不出的都是近 30 天；换期间、展开考点互不丢", async () => {
     const { links } = await page({ range: "90d", all: "1" });
@@ -126,19 +125,20 @@ describe("学习履历", () => {
     expect(text).toContain("甲域");
     expect(text).not.toContain("弱的在前");
   });
-  it("表：一行点了去练那一块，退出回履历；没做过的写 —，⛔ 不写 0%", async () => {
+  it("表：考点去它自己的页面，考纲域去题目列表、从那里退回履历；没做过的写 —，⛔ 不写 0%", async () => {
     const { links } = await page();
-    expect(links.filter((l) => l.href.includes("/drill"))).toMatchObject([
-      { href: "/banks/demo/drill?m=domain&t=1&via=history", name: "甲域 占考试 30% 10 / 40 题 40%" },
-      { href: "/banks/demo/drill?m=domain&t=5&via=history", name: "弱的 10 / 20 题 20%" },
-      { href: "/banks/demo/drill?m=domain&t=6&via=history", name: "没做过的 0 / 9 题 —" },
+    expect(links.filter((l) => / 题 /.test(l.name))).toMatchObject([
+      { href: "/banks/demo/practice/set?m=domain&t=1&via=history", name: "甲域 占考试 30% 10 / 40 题 40%" },
+      { href: "/banks/demo/topics/5", name: "弱的 10 / 20 题 20%" },
+      { href: "/banks/demo/topics/6", name: "没做过的 0 / 9 题 —" },
     ]);
+    expect(links.find((l) => l.name === "全部考点")?.href).toBe("/banks/demo/practice/topic");
   });
-  it("考纲再往下分的：分组列在考纲域下面，练的是它那几个考点", async () => {
+  it("考纲再往下分的：分组列在考纲域下面，去的是它那几个考点的题", async () => {
     api.getBank.mockResolvedValue({ ...bank, meta: { ...bank.meta, topicTree: [{ domain: "domain-1", groups: [{ name: "一组", topics: ["弱的", "没做过的"] }] }] } });
     api.summarizeQuestions.mockResolvedValue({ total: 29, answered: 10, correct: 2, wrong: 8 });
     const { links } = await page();
-    expect(links.find((l) => l.name.startsWith("一组"))).toMatchObject({ href: "/banks/demo/drill?m=domain&t=5%2C6&via=history", name: "一组 10 / 29 题 20%" });
+    expect(links.find((l) => l.name.startsWith("一组"))).toMatchObject({ href: "/banks/demo/practice/set?m=domain&t=5%2C6&via=history", name: "一组 10 / 29 题 20%" });
   });
 });
 
