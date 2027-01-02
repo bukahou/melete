@@ -1,5 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { BookmarkToggle } from "@/components/BookmarkToggle";
+import { RenamedQuestionNotice, RetiredQuestionNotice } from "@/components/currency/QuestionNotice";
 import { Page } from "@/components/Page";
 import { Explanation } from "@/components/quiz/Explanation";
 import { OptionReview } from "@/components/quiz/Options";
@@ -34,12 +35,14 @@ export default async function QuestionPage({ params }: { params: Promise<{ id: s
           {q.warnings?.map((w) => <span key={w} className="block">{w}</span>)}
         </div>
       )}
+      <RetiredQuestionNotice slug={q.bankSlug} items={q.currency?.retired ?? []} revealed />
       {topics.length > 0 && <nav className="quiz-chips mb-6" aria-label={t("topics")}><TopicChips topics={topics} /></nav>}
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12">
         <article className="min-w-0">
           <p className={`verdict ${q.pickCount > 1 ? "multi" : ""}`}>{q.pickCount > 1 ? t("multi", { n: q.pickCount }) : t("single")}</p>
           <p className="stem" lang={lang}>{q.stem}</p>
           <OptionReview choices={q.choices} lang={lang} answer={q.reference?.answer} />
+          <RenamedQuestionNotice items={q.currency?.renamed ?? []} />
           {(q.explanation || others.length > 0) && (
             <div className="explanation"><Explanation slug={q.bankSlug} explanation={q.explanation} rationales={others} tags={q.tags} /></div>
           )}

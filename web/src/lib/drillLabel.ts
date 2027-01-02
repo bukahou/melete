@@ -15,6 +15,8 @@ export type LabelKit = {
   mode: (key: never) => string;
   /** 按术语练时那个术语的名字 */
   term?: string;
+  /** 从停用速查练时那一样东西的名字 */
+  retired?: string;
 };
 
 export function sessionLabel(meta: BankMeta, session: string, locale: string): string {
@@ -53,6 +55,7 @@ export function describeContext(c: DrillContext, k: LabelKit): string {
     case "domain":
       return (c.termId && k.term) || tagSetLabel(c.tagIds ?? [], k);
     case "pick": {
+      if (c.retiredItem) return k.retired ?? k.t("retiredLabel");
       const parts = [k.t(`status_${c.status ?? "all"}`)];
       if (c.bookmarkedOnly) parts.unshift(k.t("status_bookmarked"));
       if (c.tagIds?.length) parts.push(tagSetLabel(c.tagIds, k));

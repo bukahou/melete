@@ -13,6 +13,8 @@ import (
 	"fmt"
 
 	"github.com/jmoiron/sqlx"
+
+	"github.com/bukahou/melete/backend/internal/currency"
 )
 
 // ErrNotFound 表示术语不存在。
@@ -71,12 +73,16 @@ func (s *service) ListTermsInCategory(ctx context.Context, bankID int64, categor
 	return s.listSummaries(ctx, `t.bank_id = ? AND t.category = ? ORDER BY question_count DESC, t.is_lead DESC, t.slug`, bankID, category)
 }
 
+// questionCountExpr 是一条术语在几道题里出现过，与按术语练到的题数、出题历史列出的题是同一批。
+var questionCountExpr = `(SELECT COUNT(*) FROM term_question tq JOIN question q ON q.id = tq.question_id
+		        WHERE tq.term_id = t.id AND ` + currency.Counted("q") + `)`
+
 // listSummaries 取目录里的若干条。where 是条件与次序。
 func (s *service) listSummaries(ctx context.Context, where string, args ...any) ([]Summary, error) {
 	out := []Summary{}
 	err := s.db.SelectContext(ctx, &out, `
 		SELECT t.id, t.slug, t.names, t.reading, t.category, t.is_lead, t.definition,
-		       (SELECT COUNT(*) FROM term_question tq WHERE tq.term_id = t.id) AS question_count
+		       `+questionCountExpr+` AS question_count
 		FROM term t WHERE `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("查询术语目录: %w", err)
@@ -91,7 +97,7 @@ func (s *service) GetTerm(ctx context.Context, id int64, locale string) (*Detail
 	var d Detail
 	err := s.db.GetContext(ctx, &d, `
 		SELECT t.id, t.slug, t.names, t.reading, t.category, t.is_lead, t.definition, b.slug AS bank_slug,
-		       (SELECT COUNT(*) FROM term_question tq WHERE tq.term_id = t.id) AS question_count
+		       `+questionCountExpr+` AS question_count
 		FROM term t JOIN bank b ON b.id = t.bank_id WHERE t.id = ?`, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -107,7 +113,7 @@ func (s *service) GetTerm(ctx context.Context, id int64, locale string) (*Detail
 		FROM term_question tq
 		JOIN question q ON q.id = tq.question_id
 		LEFT JOIN question_i18n qi ON qi.question_id = q.id AND qi.locale = ?
-		WHERE tq.term_id = ?
+		WHERE tq.term_id = ? AND `+currency.Counted("q")+`
 		ORDER BY q.session, q.external_no`, locale, id)
 	if err != nil {
 		return nil, fmt.Errorf("查询术语 %d 的出题历史: %w", id, err)

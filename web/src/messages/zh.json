@@ -105,7 +105,8 @@
     "status_unseen": "没做过",
     "status_bookmarked": "收藏",
     "status_contested": "有分歧",
-    "randomLabel": "随机 {n} 题"
+    "randomLabel": "随机 {n} 题",
+    "retiredLabel": "停用的题"
   },
   "history": {
     "title": "学习履历",
@@ -229,7 +230,11 @@
     "pickMatchTitle": "符合条件",
     "startSet": "开始做",
     "randomStart": "开始，随机 {n} 题",
-    "pickCount": "{n, number}"
+    "pickCount": "{n, number}",
+    "retired": "停用",
+    "retiredTitle": "停用速查",
+    "retiredHint": "有 {n} 题要靠已经停用的服务才答得出，缺省不练，也不计数。",
+    "retiredOpen": "看停用速查"
   },
   "topic": {
     "seenOf": "做过 {seen} / {count} 题",
@@ -787,5 +792,41 @@
     "open": "打开",
     "shelf": "书签和用语集",
     "bankNone": "现在没有能看的题库"
+  },
+  "retired": {
+    "sub": "这些题要靠已经停用的服务才答得出。缺省不练，也不计数；考纲还没全部去掉，考前扫一眼就好。",
+    "stage_closed": "不收新客",
+    "stage_ending": "快停了",
+    "stage_ended": "已停",
+    "since_closed": "{date}起，老客还能用",
+    "since_ending": "{date}停",
+    "since_ended": "{date}停的",
+    "since_endedNoDate": "官方没写哪天停的",
+    "now": "现在用什么",
+    "noReplacement": "官方没给替代。",
+    "exam": "考纲里",
+    "exam_listed": "还列着（{name}）",
+    "exam_parent": "只列了 {name}",
+    "exam_not_listed": "没有",
+    "questions": "涉及的题",
+    "questionNo": "第 {no} 题，{state}",
+    "practice": "就练这 {n} 题",
+    "source": "官方说明",
+    "renamedTitle": "只是改了名字的",
+    "renamedSide": "照常练，答完会提醒新名字",
+    "supersededTitle": "有了新做法的",
+    "supersededSide": "旧做法还能用，照常练",
+    "renamedCount": "{n} 题",
+    "checked": "状态照 AWS 官方的停用清单，{date}核对过。",
+    "noticeTitle": "这道题停用了",
+    "noticeBefore": "要靠 AWS 已经停用的服务才答得出，缺省不练，也不计数。",
+    "say_closed": "{name} 从{date}起不收新客。",
+    "say_ending": "{name} 到{date}就停。",
+    "say_ended": "{name} 已经在{date}停了。",
+    "say_endedNoDate": "{name} 已经停了。",
+    "sayNow": "现在：{text}",
+    "open": "看停用速查",
+    "renamed": "题目里的 {old}，现在叫 <b>{new}</b>。",
+    "superseded": "题目里的 {old} 是旧做法，还能用；AWS 现在推荐 <b>{new}</b>。"
   }
 }

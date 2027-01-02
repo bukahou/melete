@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS question (
   pick_count  TINYINT      NOT NULL DEFAULT 1,
   data_issue  TEXT,                                -- 题目本身有缺陷时的说明，正常为 NULL
   raw         JSON,                                -- 原始抽取结果 + warnings，可追溯
+  -- 要靠已经停用的东西才答得出：缺省不练，也不进任何题数、正确率与预计。由导入器从 currency_item 算出
+  retired     TINYINT(1)   NOT NULL DEFAULT 0,
   created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -170,6 +172,36 @@ CREATE TABLE IF NOT EXISTS question_tag (
   PRIMARY KEY (question_id, tag_id),
   KEY idx_qt_tag (tag_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 题目的时效：停用了的东西（kind=retired）与改了名字的东西（renamed 只换名字 · superseded 有了推荐的新做法）。
+-- 内容来自题库数据目录的 currency.json，导入时整份重写。见 migrations/2027-01-02-question-currency.sql
+CREATE TABLE IF NOT EXISTS currency_item (
+  id          BIGINT       NOT NULL AUTO_INCREMENT,
+  bank_id     BIGINT       NOT NULL,
+  item_key    VARCHAR(64)  NOT NULL,               -- 稳定标识，网址里用它
+  kind        VARCHAR(16)  NOT NULL,               -- retired | renamed | superseded
+  stage       VARCHAR(16)  NULL,                   -- retired 才有：closed 不收新客 | ending 定了停的日子 | ended 已停
+  closed_on   DATE         NULL,                   -- 不收新客的日子
+  ended_on    DATE         NULL,                   -- 停止服务的日子；已停而官方没写日子的为 NULL
+  since       CHAR(7)      NULL,                   -- 改名的年月 YYYY-MM；官方没写的为 NULL
+  name        JSON         NOT NULL,               -- {"zh","ja"}；改名的是旧名
+  about       JSON         NULL,                   -- 停用的：它是什么；改名的：补充说明
+  replacement JSON         NULL,                   -- 现在用什么；改名的是新名；停用而官方没给替代的为 NULL
+  exam_status VARCHAR(16)  NULL,                   -- 考纲里：listed 点名 | parent 只点了上一级 | not_listed 没有
+  exam_name   VARCHAR(128) NULL,                   -- 考纲里的写法
+  sources     JSON         NOT NULL,               -- [{"url","quote"}]
+  checked_on  DATE         NOT NULL,               -- 核对官方清单的日子
+  sort        INT          NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_currency_item (bank_id, item_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS question_currency (
+  question_id BIGINT NOT NULL,
+  item_id     BIGINT NOT NULL,
+  PRIMARY KEY (question_id, item_id),
+  KEY idx_qc_item (item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- 用语集（P9 第 6 步）：一个题库一套术语；term_question = 出题历史。见 migrations/2026-10-08-glossary.sql
 CREATE TABLE IF NOT EXISTS term (

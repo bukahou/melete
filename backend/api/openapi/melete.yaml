@@ -1301,6 +1301,7 @@ paths:
         - $ref: "#/components/parameters/BookmarkedQuery"
         - $ref: "#/components/parameters/SeedQuery"
         - $ref: "#/components/parameters/TakeQuery"
+        - $ref: "#/components/parameters/RetiredItemQuery"
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
@@ -1344,6 +1345,7 @@ paths:
         - $ref: "#/components/parameters/BookmarkedQuery"
         - $ref: "#/components/parameters/SeedQuery"
         - $ref: "#/components/parameters/TakeQuery"
+        - $ref: "#/components/parameters/RetiredItemQuery"
       responses:
         "200":
           description: OK
@@ -1357,7 +1359,7 @@ paths:
       tags: [question]
       summary: 一个题目集合里每道题做得怎样（不带题干）
       description: |
-        条件与 `GET /banks/{slug}/questions` 完全相同，顺序也相同：第 i 项就是列表的第 i 题。不分页，一次给全。
+        条件与 `GET /banks/{slug}/questions` 完全相同，顺序也相同：第 i 项就是列表的第 i 题（给了 withRetired 时看各项的 offset）。不分页，一次给全。
         给「一题一格」的画面用：只有题号、上次对错、有没有收藏，⛔ 不带题干。
         total / answered / correct 与 `/questions/summary` 是同一组数。需要会话。
       operationId: listQuestionStatuses
@@ -1381,12 +1383,38 @@ paths:
         - $ref: "#/components/parameters/BookmarkedQuery"
         - $ref: "#/components/parameters/SeedQuery"
         - $ref: "#/components/parameters/TakeQuery"
+        - $ref: "#/components/parameters/RetiredItemQuery"
+        - name: withRetired
+          in: query
+          description: |
+            把停用的题也放进 items（带 retired 标记，占着它原来的位置），其余各项给出自己在题目列表里的 offset。
+            合计与 firstUnseenOffset 不变：停用的题不计数。缺省时 items 里没有停用的题。
+          schema: { type: boolean }
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema: { $ref: "#/components/schemas/QuestionStatusSet" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /banks/{slug}/currency:
+    get:
+      tags: [bank]
+      summary: 停用速查 —— 题库里用到的、已经停用或改了名字的东西
+      description: |
+        停用的每样一条：是什么、什么时候起、现在用什么、考纲里还在不在、靠它才答得出的题。
+        改了名字的另列，题目照常练。没有标记的题库两个列表都是空的（`BankStats.retiredCount` 为 0 时界面不放入口）。
+        需要会话：题目上带着自己做得怎样。
+      operationId: getBankCurrency
+      parameters:
+        - $ref: "#/components/parameters/Slug"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BankCurrency" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /banks/{slug}/terms:
@@ -1511,6 +1539,13 @@ components:
       in: query
       description: 集合只取（排序后的）前 N 题 —— 4.4 随机一轮 10 题就是 seed + take=10
       schema: { type: integer, minimum: 1 }
+    RetiredItemQuery:
+      name: retiredItem
+      in: query
+      description: |
+        只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
+        停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
+      schema: { type: string }
     BankQuery:
       name: bank
       in: query
@@ -1819,6 +1854,8 @@ components:
         externalNo:  { type: integer, description: 原题号 }
         lastCorrect: { type: boolean, description: 我最近一次作答这题是否答对；没做过时缺省 }
         bookmarked:  { type: boolean, description: 我是否收藏了这题 }
+        retired:     { type: boolean, description: 停用的题，不计数也不在题目列表里；只在 withRetired=true 时出现，其余时候缺省 }
+        offset:      { type: integer, description: 这题在题目列表里的位置（从 0 数起）。只在 withRetired=true 且这题不是停用的时给 }
 
     Home:
       type: object
@@ -2143,7 +2180,7 @@ components:
           type: integer
           minimum: 0
           maximum: 100
-          description: 正确率（0–100，四舍五入，与 RecentAccuracy.rate 同一算法）。attemptCount 为 0 时缺省；不设最少次数的门槛
+          description: 正确率（0–100，四舍五入，与 RecentAccuracy.rate 同一算法）。停用的题只记次数、不算进正确率；没有能算的作答时缺省；不设最少次数的门槛
 
     ActivityBucket:
       allOf:
@@ -2267,6 +2304,11 @@ components:
           description: |
             按术语练：集合就是这个术语出现过的题。mode 仍是 domain，这时 tagIds 不参与取题 ——
             它是这个术语所属的考点，留给不认得 termId 的客户端当退路。整个出处由 `GET /terms/{id}` 的 practice 给，客户端原样使用。
+        retiredItem:
+          type: string
+          description: |
+            停用速查里的「就练这些」：靠这一样停用的东西才答得出的题。mode 仍是 pick，其余条件不参与取题。
+            整个出处由 `GET /banks/{slug}/currency` 的 practice 给。从这里做的题不会出现在首页的「继续」里。
 
     AttemptInput:
       type: object
@@ -3039,7 +3081,8 @@ components:
       description: 题库的内容侧统计（与用户无关）
       required: [questionCount, enrichedCount, contestedCount]
       properties:
-        questionCount:  { type: integer, description: 题目总数 }
+        questionCount:  { type: integer, description: 题目总数（不含停用的题，以下各项都是） }
+        retiredCount:   { type: integer, description: 停用的题数。0 = 这个题库没有停用标记 }
         enrichedCount:  { type: integer, description: 已完成 AI 富化的题数 }
         contestedCount: { type: integer, description: 题库标注与社区投票不一致的题数 }
         sessions:
@@ -3053,8 +3096,105 @@ components:
       properties:
         session:       { type: string }
         questionCount: { type: integer }
-        noFrom:        { type: integer, description: 最小原题号 }
-        noTo:          { type: integer, description: 最大原题号 }
+        noFrom:        { type: integer, description: 最小原题号（停用的题也算，题号不因停用而变） }
+        noTo:          { type: integer, description: 最大原题号（同上） }
+
+    BankCurrency:
+      type: object
+      required: [retired, renamed]
+      properties:
+        checkedOn: { type: string, format: date, description: 与官方停用清单核对的日子。没有标记的题库缺省 }
+        retired:
+          type: array
+          items: { $ref: "#/components/schemas/RetiredItem" }
+        renamed:
+          type: array
+          items: { $ref: "#/components/schemas/RenamedItem" }
+
+    RetirementStage:
+      type: string
+      enum: [closed, ending, ended]
+      description: |
+        closed = 不收新客，老客还能用；ending = 定了停的日子，还没到；ended = 已经停了。
+        按今天算好给出：停的日子过了就是 ended，客户端不用自己比日期。
+      x-enum-varnames: [StageClosed, StageEnding, StageEnded]
+
+    RetiredNotice:
+      type: object
+      description: 一样停用了的东西：叫什么、到哪一步了、现在用什么。文字按请求的语言给好
+      required: [key, name, stage]
+      properties:
+        key:         { type: string, example: snow-family }
+        name:        { type: string }
+        stage:       { $ref: "#/components/schemas/RetirementStage" }
+        closedOn:    { type: string, format: date, description: 从哪天起不收新客；官方没写时缺省 }
+        endedOn:     { type: string, format: date, description: 哪天停（或已经停了）；没有日子时缺省 }
+        replacement: { type: string, description: 现在用什么；官方没给替代时缺省 }
+
+    RetiredItem:
+      allOf:
+        - $ref: "#/components/schemas/RetiredNotice"
+        - type: object
+          required: [about, exam, questions, practice, sources]
+          properties:
+            about: { type: string, description: 它是什么 }
+            exam:
+              type: object
+              description: 考纲里还在不在
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [listed, parent, not_listed]
+                  description: listed = 考纲点名列着；parent = 只列了它的上一级（见 name）；not_listed = 没有
+                name: { type: string, description: 考纲里的写法 }
+            questions:
+              type: array
+              description: 靠它才答得出的题，按题号排
+              items: { $ref: "#/components/schemas/QuestionStatus" }
+            practice: { $ref: "#/components/schemas/DrillContext" }
+            sources:
+              type: array
+              description: 依据：AWS 官方网页
+              items: { type: string, format: uri }
+
+    RenameKind:
+      type: string
+      enum: [renamed, superseded]
+      description: renamed = 只是改了名字，用法一样；superseded = 旧做法还能用，官方推荐新的
+      x-enum-varnames: [RenameOnly, RenameSuperseded]
+
+    RenamedNotice:
+      type: object
+      description: 题面用的旧说法，现在叫什么
+      required: [key, kind, oldName, newName]
+      properties:
+        key:     { type: string, example: kinesis-data-firehose }
+        kind:    { $ref: "#/components/schemas/RenameKind" }
+        oldName: { type: string }
+        newName: { type: string }
+        since:   { type: string, description: 改名的年月 YYYY-MM；官方没写时缺省, example: "2024-02" }
+        note:    { type: string, description: 补充说明；没有时缺省 }
+
+    RenamedItem:
+      allOf:
+        - $ref: "#/components/schemas/RenamedNotice"
+        - type: object
+          required: [questionCount]
+          properties:
+            questionCount: { type: integer, description: 题面里用了旧说法的题数 }
+
+    QuestionCurrency:
+      type: object
+      description: 这题的时效：靠了什么停用的东西、题面里哪些是旧说法。两样都没有的题缺省
+      required: [retired, renamed]
+      properties:
+        retired:
+          type: array
+          items: { $ref: "#/components/schemas/RetiredNotice" }
+        renamed:
+          type: array
+          items: { $ref: "#/components/schemas/RenamedNotice" }
 
     Tag:
       type: object
@@ -3189,6 +3329,9 @@ components:
         bookmarked:
           type: boolean
           description: 我是否收藏了这题（P9 #20）；未登录时缺省
+        retired:
+          type: boolean
+          description: 停用的题：要靠已经停用的东西才答得出。缺省 = 不是
         stem:       { type: string }
         kind:       { type: string, enum: [single, multi] }
         pickCount:  { type: integer }
@@ -3221,6 +3364,7 @@ components:
                 题库正文的源语言。⭐ 带上它，界面才能把「没有译文」与
                 「请求的就是源语言」区分开 —— 只看 localized 两者都是 false。
               example: zh
+            currency: { $ref: "#/components/schemas/QuestionCurrency" }
             reference: { $ref: "#/components/schemas/Reference" }
             dataIssue:
               type: string

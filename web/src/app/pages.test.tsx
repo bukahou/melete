@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Activity, Progress, TagStat, TopicMapTopic, TopicPage as TopicData } from "@/lib/claims";
+import type { Activity, BankCurrency, Progress, TagStat, TopicMapTopic, TopicPage as TopicData } from "@/lib/claims";
 import { renderPage } from "@/testing/renderPage";
 
 // 整页一起画：接口给什么，页面就该是什么样。接口、跳转、地址栏都是假的。
@@ -22,7 +22,7 @@ vi.mock("next-intl/server", async () => {
 });
 const api = vi.hoisted(() => {
   const names = ["getBank", "getMyActivity", "getMyOverview", "getMyProgress", "getMyTagStats", "summarizeQuestions", "listQuestions", "resolveStudyBank", "getTerm", "listTerms",
-    "listTopics", "getTopic", "getQuestion", "listQuestionStatuses", "listAxisTags", "listBankTags"] as const;
+    "listTopics", "getTopic", "getQuestion", "listQuestionStatuses", "listAxisTags", "listBankTags", "getBankCurrency"] as const;
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>;
 });
 vi.mock("@/lib/api", () => ({ ...api, ApiError: class extends Error { constructor(readonly status: number) { super(); } } }));
@@ -32,6 +32,8 @@ const { default: BookmarksPage } = await import("./bookmarks/page");
 const { default: TermPage } = await import("./banks/[slug]/glossary/[id]/page");
 const { default: GlossaryPage } = await import("./banks/[slug]/glossary/page");
 const { default: TopicWallPage } = await import("./banks/[slug]/practice/topic/page");
+const { default: RetiredPage } = await import("./banks/[slug]/practice/retired/page");
+const { default: YearPage } = await import("./banks/[slug]/practice/year/page");
 const { default: SetPage } = await import("./banks/[slug]/practice/set/page");
 const { default: QuestionPage } = await import("./questions/[id]/page");
 const { default: TopicPage } = await import("./banks/[slug]/topics/[tagId]/page");
@@ -279,6 +281,61 @@ describe("一批题目", () => {
   });
 });
 
+describe("停用速查", () => {
+  const status = (id: number, lastCorrect?: boolean) => ({ id, externalNo: id + 100, bookmarked: false, lastCorrect });
+  const currency = (over: Partial<BankCurrency> = {}): BankCurrency => ({
+    checkedOn: "2026-02-03",
+    retired: [
+      { key: "one", name: "甲服务", stage: "ended", endedOn: "2025-07-31", replacement: "乙服务", about: "甲是做什么的。", exam: { status: "listed", name: "考纲里的甲" },
+        questions: [status(1, true), status(2, false)], practice: { mode: "pick", retiredItem: "one" }, sources: ["https://example.com/one"] },
+      { key: "two", name: "丙服务", stage: "closed", closedOn: "2024-07-25", about: "丙是做什么的。", exam: { status: "not_listed" },
+        questions: [status(2, false), status(3)], practice: { mode: "pick", retiredItem: "two" }, sources: ["https://example.com/two"] },
+    ],
+    renamed: [{ key: "r", kind: "renamed", oldName: "旧名", newName: "新名", questionCount: 27 }, { key: "s", kind: "superseded", oldName: "旧做法", newName: "新做法", note: "旧的还能用。", questionCount: 3 }],
+    ...over,
+  });
+  const open = async (over?: Partial<BankCurrency>) => {
+    api.getBankCurrency.mockResolvedValue(currency(over));
+    return renderPage(await RetiredPage(at({})));
+  };
+
+  it("一样东西一条：状态与日期、是什么、现在用什么、考纲里还在不在、涉及的题", async () => {
+    const { text, html } = await open();
+    expect(text).toContain("停用速查 3 题"); // 一道题可能牵涉两样，只数一次
+    expect(text).toMatch(/甲服务 已停 2025年7月31日停的 甲是做什么的。 现在用什么 乙服务 考纲里 还列着（考纲里的甲） 涉及的题 #101 #102/);
+    expect(text).toMatch(/丙服务 不收新客 2024年7月25日起，老客还能用 丙是做什么的。 现在用什么 官方没给替代。 考纲里 没有/);
+    expect(text).toContain("2026年2月3日核对过");
+    expect(html).toContain('id="one"');
+  });
+  it("题能点开，念得出上次对错；能就练这一条的题；官方说明在新标签页", async () => {
+    const { links } = await open();
+    expect(links.find((l) => l.href === "/questions/1")?.name).toBe("第 101 题，上次对");
+    expect(links.find((l) => l.href === "/questions/3")?.name).toBe("第 103 题，没做过");
+    expect(links.find((l) => l.href === "/banks/demo/drill?m=pick&ret=one")?.name).toBe("就练这 2 题");
+    expect(links.some((l) => l.href === "https://example.com/two")).toBe(true);
+  });
+  it("改名的与有新做法的分开列；一样都没有时那一节不出现", async () => {
+    const { text } = await open();
+    expect(text).toMatch(/只是改了名字的 .*旧名 新名 27 题 有了新做法的 .*旧做法 新做法 3 题 旧的还能用。/);
+    expect((await open({ renamed: [] })).text).not.toMatch(/改了名字|新做法/);
+  });
+  it("没有停用的东西：没有这一页", async () => {
+    await expect(open({ retired: [], renamed: [] })).rejects.toThrow("找不到");
+  });
+  it("练题页底部的入口：有停用的题才出现", async () => {
+    api.summarizeQuestions.mockResolvedValue({ total: 200, answered: 0, correct: 0, wrong: 0 });
+    api.listTopics.mockResolvedValue({ groups: [] });
+    api.listQuestionStatuses.mockResolvedValue({ total: 1, answered: 0, correct: 0, wrong: 0, items: [{ ...status(1), retired: true }, { ...status(2), offset: 0 }] });
+    const year = async () => renderPage(await YearPage({ params: Promise.resolve({ slug: "demo" }) }));
+    expect((await year()).links.some((l) => l.href.includes("retired"))).toBe(false);
+    api.getBank.mockResolvedValue({ ...bank, stats: { ...bank.stats, retiredCount: 29 } });
+    const { text, links } = await year();
+    expect(text).toContain("有 29 题要靠已经停用的服务才答得出");
+    expect(links.find((l) => l.name === "看停用速查")?.href).toBe("/banks/demo/practice/retired");
+    expect(api.listQuestionStatuses).toHaveBeenCalledWith("demo", expect.anything(), { withRetired: true });
+  });
+});
+
 describe("书签", () => {
   const question = (id: number) => ({ id, externalNo: id, stem: `题干 ${id}`, tagIds: [1], lastCorrect: false, bookmarked: true });
   beforeEach(() => {
@@ -295,6 +352,13 @@ describe("书签", () => {
     expect(links[1]).toMatchObject({ name: "只做错的 1 题", href: "/banks/demo/drill?m=pick&st=wrong&bk=1&via=bookmarks" });
     expect(links[3].href).toBe("/banks/demo/drill?m=pick&st=bookmarked&i=1&via=bookmarks");
     expect(links[2].name).toContain("甲");
+  });
+  it("停用的题照样在，标出来", async () => {
+    api.summarizeQuestions.mockResolvedValue({ total: 2, answered: 2, correct: 1, wrong: 1 });
+    api.listQuestions.mockResolvedValue({ total: 2, items: [question(3), { ...question(8), retired: true }] });
+    const { links } = await renderPage(await BookmarksPage());
+    const rows = links.filter((l) => l.href.includes("st=bookmarked") && !l.name.startsWith("做这"));
+    expect(rows.map((l) => l.name.includes("停用"))).toEqual([false, true]);
   });
   it("没有上次做错的：不给「只做错的」", async () => {
     api.summarizeQuestions.mockResolvedValue({ total: 1, answered: 0, correct: 0, wrong: 0 });

@@ -22,7 +22,7 @@ export function QuestionRow({ item, href, position, onBookmark }: {
       {position == null && <span className="row-cover"><CoverArt cover={item.topic?.cover} framing="wide" /></span>}
       <span>
         <span className="row-stem">{item.stem}</span>
-        <small className="num">{about.filter(Boolean).join(" · ")}</small>
+        <small className="num">{about.filter(Boolean).join(" · ")}{item.retired && <span className="retired-tag">{t("retired")}</span>}</small>
       </span>
       <em className={state}>{t({ gone: "unmarked", right: "lastRight", wrong: "lastWrong", none: "lastNone" }[state] as "lastRight")}</em>
     </>

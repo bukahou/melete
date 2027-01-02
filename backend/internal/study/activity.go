@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/bukahou/melete/backend/internal/currency"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -50,22 +51,28 @@ const (
 type ActivityStats struct {
 	AttemptCount int
 	CorrectCount int
+	// RetiredCount、RetiredCorrectCount 是其中做在停用的题上的：次数算在上面两项里，正确率不算它们
+	RetiredCount        int
+	RetiredCorrectCount int
 }
 
 func (a ActivityStats) WrongCount() int { return a.AttemptCount - a.CorrectCount }
 
-// Rate 是正确率（0–100，四舍五入）；没有作答时为 nil。不设最少次数的门槛。
+// Rate 是正确率（0–100，四舍五入）；没有能算的作答时为 nil。不设最少次数的门槛。
 func (a ActivityStats) Rate() *int {
-	if a.AttemptCount == 0 {
+	counted := a.AttemptCount - a.RetiredCount
+	if counted == 0 {
 		return nil
 	}
-	r := PercentRate(a.CorrectCount, a.AttemptCount)
+	r := PercentRate(a.CorrectCount-a.RetiredCorrectCount, counted)
 	return &r
 }
 
 func (a *ActivityStats) add(b ActivityStats) {
 	a.AttemptCount += b.AttemptCount
 	a.CorrectCount += b.CorrectCount
+	a.RetiredCount += b.RetiredCount
+	a.RetiredCorrectCount += b.RetiredCorrectCount
 }
 
 // ActivityBucket 是一个桶：Start–End 两个日历日（含两端，表示法同 localDate）里的作答。
@@ -113,7 +120,8 @@ func (s *service) loadDailyAttempts(ctx context.Context, accountID userid.UserID
 	now time.Time, since *time.Time) (map[time.Time]ActivityStats, error) {
 	query := `
 		SELECT DATE_FORMAT(CONVERT_TZ(a.created_at, '+00:00', ?), '%Y-%m-%d') AS local_day,
-		       COUNT(*) AS attempts, SUM(a.correct = 1) AS correct
+		       COUNT(*) AS attempts, SUM(a.correct = 1) AS correct,
+		       SUM(NOT (` + currency.Counted("q") + `)) AS retired, SUM(NOT (` + currency.Counted("q") + `) AND a.correct = 1) AS retired_correct
 		FROM attempt a
 		JOIN question q ON q.id = a.question_id
 		JOIN bank b     ON b.id = q.bank_id AND b.slug = ?
@@ -129,6 +137,9 @@ func (s *service) loadDailyAttempts(ctx context.Context, accountID userid.UserID
 		Day      string `db:"local_day"`
 		Attempts int    `db:"attempts"`
 		Correct  int    `db:"correct"`
+
+		Retired        int `db:"retired"`
+		RetiredCorrect int `db:"retired_correct"`
 	}
 	if err := s.db.SelectContext(ctx, &rows, query, args...); err != nil {
 		return nil, fmt.Errorf("按天统计作答: %w", err)
@@ -139,7 +150,9 @@ func (s *service) loadDailyAttempts(ctx context.Context, accountID userid.UserID
 		if err != nil {
 			return nil, fmt.Errorf("解析作答日期 %q: %w", r.Day, err)
 		}
-		daily[d] = ActivityStats{AttemptCount: r.Attempts, CorrectCount: r.Correct}
+		daily[d] = ActivityStats{
+			AttemptCount: r.Attempts, CorrectCount: r.Correct, RetiredCount: r.Retired, RetiredCorrectCount: r.RetiredCorrect,
+		}
 	}
 	return daily, nil
 }

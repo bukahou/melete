@@ -31,6 +31,8 @@ type drillQuery struct {
 	NoTo       int
 	Seed       *int64
 	Take       int
+	// RetiredItem 停用速查的「就练这些」
+	RetiredItem string
 }
 
 func (d drillQuery) filter(account userid.UserID) question.ListFilter {
@@ -39,7 +41,7 @@ func (d drillQuery) filter(account userid.UserID) question.ListFilter {
 		OnlyContested: d.Contested, OnlyBookmarked: d.Bookmarked,
 		Mode: d.Mode, AccountID: account,
 		Session: d.Session, NoFrom: d.NoFrom, NoTo: d.NoTo,
-		Seed: d.Seed, Take: d.Take,
+		Seed: d.Seed, Take: d.Take, RetiredItem: d.RetiredItem,
 	}
 }
 
@@ -81,6 +83,10 @@ func drillQueryFromContext(c api.DrillContext) (drillQuery, bool) {
 		}
 		d.AnyTag = *c.TagIds
 	case api.DrillContextModePick:
+		if c.RetiredItem != nil {
+			d.RetiredItem = *c.RetiredItem
+			return d, true
+		}
 		d.AnyTag, d.WithinTag = deref(c.TagIds), deref(c.WithinTagIds)
 		d.Bookmarked = deref(c.BookmarkedOnly)
 		d.Seed = c.Seed // 4.3 列表的「打乱顺序」：同一筛选结果按种子固定打乱

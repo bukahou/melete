@@ -23,6 +23,7 @@ export type {
 export { voteDistribution, hasDisagreement, DRILL_MODES, parseDrillMode } from "./claims";
 
 import type {
+  BankCurrency,
   Bank, BankDetail, Tag, QuestionDetail, QuestionPage, AttemptResult, DrillMode,
   Progress, TagStat, DrillContext, Home, Overview, Activity, ActivityRange, QuestionStatusSet, TopicCatalog, TopicPage,
   SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUserPage, AdminUserDetail, Lockouts, MailReport, CurrentBank, SetSummary, TermSummary, TermDetail, RandomRound,
@@ -136,9 +137,18 @@ export function listQuestions(
 export const summarizeQuestions = (slug: string, opts: ListParams) =>
   get<SetSummary>(`/banks/${slug}/questions/summary?${drillQuery(opts)}`, 0, true);
 
-/** 一个题目集合里每道题做得怎样（不带题干）：第 i 项就是 listQuestions 的第 i 题。条件与它同一套。 */
-export const listQuestionStatuses = (slug: string, opts: ListParams) =>
-  get<QuestionStatusSet>(`/banks/${slug}/questions/status?${drillQuery(opts)}`, 0, true);
+/**
+ * 一个题目集合里每道题做得怎样（不带题干）：第 i 项就是 listQuestions 的第 i 题。条件与它同一套。
+ * withRetired：停用的题也占一格，这时各项在 listQuestions 里的位置看 offset。合计里没有它们。
+ */
+export function listQuestionStatuses(slug: string, opts: ListParams, { withRetired = false } = {}) {
+  const q = drillQuery(opts);
+  if (withRetired) q.set("withRetired", "true");
+  return get<QuestionStatusSet>(`/banks/${slug}/questions/status?${q}`, 0, true);
+}
+
+/** 停用速查：题库里用到的、已经停用或改了名字的东西。 */
+export const getBankCurrency = (slug: string) => get<BankCurrency>(`/banks/${slug}/currency`, 0, true);
 
 /** 全部考点，按大类分好；各有几个没做过、要补、拿稳。 */
 export const listTopics = (slug: string) => get<TopicCatalog>(`/banks/${slug}/topics`, 0, true);
@@ -160,6 +170,7 @@ function drillQuery(o: ListParams): URLSearchParams {
   if (o.noTo) q.set("noTo", String(o.noTo));
   if (o.seed != null) q.set("seed", String(o.seed));
   if (o.take) q.set("take", String(o.take));
+  if (o.retiredItem) q.set("retiredItem", o.retiredItem);
   return q;
 }
 

@@ -92,12 +92,12 @@ func TestToAPIStatusSet(t *testing.T) {
 		SetSummary:  question.SetSummary{Total: 2, Answered: 1, Correct: 1, Wrong: 0},
 		Items:       []question.Status{{ID: 5, ExternalNo: 1, LastCorrect: &yes, Bookmarked: true}, {ID: 6, ExternalNo: 2}},
 		FirstUnseen: &second,
-	}))
+	}, false))
 	want := `{"answered":1,"correct":1,"firstUnseenOffset":1,"items":[{"bookmarked":true,"externalNo":1,"id":5,"lastCorrect":true},{"bookmarked":false,"externalNo":2,"id":6}],"total":2,"wrong":0}`
 	if got != want {
 		t.Fatalf("得到 %s\n期望 %s", got, want)
 	}
-	if got := jsonOf(t, toAPIStatusSet(&question.StatusSet{}).Items); got != `[]` {
+	if got := jsonOf(t, toAPIStatusSet(&question.StatusSet{}, false).Items); got != `[]` {
 		t.Fatalf("空集合应是空数组，得到 %s", got)
 	}
 }

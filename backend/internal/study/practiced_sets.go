@@ -33,7 +33,7 @@ func (s *service) LoadPracticedSets(ctx context.Context, accountID userid.UserID
 		FROM attempt a
 		JOIN question q ON q.id = a.question_id
 		JOIN bank b     ON b.id = q.bank_id AND b.slug = ?
-		WHERE a.user_id = ? AND a.context IS NOT NULL
+		WHERE a.user_id = ? AND a.context IS NOT NULL AND `+resumable("a")+`
 		ORDER BY a.created_at DESC, a.id DESC LIMIT ?`, slug, accountID, practicedAttemptLimit)
 	if err != nil {
 		return nil, fmt.Errorf("查询练过的题目集合: %w", err)

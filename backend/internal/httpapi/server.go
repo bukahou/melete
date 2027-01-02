@@ -19,6 +19,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/bank"
 	"github.com/bukahou/melete/backend/internal/clientsource"
 	"github.com/bukahou/melete/backend/internal/credentials"
+	"github.com/bukahou/melete/backend/internal/currency"
 	"github.com/bukahou/melete/backend/internal/glossary"
 	"github.com/bukahou/melete/backend/internal/httpauth"
 	"github.com/bukahou/melete/backend/internal/httplocale"
@@ -33,6 +34,7 @@ type Server struct {
 	questions question.Service
 	studies   study.Service
 	glossary  glossary.Service
+	currency  currency.Service
 	// access 决定「谁能看哪个题库、谁能改谁的档位」（P9 #27）。所有题库相关端点第一步都经过它（见 access.go）。
 	access access.Service
 	// auth 是登录与会话的唯一入口
@@ -46,11 +48,12 @@ type Server struct {
 
 func NewServer(
 	banks bank.Service, questions question.Service, studies study.Service, glossarySvc glossary.Service,
+	currencySvc currency.Service,
 	accessSvc access.Service, authSvc *auth.Service, credentialsSvc *credentials.Service,
 	adminSvc *accountadmin.Service, log *slog.Logger,
 ) *Server {
 	return &Server{
-		banks: banks, questions: questions, studies: studies, glossary: glossarySvc, access: accessSvc,
+		banks: banks, questions: questions, studies: studies, glossary: glossarySvc, currency: currencySvc, access: accessSvc,
 		auth: authSvc, credentials: credentialsSvc, accountAdmin: adminSvc, log: log,
 	}
 }
@@ -155,7 +158,7 @@ func (s *Server) ListQuestions(ctx context.Context, req api.ListQuestionsRequest
 		Tag: deref(p.Tag), AnyTag: deref(p.AnyTag), WithinTag: deref(p.WithinTag), Term: deref(p.Term),
 		Contested: deref(p.Contested), Bookmarked: deref(p.Bookmarked),
 		Mode: string(deref(p.Mode)), Session: p.Session,
-		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take),
+		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take), RetiredItem: deref(p.RetiredItem),
 	}.filter(accountOf(ctx))
 	f.OnlyEnriched = deref(p.Enriched)
 	f.Limit, f.Offset = deref(p.Limit), deref(p.Offset)
@@ -200,7 +203,7 @@ func (s *Server) SummarizeQuestions(ctx context.Context, req api.SummarizeQuesti
 		Tag: deref(p.Tag), AnyTag: deref(p.AnyTag), WithinTag: deref(p.WithinTag), Term: deref(p.Term),
 		Contested: deref(p.Contested), Bookmarked: deref(p.Bookmarked),
 		Mode: string(deref(p.Mode)), Session: p.Session,
-		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take),
+		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take), RetiredItem: deref(p.RetiredItem),
 	}.filter(accountID)
 	sum, err := s.questions.SummarizeSet(ctx, b.ID, f)
 	if err != nil {
@@ -235,6 +238,9 @@ func (s *Server) GetQuestion(ctx context.Context, req api.GetQuestionRequestObje
 		return nil, s.fail("GetQuestion.bookmark", err)
 	}
 	out.Bookmarked = &on
+	if out.Currency, err = s.questionCurrency(ctx, d.ID); err != nil {
+		return nil, s.fail("GetQuestion.currency", err)
+	}
 	b, err := s.banks.FindBank(ctx, d.BankSlug)
 	if err != nil {
 		return nil, s.fail("GetQuestion.bank", err)

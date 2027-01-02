@@ -9,6 +9,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/bukahou/melete/backend/internal/currency"
 	"github.com/bukahou/melete/backend/internal/userid"
 
 	"github.com/bukahou/melete/backend/internal/study/scheduler"
@@ -106,7 +107,7 @@ func (s *service) LoadDueSummary(ctx context.Context, accountID userid.UserID) (
 		       COALESCE(SUM(c.question_id IS NOT NULL AND c.due <= UTC_TIMESTAMP()), 0) AS due_count,
 		       COALESCE(SUM(c.question_id IS NULL), 0)                                  AS unseen_count
 		FROM bank b
-		JOIN question q ON q.bank_id = b.id
+		JOIN question q ON q.bank_id = b.id AND `+currency.Counted("q")+`
 		LEFT JOIN card c ON c.question_id = q.id AND c.user_id = ?
 		GROUP BY b.id, b.slug
 		ORDER BY b.slug`, accountID)

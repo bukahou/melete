@@ -19,7 +19,9 @@ type Bank struct {
 
 // Stats 是题库的内容侧统计，与具体用户无关。
 type Stats struct {
-	QuestionCount  int `db:"question_count"`
+	QuestionCount int `db:"question_count"`
+	// RetiredCount 停用的题数（见 currency 包）；不在 QuestionCount 里
+	RetiredCount   int `db:"retired_count"`
 	EnrichedCount  int `db:"enriched_count"`
 	ContestedCount int `db:"contested_count"`
 	// Sessions 各套卷子（P9 4.1）。单套题库只有一项、Session 为空串。

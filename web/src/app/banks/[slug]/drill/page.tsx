@@ -6,7 +6,7 @@ import { QuizFrame } from "@/components/quiz/QuizFrame";
 import { Rationale } from "@/components/quiz/Rationale";
 import { EmptySet, RoundSummary } from "@/components/quiz/RoundEnd";
 import { needsSourceNotice } from "@/i18n/locales";
-import { getBank, getQuestion, listAxisTags, listQuestions } from "@/lib/api";
+import { getBank, getBankCurrency, getQuestion, listAxisTags, listQuestions } from "@/lib/api";
 import { orNotFound } from "@/lib/bankPage";
 import { describeContext } from "@/lib/drillLabel";
 import { backHref, contextFromSearch, drillHref, isShrinking, listParams, parseVia, topicHref } from "@/lib/drillSpec";
@@ -34,11 +34,12 @@ export default async function DrillPage({ params, searchParams }: {
   const context = contextFromSearch(sp);
   const via = parseVia(sp.via);
 
-  const [page, bank, tags, term] = await orNotFound(Promise.all([
+  const [page, bank, tags, term, retired] = await orNotFound(Promise.all([
     listQuestions(slug, { ...listParams(context), limit: 1, offset: index }), getBank(slug), listAxisTags(slug),
     context.termId ? loadTermName(context.termId, locale) : undefined,
+    context.retiredItem ? getBankCurrency(slug).then((c) => c.retired.find((x) => x.key === context.retiredItem)?.name) : undefined,
   ]));
-  const label = describeContext(context, { meta: bank.meta, tags, locale, term, t: (k, v) => dash(k as never, v as never), mode: modeT as never });
+  const label = describeContext(context, { meta: bank.meta, tags, locale, term, retired, t: (k, v) => dash(k as never, v as never), mode: modeT as never });
 
   // 做的是一个考点（或一类）时用它的封面；别的集合没有自己的样子
   const coverOf = (id?: number) => tags.find((x) => x.id === id)?.cover;
@@ -86,7 +87,7 @@ export default async function DrillPage({ params, searchParams }: {
       progress={{ label, cover, at, of }}
       bookmark={<BookmarkToggle questionId={q.id} initial={q.bookmarked ?? false} look="bar" />}
       question={{
-        id: q.id, lang: q.localized ? locale : q.sourceLocale, stem: q.stem, choices: q.choices, pickCount: q.pickCount, claims: q.claims, reference: q.reference ?? null, terms: q.terms,
+        id: q.id, lang: q.localized ? locale : q.sourceLocale, stem: q.stem, choices: q.choices, pickCount: q.pickCount, claims: q.claims, reference: q.reference ?? null, terms: q.terms, currency: q.currency,
         topics: q.tags.filter((x) => x.type === "topic").map((x) => ({ id: x.id, name: x.name, href: topicHref(slug, { tagIds: [x.id] }), cover: coverOf(x.id) })),
       }}
       round={{ state: round, index, done, left: page.total, refresh: round && `/banks/${slug}/drill/round?${query}&total=${page.total}` }}

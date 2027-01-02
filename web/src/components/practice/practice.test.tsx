@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { DrillContext, QuestionStatusSet, RandomRound, TopicMapDomain } from "../../lib/claims";
-import { marksOf, type QuestionItem } from "../../lib/questionSet";
+import { cellsOfMarks, cellsOfSet, marksOf, type QuestionItem } from "../../lib/questionSet";
 import { renderPage } from "../../testing/renderPage";
 import { QuestionList } from "../QuestionList";
 import { DomainCard } from "./DomainCard";
@@ -50,25 +50,38 @@ describe("历年 / 分组的一张卡", () => {
     expect(html).toContain('aria-label="3 题里做过 2 题，还错 1 题"');
     expect(html).toContain('<i class="right"></i><i class="wrong"></i><i></i>');
   });
+  it("停用的题也占一个点，画得不一样；做对过的也照停用画", async () => {
+    const { html } = await tile({ total: 1, items: [{ id: 1, externalNo: 1, bookmarked: false, retired: true, lastCorrect: true }, { id: 2, externalNo: 2, bookmarked: false, offset: 0 }] });
+    expect(html).toContain('<i class="retired"></i><i></i>');
+  });
 });
 
 describe("数字格", () => {
   const topicSet: DrillContext = { mode: "domain", tagIds: [7] };
   const marks = `${"y".repeat(100)}x-`;
   it("一段一百题；第几格就从第几题开始，字写的是第几题与上次对错", async () => {
-    const first = await renderPage(<QuestionGrid slug="demo" context={topicSet} via="topic" marks={marks} />);
+    const first = await renderPage(<QuestionGrid slug="demo" context={topicSet} via="topic" cells={cellsOfMarks(marks)} />);
     expect(first.links).toHaveLength(100);
     expect(first.links[1]).toMatchObject({ href: "/banks/demo/drill?m=domain&t=7&i=1&via=topic", name: "第 2 题，上次对" });
-    const rest = await renderPage(<QuestionGrid slug="demo" context={topicSet} via="topic" marks={marks} from={100} current={101} />);
+    const rest = await renderPage(<QuestionGrid slug="demo" context={topicSet} via="topic" cells={cellsOfMarks(marks, 100)} current={101} />);
     expect(rest.links).toMatchObject([
       { href: "/banks/demo/drill?m=domain&t=7&i=100&via=topic", name: "第 101 题，上次错" },
       { href: "/banks/demo/drill?m=domain&t=7&i=101&via=topic", name: "第 102 题，没做过，做到这里" },
     ]);
   });
   it("按题号分的组写原来的题号，去的还是第几题", async () => {
-    const { links, text } = await renderPage(<QuestionGrid slug="demo" context={group} marks="y-" numbers={[101, 103]} />);
+    const { links, text } = await renderPage(<QuestionGrid slug="demo" context={group} cells={[{ n: 101, mark: "y", at: 0 }, { n: 103, mark: "-", at: 1 }]} />);
     expect(text).toBe("101 103");
     expect(links[1].href).toBe("/banks/demo/drill?m=year&s=&from=101&to=200&i=1");
+  });
+  it("停用的题占着格，念得出来，点了去看那道题；⛔ 后面的题不因为它挪一格", async () => {
+    const items = [{ id: 11, externalNo: 101, bookmarked: false, offset: 0 }, { id: 12, externalNo: 102, bookmarked: false, retired: true }, { id: 13, externalNo: 103, bookmarked: false, offset: 1 }];
+    const { links } = await renderPage(<QuestionGrid slug="demo" context={group} cells={cellsOfSet({ items, total: 2 })} current={1} />);
+    expect(links).toMatchObject([
+      { href: "/banks/demo/drill?m=year&s=&from=101&to=200", name: "第 101 题，没做过" },
+      { href: "/questions/12", name: "第 102 题，停用" },
+      { href: "/banks/demo/drill?m=year&s=&from=101&to=200&i=1", name: "第 103 题，没做过，做到这里" },
+    ]);
   });
   it("每道题上次的对错写成一个字", () => {
     expect(marksOf({ items: [{ id: 1, externalNo: 1, bookmarked: false, lastCorrect: true }, { id: 2, externalNo: 2, bookmarked: false }, { id: 3, externalNo: 3, bookmarked: false, lastCorrect: false }] })).toBe("y-x");

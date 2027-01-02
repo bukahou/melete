@@ -113,6 +113,7 @@ func toAPIBankDetail(b *bank.Bank, s *bank.Stats) api.BankDetail {
 		Visibility: api.BankDetailVisibility(b.Visibility),
 		Stats: api.BankStats{
 			QuestionCount:  s.QuestionCount,
+			RetiredCount:   &s.RetiredCount,
 			EnrichedCount:  s.EnrichedCount,
 			ContestedCount: s.ContestedCount,
 			Sessions:       toAPISessions(s.Sessions),
@@ -181,8 +182,16 @@ func toAPISummary(q question.Summary) api.QuestionSummary {
 		Kind: api.QuestionSummaryKind(q.Kind), PickCount: q.PickCount,
 		Contested: q.Contested, Enriched: q.Enriched,
 		Localized: &q.Localized, LastCorrect: q.LastCorrect, Bookmarked: &q.Bookmarked,
-		TagIds: q.TagIDs,
+		Retired: trueOrAbsent(q.Retired), TagIds: q.TagIDs,
 	}
+}
+
+// trueOrAbsent 给只在成立时才出现的标记用。
+func trueOrAbsent(on bool) *bool {
+	if !on {
+		return nil
+	}
+	return &on
 }
 
 // toAPIClaim 保留每一条主张的完整出处。
@@ -236,7 +245,7 @@ func toAPIDetail(d *question.Detail, locale string) api.QuestionDetail {
 	out := api.QuestionDetail{
 		Id: d.ID, ExternalNo: d.ExternalNo, Stem: d.Stem,
 		Kind: api.QuestionDetailKind(d.Kind), PickCount: d.PickCount,
-		Contested: d.Contested, Enriched: d.Enriched,
+		Contested: d.Contested, Enriched: d.Enriched, Retired: trueOrAbsent(d.Retired),
 		BankSlug: d.BankSlug, DataIssue: d.DataIssue,
 		Localized: &d.Localized, SourceLocale: &d.SourceLocale,
 		Reference:    toAPIReference(d.Reference),

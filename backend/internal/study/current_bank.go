@@ -91,7 +91,13 @@ type LastAttempt struct {
 	At         time.Time `db:"created_at"`
 }
 
-// LoadLastAttempt 取这个题库里最近一次作答；从没作答过返回 nil。
+// resumable 是「这次作答的出处该出现在继续里」的 SQL 条件。attempt 是 attempt 表的别名。
+// 停用速查里的「就练这些」不算：那是查一下，不是要接着做完的一批题。
+func resumable(attempt string) string {
+	return `JSON_EXTRACT(` + attempt + `.context, '$.retiredItem') IS NULL`
+}
+
+// LoadLastAttempt 取这个题库里最近一次该接着做的作答（见 resumable）；没有时返回 nil。
 // ⚠️ 与 LoadCurrentBank 同理按 created_at 排（TiDB 的 id 不保证单调）。
 func (s *service) LoadLastAttempt(ctx context.Context, accountID userid.UserID, slug string) (*LastAttempt, error) {
 	var la LastAttempt
@@ -100,7 +106,7 @@ func (s *service) LoadLastAttempt(ctx context.Context, accountID userid.UserID, 
 		FROM attempt a
 		JOIN question q ON q.id = a.question_id
 		JOIN bank b     ON b.id = q.bank_id
-		WHERE a.user_id = ? AND b.slug = ?
+		WHERE a.user_id = ? AND b.slug = ? AND `+resumable("a")+`
 		ORDER BY a.created_at DESC, a.id DESC
 		LIMIT 1`, accountID, slug)
 	if errors.Is(err, sql.ErrNoRows) {

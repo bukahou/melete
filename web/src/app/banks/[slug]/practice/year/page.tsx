@@ -15,10 +15,10 @@ export default async function YearPage({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const [t, locale, bank] = await Promise.all([getTranslations("practice"), getLocale(), orNotFound(getBank(slug))]);
   const groups = studyGroups(bank);
-  const sets = await Promise.all(groups.map((g) => listQuestionStatuses(slug, listParams(g.ctx))));
+  const sets = await Promise.all(groups.map((g) => listQuestionStatuses(slug, listParams(g.ctx), { withRetired: true })));
   return (
     <PracticePage bank={bank} way="year">
-      <MarkLegend />
+      <MarkLegend retired={sets.some((s) => s.items.some((q) => q.retired))} />
       <ol className="set-tiles">
         {groups.map(({ ctx }, i) => (
           <SetTile key={i} slug={slug} context={ctx} set={sets[i]} named={Boolean(ctx.session)}

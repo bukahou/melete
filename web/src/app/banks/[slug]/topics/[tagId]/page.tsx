@@ -17,7 +17,7 @@ import type { DrillContext, TopicPage as TopicData } from "@/lib/claims";
 import { drillHref, listParams, sectionHref, topicHref } from "@/lib/drillSpec";
 import { glossaryHref } from "@/lib/glossary";
 import { GRID_PAGE, gridPageOf, gridPages } from "@/lib/gridPage";
-import { toQuestionItem } from "@/lib/questionSet";
+import { cellsOfMarks, toQuestionItem } from "@/lib/questionSet";
 
 export const revalidate = 0;
 
@@ -59,7 +59,7 @@ export default async function TopicPage({ params, searchParams }: {
           <section>
             <div className="section-head"><h2>{practice("choose")}</h2><MarkLegend inHead current={current != null} /></div>
             {pages.length > 0 && <PillNav label={practice("gridPages")} items={pages.map((x) => ({ href: `${here}?p=${x.page + 1}`, label: practice("gridPage", x), current: x.page === page }))} />}
-            <QuestionGrid slug={slug} context={set} via="topic" marks={topic.marks ?? ""} from={from} current={current} />
+            <QuestionGrid slug={slug} context={set} via="topic" cells={cellsOfMarks(topic.marks ?? "", from)} current={current} />
           </section>
           <section className="home-section">
             <div className="section-head"><h2>{practice("questionsTitle")}</h2></div>

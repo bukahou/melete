@@ -10,6 +10,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/bukahou/melete/backend/internal/currency"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -27,8 +28,8 @@ type Repository interface {
 	LoadTextLength(ctx context.Context, questionID int64) (int, error)
 	// ListStatuses 返回整个集合里每道题做得怎样，顺序与 ListQuestions 完全一致；不取题干，所以不分页。
 	ListStatuses(ctx context.Context, bankID int64, f ListFilter) ([]Status, error)
-	// ListQuestionIDs 返回整个集合的 id，顺序与 ListQuestions 完全一致。
-	ListQuestionIDs(ctx context.Context, bankID int64, f ListFilter) ([]int64, error)
+	// ListMembers 返回整个集合的题，顺序与 ListQuestions 完全一致，只带 id 与是否停用。
+	ListMembers(ctx context.Context, bankID int64, f ListFilter) ([]Member, error)
 	// SummarizeAnswers 统计这些题里该账号做过几道、最近一次答对几道、答错几道。Total 由调用方填。
 	SummarizeAnswers(ctx context.Context, account userid.UserID, ids []int64) (SetSummary, error)
 }
@@ -86,6 +87,9 @@ const dueOrderExpr = `(SELECT c.due FROM card c
 func buildFilter(bankID int64, f ListFilter) (where string, args []any) {
 	conds := []string{"q.bank_id = ?"}
 	args = append(args, bankID)
+	if !f.WithRetired && !f.admits(true) {
+		conds = append(conds, currency.Counted("q"))
+	}
 
 	if len(f.TagIDs) > 0 {
 		conds = append(conds, "q.id IN (SELECT qt.question_id FROM question_tag qt WHERE qt.tag_id IN (?"+
@@ -130,6 +134,10 @@ func buildFilter(bankID int64, f ListFilter) (where string, args []any) {
 	if f.OnlyBookmarked {
 		conds = append(conds, "EXISTS (SELECT 1 FROM bookmark bm WHERE bm.user_id = ? AND bm.question_id = q.id)")
 		args = append(args, f.AccountID)
+	}
+	if f.RetiredItem != "" {
+		conds = append(conds, currency.InRetiredItem("q"))
+		args = append(args, bankID, f.RetiredItem)
 	}
 	switch f.Mode {
 	case "wrong":
@@ -185,7 +193,7 @@ func (r *mysqlRepository) ListQuestions(ctx context.Context, bankID int64, f Lis
 	}
 	listQuery := `SELECT q.id, q.external_no, ` + stemExpr + ` AS stem, q.kind, q.pick_count,
 		` + contestedExpr + ` AS contested, ` + enrichedExpr + ` AS enriched,
-		` + localizedExpr + ` AS localized, ` + lastExpr + ` AS last_correct, ` + bookmarkExpr + ` AS bookmarked
+		` + localizedExpr + ` AS localized, ` + lastExpr + ` AS last_correct, ` + bookmarkExpr + ` AS bookmarked, q.retired
 		FROM question q` + i18nJoin + where
 	// 排序：复习队列按到期时间，其余按原题号（让「第 N 题」在界面上可预期）。
 	// ⚠️ 排序参数必须插在 LIMIT/OFFSET 【之前】—— 占位符是按出现顺序绑定的，
@@ -281,29 +289,29 @@ func orderBy(f ListFilter) (string, []any) {
 	}
 }
 
-// ListQuestionIDs 按 orderBy 返回整个集合的题目 id（已按 Take 截断）。
+// ListMembers 按 orderBy 返回整个集合（已按 Take 截断，给了 WithRetired 时除外）。
 // 只取 id，一个题库一千来题也只是几 KB —— 定位与小结在应用层做，比把同一套过滤再写成 SQL 窗口函数简单可靠。
-func (r *mysqlRepository) ListQuestionIDs(ctx context.Context, bankID int64, f ListFilter) ([]int64, error) {
+func (r *mysqlRepository) ListMembers(ctx context.Context, bankID int64, f ListFilter) ([]Member, error) {
 	where, args := buildFilter(bankID, f)
-	query := `SELECT q.id FROM question q` + where
+	query := `SELECT q.id, q.retired FROM question q` + where
 	order, orderArgs := orderBy(f)
 	query += order
 	args = append(args, orderArgs...)
-	if f.Take > 0 {
+	if f.Take > 0 && !f.WithRetired { // 停用的题不占名额：前 Take 题要数过才知道截到哪，交给 service
 		query += " LIMIT ?"
 		args = append(args, f.Take)
 	}
-	ids := []int64{}
-	if err := r.db.SelectContext(ctx, &ids, query, args...); err != nil {
+	out := []Member{}
+	if err := r.db.SelectContext(ctx, &out, query, args...); err != nil {
 		return nil, fmt.Errorf("查询题目集合: %w", err)
 	}
-	return ids, nil
+	return out, nil
 }
 
-// ListStatuses 与 ListQuestionIDs 同一套过滤、排序与截断，多带上次对错与收藏。
+// ListStatuses 与 ListMembers 同一套过滤、排序与截断，多带上次对错与收藏。
 func (r *mysqlRepository) ListStatuses(ctx context.Context, bankID int64, f ListFilter) ([]Status, error) {
 	where, args := buildFilter(bankID, f)
-	query := `SELECT q.id, q.external_no, latest.correct AS last_correct, (mark.question_id IS NOT NULL) AS bookmarked
+	query := `SELECT q.id, q.external_no, latest.correct AS last_correct, (mark.question_id IS NOT NULL) AS bookmarked, q.retired
 		FROM question q
 		LEFT JOIN (` + LatestAttempts + `) latest ON latest.question_id = q.id
 		LEFT JOIN bookmark mark ON mark.question_id = q.id AND mark.user_id = ?` + where
@@ -312,7 +320,7 @@ func (r *mysqlRepository) ListStatuses(ctx context.Context, bankID int64, f List
 	order, orderArgs := orderBy(f)
 	query += order
 	args = append(args, orderArgs...)
-	if f.Take > 0 {
+	if f.Take > 0 && !f.WithRetired { // 停用的题不占名额：前 Take 题要数过才知道截到哪，交给 service
 		query += " LIMIT ?"
 		args = append(args, f.Take)
 	}
@@ -372,7 +380,7 @@ func (r *mysqlRepository) FindQuestionByID(ctx context.Context, id int64, locale
 		SELECT q.id, q.external_no, `+stemExpr+` AS stem, q.kind, q.pick_count, q.data_issue, q.raw,
 		       b.slug AS bank_slug, b.locale AS source_locale,
 		       `+contestedExpr+` AS contested, `+enrichedExpr+` AS enriched,
-		       `+localizedExpr+` AS localized
+		       `+localizedExpr+` AS localized, q.retired
 		FROM question q JOIN bank b ON b.id = q.bank_id`+i18nJoin+`
 		WHERE q.id = ?`, args...)
 	if errors.Is(err, sql.ErrNoRows) {

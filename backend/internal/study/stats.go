@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bukahou/melete/backend/internal/currency"
 	"github.com/bukahou/melete/backend/internal/expectedscore"
 	"github.com/bukahou/melete/backend/internal/passgrade"
 	"github.com/bukahou/melete/backend/internal/question"
@@ -150,7 +151,7 @@ func (s *service) loadCounts(ctx context.Context, accountID userid.UserID, slug 
 	err := s.db.GetContext(ctx, &p, `
 		SELECT
 		  b.slug AS bank_slug,
-		  (SELECT COUNT(*) FROM question q WHERE q.bank_id = b.id) AS question_count,
+		  (SELECT COUNT(*) FROM question q WHERE q.bank_id = b.id AND `+currency.Counted("q")+`) AS question_count,
 		  COALESCE(agg.seen_count, 0)    AS seen_count,
 		  COALESCE(agg.correct_count, 0) AS correct_count,
 		  COALESCE(agg.wrong_count, 0)   AS wrong_count,
@@ -164,18 +165,19 @@ func (s *service) loadCounts(ctx context.Context, accountID userid.UserID, slug 
 		  -- FSRS 到期数。⚠️ 从没做过的题没有 card 行，不算到期 —— 它属于
 		  -- 「没做过」那个入口。两者混进一个数字，「今天要复习 300 题」就没有意义。
 		  (SELECT COUNT(*) FROM card c
-		     JOIN question q3 ON q3.id = c.question_id AND q3.bank_id = b.id
+		     JOIN question q3 ON q3.id = c.question_id AND q3.bank_id = b.id AND `+currency.Counted("q3")+`
 		   WHERE c.user_id = ? AND c.due <= UTC_TIMESTAMP()) AS due_count,
 		  agg.last_active_at,
 		  UTC_TIMESTAMP() AS as_of
 		FROM bank b
 		LEFT JOIN (
+		  -- 停用的题不计数，但练它也是练过：上次练是什么时候照旧算
 		  SELECT q.bank_id,
-		         COUNT(*)                 AS seen_count,
-		         SUM(la.correct = 1)      AS correct_count,
-		         SUM(la.correct = 0)      AS wrong_count,
-		         SUM(la.rating <= 2)      AS unsure_count,
-		         MAX(la.created_at)       AS last_active_at
+		         SUM(`+currency.Counted("q")+`)                        AS seen_count,
+		         SUM(`+currency.Counted("q")+` AND la.correct = 1)     AS correct_count,
+		         SUM(`+currency.Counted("q")+` AND la.correct = 0)     AS wrong_count,
+		         SUM(`+currency.Counted("q")+` AND la.rating <= 2)     AS unsure_count,
+		         MAX(la.created_at)                                   AS last_active_at
 		  FROM (`+question.LatestAttempts+`) la
 		  JOIN question q ON q.id = la.question_id
 		  GROUP BY q.bank_id
@@ -203,6 +205,7 @@ func (s *service) LoadTagStats(ctx context.Context, accountID userid.UserID, slu
 		JOIN question_tag qt ON qt.question_id = q.id
 		JOIN tag t           ON t.id = qt.tag_id AND t.type = ?
 		LEFT JOIN (`+question.LatestAttempts+`) la ON la.question_id = q.id
+		WHERE `+currency.Counted("q")+`
 		GROUP BY t.id
 		HAVING total >= ?`,
 		slug, tagType, accountID, minAttempts)
@@ -246,16 +249,16 @@ func (s *service) LoadResume(ctx context.Context, accountID userid.UserID, slug 
 	err = s.db.GetContext(ctx, &r.Sequential, `
 		SELECT q.id AS question_id, q.external_no, q.stem
 		FROM question q
-		WHERE q.bank_id = ?
+		WHERE q.bank_id = ? AND `+currency.Counted("q")+`
 		  AND NOT EXISTS (SELECT 1 FROM attempt a WHERE a.user_id = ? AND a.question_id = q.id)
 		ORDER BY q.external_no LIMIT 1`, bankID, accountID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("查询顺序断点: %w", err)
 	}
 	err = s.db.QueryRowContext(ctx, `
-		SELECT (SELECT COUNT(*) FROM question WHERE bank_id = ?),
+		SELECT (SELECT COUNT(*) FROM question q WHERE q.bank_id = ? AND `+currency.Counted("q")+`),
 		       (SELECT COUNT(DISTINCT a.question_id) FROM attempt a
-		          JOIN question q ON q.id = a.question_id AND q.bank_id = ?
+		          JOIN question q ON q.id = a.question_id AND q.bank_id = ? AND `+currency.Counted("q")+`
 		         WHERE a.user_id = ?),
 		       (SELECT MAX(a.created_at) FROM attempt a
 		          JOIN question q ON q.id = a.question_id AND q.bank_id = ?
@@ -273,7 +276,7 @@ func (s *service) LoadResume(ctx context.Context, accountID userid.UserID, slug 
 	err = s.db.QueryRowContext(ctx, `
 		SELECT a.context, a.created_at
 		FROM attempt a JOIN question q ON q.id = a.question_id
-		WHERE a.user_id = ? AND q.bank_id = ? AND a.context IS NOT NULL
+		WHERE a.user_id = ? AND q.bank_id = ? AND a.context IS NOT NULL AND `+resumable("a")+`
 		  AND JSON_UNQUOTE(JSON_EXTRACT(a.context, '$.mode')) NOT IN ('unseen', 'all')
 		ORDER BY a.created_at DESC, a.id DESC LIMIT 1`, accountID, bankID).Scan(&raw, &at)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -316,7 +319,7 @@ func (s *service) fillFocusSize(ctx context.Context, accountID userid.UserID, ba
 			SELECT COUNT(*),
 			       SUM(EXISTS (SELECT 1 FROM attempt a WHERE a.user_id = ? AND a.question_id = q.id))
 			FROM question_tag qt JOIN question q ON q.id = qt.question_id
-			WHERE qt.tag_id = ? AND q.bank_id = ?`, accountID, *f.TagID, bankID).Scan(&f.Total, &done)
+			WHERE qt.tag_id = ? AND q.bank_id = ? AND `+currency.Counted("q"), accountID, *f.TagID, bankID).Scan(&f.Total, &done)
 		if err != nil {
 			return fmt.Errorf("统计专项规模: %w", err)
 		}
@@ -328,7 +331,7 @@ func (s *service) fillFocusSize(ctx context.Context, accountID userid.UserID, ba
 			SELECT COUNT(*),
 			       SUM(EXISTS (SELECT 1 FROM attempt a WHERE a.user_id = ? AND a.question_id = q.id))
 			FROM question q
-			WHERE q.bank_id = ? AND EXISTS (
+			WHERE q.bank_id = ? AND `+currency.Counted("q")+` AND EXISTS (
 			  SELECT 1 FROM answer_claim bl
 			  JOIN answer_claim cv ON cv.question_id = bl.question_id AND cv.source = 'community_vote'
 			  WHERE bl.question_id = q.id AND bl.source = 'bank_label' AND bl.answer <> cv.answer)`,

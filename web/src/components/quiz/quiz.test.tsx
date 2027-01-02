@@ -4,8 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import ja from "../../messages/ja.json";
 import zh from "../../messages/zh.json";
-import type { AnswerClaim, Choice } from "../../lib/claims";
+import type { AnswerClaim, Choice, QuestionCurrency } from "../../lib/claims";
 import { quizActions, type QuizNav, type SaveState } from "../../lib/quiz/actions";
+import { RenamedQuestionNotice, RetiredQuestionNotice } from "../currency/QuestionNotice";
 import { OptionReview } from "./Options";
 import { QuestionTerms, TopicChips } from "./QuestionMentions";
 import { Quiz } from "./Quiz";
@@ -192,8 +193,45 @@ describe("这题考的", () => {
   });
 });
 
+const currency: QuestionCurrency = {
+  retired: [{ key: "old", name: "旧服务", stage: "ended", endedOn: "2025-07-31", replacement: "新服务的某功能" }],
+  renamed: [{ key: "a", kind: "renamed", oldName: "旧名", newName: "新名" }, { key: "b", kind: "superseded", oldName: "旧做法", newName: "新做法", note: "旧的还在。" }],
+};
+
+describe("停用与改名的说明", () => {
+  const notice = (over: Partial<QuestionCurrency["retired"][number]>, revealed = true, locale?: "ja") =>
+    show(<RetiredQuestionNotice slug="demo" items={[{ ...currency.retired[0], ...over }]} revealed={revealed} />, locale);
+
+  it("揭晓后：是哪个、哪天停的、现在用什么，能去停用速查里的那一条", () => {
+    const { text, html } = notice({});
+    expect(text).toContain("这道题停用了 旧服务 已经在2025年7月31日停了。 现在：新服务的某功能");
+    expect(html).toContain('href="/banks/demo/practice/retired#old" target="_blank"');
+  });
+  it("三种状态各说各的；哪天停的、替代是什么官方没写就照实说", () => {
+    expect(notice({ stage: "closed", closedOn: "2024-07-25", endedOn: undefined }).text).toContain("旧服务 从2024年7月25日起不收新客。");
+    expect(notice({ stage: "ending", endedOn: "2027-03-31" }).text).toContain("旧服务 到2027年3月31日就停。");
+    expect(notice({ endedOn: undefined, replacement: undefined }).text).toContain("旧服务 已经停了。 官方没给替代。");
+    expect(notice({}, true, "ja").text).toContain("旧服务 は2025年7月31日に終了しました。");
+  });
+  it("⛔ 作答之前只说停用了，不说是哪个、现在用什么", () => {
+    const { text, html } = notice({}, false);
+    expect(text).toContain("这道题停用了");
+    for (const hint of ["旧服务", "新服务", "2025"]) expect(text).not.toContain(hint);
+    expect(html).not.toContain("#old");
+  });
+  it("改名的说现在叫什么；有新做法的说旧的还能用", () => {
+    const { text } = show(<RenamedQuestionNotice items={currency.renamed} />);
+    expect(text).toContain("题目里的 旧名，现在叫 新名 。");
+    expect(text).toContain("题目里的 旧做法 是旧做法，还能用；AWS 现在推荐 新做法 。 旧的还在。");
+  });
+  it("没有标记的题什么都不出现", () => {
+    expect(show(<><RetiredQuestionNotice slug="demo" items={[]} revealed /><RenamedQuestionNotice items={[]} /></>).html).toBe("");
+  });
+});
+
 describe("作答之前", () => {
   const question = {
+    currency,
     id: 1, lang: "ja", stem: "问题", choices, pickCount: 1, claims: [claim("ai_verdict", "B")], reference: { answer: "B", source: "ai_verdict" as const },
     terms: [{ id: 5, name: "某术语", localized: true }], topics: [{ id: 7, name: "某考点", href: "/练", cover: { motif: "", hue: 123, seed: 1 } }],
   };
@@ -201,9 +239,11 @@ describe("作答之前", () => {
     progress={{ label: "第 1–100 题", at: 1, of: 100 }} round={{ index: 0, done: 0, left: 100 }} externalNo={9} />);
 
   it("⛔ 考点、术语、答案、各方说法都还不给，连考点的颜色也不给", () => {
-    for (const hint of ["某考点", "某术语", "答案", "AI"]) expect(quiz.text).not.toContain(hint);
+    for (const hint of ["某考点", "某术语", "答案", "AI", "旧服务", "新服务", "新名", "新做法"]) expect(quiz.text).not.toContain(hint);
     expect(quiz.html).not.toContain("123");
   });
+
+  it("停用的题在题干前说一声", () => expect(quiz.text).toMatch(/这道题停用了 .*问题/));
 
   it("能退出；题干与选项标明是哪种语言", () => {
     expect(quiz.html).toMatch(/<a href="\/list"[^>]*aria-label="退出"/);
