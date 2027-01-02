@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -190,7 +191,7 @@ func (s *service) loadCounts(ctx context.Context, accountID userid.UserID, slug 
 }
 
 // LoadTagStats 按标签聚合正确率 —— 「我哪里不会」的数据来源。minAttempts 为 0 时，一道没做过的标签也列出来。
-// 次序：掌握得差的在前，一样的做得多的在前；没做过的排最后，题多的在前。
+// 次序见 compareTagStats。
 func (s *service) LoadTagStats(ctx context.Context, accountID userid.UserID, slug, tagType string, minAttempts int) ([]TagStat, error) {
 	out := []TagStat{}
 	err := s.db.SelectContext(ctx, &out, `
@@ -203,12 +204,12 @@ func (s *service) LoadTagStats(ctx context.Context, accountID userid.UserID, slu
 		JOIN tag t           ON t.id = qt.tag_id AND t.type = ?
 		LEFT JOIN (`+question.LatestAttempts+`) la ON la.question_id = q.id
 		GROUP BY t.id
-		HAVING total >= ?
-		ORDER BY COUNT(la.question_id) = 0, SUM(la.correct = 1) / COUNT(la.question_id), total DESC, question_count DESC, t.value`,
+		HAVING total >= ?`,
 		slug, tagType, accountID, minAttempts)
 	if err != nil {
 		return nil, fmt.Errorf("统计标签正确率: %w", err)
 	}
+	slices.SortFunc(out, compareTagStats)
 	// 只有考纲域分档：等级回答的是「去考能不能过」，服务、概念这类标签不对应考试的评分单位
 	if tagType != "domain" || len(out) == 0 {
 		return out, nil

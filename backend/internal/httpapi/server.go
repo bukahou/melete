@@ -470,15 +470,23 @@ func (s *Server) GetMyTagStats(ctx context.Context, req api.GetMyTagStatsRequest
 	if err != nil {
 		return nil, s.fail("GetMyTagStats", err)
 	}
+	covers, err := s.topicCovers(ctx, slug)
+	if err != nil {
+		return nil, s.fail("GetMyTagStats.covers", err)
+	}
 	out := make(api.GetMyTagStats200JSONResponse, 0, len(stats))
 	for _, st := range stats {
 		// 名字与 Tag 同一个构造处，口径一致
 		tag := toAPITag(st.TagID, st.Type, st.Value, nullableText(st.I18n), httplocale.RequestLocale(ctx))
+		var cover *api.TopicCover
+		if c, ok := covers[st.Value]; ok && tag.Type == api.TagTypeTopic {
+			cover = toAPICover(&c)
+		}
 		out = append(out, api.TagStat{
 			TagId: st.TagID, Type: api.TagStatType(st.Type), Value: st.Value,
 			Name: tag.Name, Localized: tag.Localized, I18n: tag.I18n,
 			QuestionCount: st.Questions, Total: st.Total, Correct: st.Correct, Wrong: st.Wrong, Rate: st.Rate(),
-			Grade: toAPIGrade(st.Grade),
+			Grade: toAPIGrade(st.Grade), Cover: cover,
 		})
 	}
 	return out, nil

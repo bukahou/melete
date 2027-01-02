@@ -29,6 +29,9 @@ def bank_meta(spec: dict, spec_dir: Path) -> dict:
         "topicFamilies": families,
         "topicShortNames": short_names,
         "topicCovers": topic_covers(spec, spec_dir),
+        "topicSummaries": topic_summaries(spec, spec_dir),
+        # 用语集按字母找时，名字开头的这些词不算（如厂商名）
+        "termIndexSkip": spec.get("term_index_skip"),
         # 卷子（question.session）的显示名：session 是给机器的键，人要看「令和8年度」
         "sessionLabels": spec.get("session_labels"),
     }
@@ -60,25 +63,55 @@ def topic_covers(spec: dict, spec_dir: Path) -> dict | None:
     if not ref:
         return None
     covers: dict[str, dict] = {}
-    aliases: dict[str, str] = {}
     for group in json.loads((spec_dir / ref).read_text(encoding="utf-8"))["groups"]:
         for topic, drawn in group["topics"].items():
             one = {"motif": drawn} if isinstance(drawn, str) else drawn
-            if "same_as" in one:
-                aliases[topic] = one["same_as"]
-            else:
-                covers[topic] = {"motif": one["motif"], "hue": group["hue"], "seed": one.get("seed", cover_seed(topic))}
-    dangling = sorted(t for t, same in aliases.items() if same not in covers)
+            covers[topic] = one if "same_as" in one else {
+                "motif": one["motif"], "hue": group["hue"], "seed": one.get("seed", cover_seed(topic))}
+    return per_topic(covers, spec_topics(spec, spec_dir), "topic_covers", "封面")
+
+
+# 每个考点的说明都要写齐的语言：界面有这两种
+SUMMARY_LOCALES = ("zh", "ja")
+
+
+def topic_summaries(spec: dict, spec_dir: Path) -> dict | None:
+    """
+    考点 → 一句话说明 {语言: 句子}，写它是干什么的；首页大图与考点页显示。
+
+    来源是 spec 的 topic_summaries：一个相对 spec 目录的文件路径。没有 ⇒ None，界面不显示说明。
+    少了考点、少了语言都报错：界面上那一行会空着，看不出是漏了。
+    """
+    ref = spec.get("topic_summaries")
+    if not ref:
+        return None
+    written = json.loads((spec_dir / ref).read_text(encoding="utf-8"))["topics"]
+    summaries = per_topic(written, spec_topics(spec, spec_dir), "topic_summaries", "说明")
+    for lang in SUMMARY_LOCALES:
+        blank = sorted(t for t, text in summaries.items() if not text.get(lang, "").strip())
+        if blank:
+            raise ValueError(f"这些考点的说明缺 {lang}：{', '.join(blank)}")
+    return summaries
+
+
+def per_topic(written: dict[str, dict], topics: set[str], key: str, what: str) -> dict[str, dict]:
+    """
+    「一个考点一份」的配置：展开 same_as（与另一个考点是同一个东西），再核对不多不少正好是题库的全部考点。
+
+    :param key:  spec 里的键名，报错时指路
+    :param what: 每个考点写的是什么，报错时用
+    """
+    own = {t: one for t, one in written.items() if "same_as" not in one}
+    same = {t: one["same_as"] for t, one in written.items() if "same_as" in one}
+    dangling = sorted(t for t, target in same.items() if target not in own)
     if dangling:
-        raise ValueError(f"topic_covers 里 same_as 指到了没有封面的考点：{', '.join(dangling)}")
-    covers |= {topic: covers[same] for topic, same in aliases.items()}
-    topics = spec_topics(spec, spec_dir)
-    missing, unknown = sorted(topics - covers.keys()), sorted(covers.keys() - topics)
+        raise ValueError(f"{key} 里 same_as 指到了没有{what}的考点：{', '.join(dangling)}")
+    missing, unknown = sorted(topics - written.keys()), sorted(written.keys() - topics)
     if missing:
-        raise ValueError(f"这些考点没有封面：{', '.join(missing)}")
+        raise ValueError(f"这些考点没有{what}：{', '.join(missing)}")
     if unknown:
-        raise ValueError(f"topic_covers 里有题库没有的考点：{', '.join(unknown)}")
-    return covers
+        raise ValueError(f"{key} 里有题库没有的考点：{', '.join(unknown)}")
+    return own | {t: own[target] for t, target in same.items()}
 
 
 def topic_tree(spec: dict) -> list | None:

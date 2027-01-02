@@ -14,6 +14,7 @@ func TestDrillQueryFromContext(t *testing.T) {
 	st := func(v api.DrillContextStatus) *api.DrillContextStatus { return &v }
 	ids := &[]int64{3, 4}
 
+	marked := true
 	cases := []struct {
 		name string
 		in   api.DrillContext
@@ -40,6 +41,8 @@ func TestDrillQueryFromContext(t *testing.T) {
 			func(d drillQuery) bool { return d.Seed != nil && *d.Seed == 9 && d.Take == 0 }},
 		{"pick 收藏", api.DrillContext{Mode: "pick", Status: st("bookmarked")}, true,
 			func(d drillQuery) bool { return d.Bookmarked && d.Mode == "" }},
+		{"pick 收藏里的错题", api.DrillContext{Mode: "pick", Status: st("wrong"), BookmarkedOnly: &marked}, true,
+			func(d drillQuery) bool { return d.Bookmarked && d.Mode == "wrong" }},
 		{"pick 有分歧", api.DrillContext{Mode: "pick", Status: st("contested")}, true,
 			func(d drillQuery) bool { return d.Contested }},
 		{"random", api.DrillContext{Mode: "random", Seed: p(7), Count: i(10)}, true,

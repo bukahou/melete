@@ -8,6 +8,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/bank"
 	"github.com/bukahou/melete/backend/internal/glossary"
 	"github.com/bukahou/melete/backend/internal/httplocale"
+	"github.com/bukahou/melete/backend/internal/localize"
 )
 
 // ListTerms 用语集目录（P9 第 6 步）。与题库同一个可见性：看不到题库 ⇒ 404（P9 #27）。
@@ -27,9 +28,21 @@ func (s *Server) ListTerms(ctx context.Context, req api.ListTermsRequestObject) 
 	if err != nil {
 		return nil, s.fail("ListTerms", err)
 	}
+	outline, err := bank.ParseOutline(b.Meta)
+	if err != nil {
+		return nil, s.fail("ListTerms.outline", err)
+	}
+	locale := httplocale.RequestLocale(ctx)
 	out := make(api.ListTerms200JSONResponse, 0, len(terms))
 	for _, t := range terms {
-		out = append(out, toAPITermSummary(t))
+		one := toAPITermSummary(t)
+		brief, _ := localize.PickName(t.Definition, "", locale)
+		initial := t.Initial(outline.TermIndexSkip)
+		one.Brief, one.Initial = nonEmpty(brief), &initial
+		if cover, ok := outline.Covers[t.Category]; ok {
+			one.Cover = toAPICover(&cover)
+		}
+		out = append(out, one)
 	}
 	return out, nil
 }

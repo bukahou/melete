@@ -48,7 +48,7 @@ func (m Map) Highlights(limit int, skip ...int64) []Highlight {
 		}
 	}
 	queue(ReasonWeak, m.Ranked, func(c Cell) bool { return m.Basis == BasisMistakes && c.Level() < almostLevel })
-	queue(ReasonAlmost, m.singles, func(c Cell) bool { return c.Level() == almostLevel && c.judged() })
+	queue(ReasonAlmost, m.singles, func(c Cell) bool { return c.Level() == almostLevel && c.Judged() })
 	queue(ReasonNew, m.singles, func(c Cell) bool { return c.Seen == 0 })
 	queue(ReasonSize, m.singles, func(Cell) bool { return true })
 
@@ -56,7 +56,7 @@ func (m Map) Highlights(limit int, skip ...int64) []Highlight {
 	take := func(reason Reason, seats int) {
 		n := min(seats, len(waiting[reason]), limit-len(out))
 		for _, c := range waiting[reason][:n] {
-			out = append(out, Highlight{Reason: reason, Section: m.sections[c.Tags[0].ID], Cell: c})
+			out = append(out, Highlight{Reason: reason, Section: m.labels[c.Tags[0].ID], Cell: c})
 		}
 		waiting[reason] = waiting[reason][n:]
 	}
@@ -83,7 +83,7 @@ func seatOrder(r Reason) int {
 func (m Map) Topic(tagID int64) (c Cell, section Label, ok bool) {
 	for _, c := range m.singles {
 		if c.Tags[0].ID == tagID {
-			return c, m.sections[tagID], true
+			return c, m.labels[tagID], true
 		}
 	}
 	return Cell{}, Label{}, false

@@ -27,13 +27,13 @@ func speaking(t *testing.T, accept string) context.Context {
 
 func TestToAPITopicMap(t *testing.T) {
 	single := topicmap.Cell{
-		Tags: []topicmap.Tag{{ID: 7, Value: "Alpha Service"}}, ShortName: "Alpha", Marks: "yx-",
+		Tags: []topicmap.Tag{{ID: 7, Value: "Alpha Service"}}, ShortName: "Alpha", SectionID: "s2", Marks: "yx-",
 		Cover: &topiccover.Cover{Motif: "drum", Hue: 48, Seed: 5},
 		Tally: topicmap.Tally{Questions: 20, Seen: 10, Correct: 6},
 	}
 	in := &study.TopicMap{BankSlug: "demo", Map: topicmap.Map{
 		Groups: []topicmap.Group{
-			{Label: topicmap.Label{Names: map[string]string{"zh": "甲类", "ja": "甲グループ"}}, Cells: []topicmap.Cell{single}, Cover: single.Cover, Tally: single.Tally},
+			{SectionID: "s2", Label: topicmap.Label{Names: map[string]string{"zh": "甲类", "ja": "甲グループ"}}, Cells: []topicmap.Cell{single}, Cover: single.Cover, Tally: single.Tally},
 			{Rest: true, Cells: []topicmap.Cell{
 				{Tags: []topicmap.Tag{{ID: 8}, {ID: 9}}, Merged: true, Label: topicmap.Label{Names: map[string]string{"zh": "乙类"}}, Tally: topicmap.Tally{Questions: 5}},
 				{Tags: []topicmap.Tag{{ID: 3}}, Merged: true, Tally: topicmap.Tally{Questions: 2}},
@@ -44,15 +44,15 @@ func TestToAPITopicMap(t *testing.T) {
 	}}
 	// 点阵只在 groups 里给：别处再带一份只是多传
 	alpha := func(marks string) string {
-		return `{"cover":{"hue":48,"motif":"drum","seed":5},"level":2,"localized":true,` + marks + `"merged":false,"name":"Alpha Service","questionCount":20,"rate":60,"seenCount":10,"shortName":"Alpha","tagIds":[7],"wrongCount":4}`
+		return `{"cover":{"hue":48,"motif":"drum","seed":5},"level":2,"localized":true,` + marks + `"merged":false,"name":"Alpha Service","questionCount":20,"rate":60,"sectionId":"s2","seenCount":10,"shortName":"Alpha","standing":"weak","tagIds":[7],"wrongCount":4}`
 	}
 	got := jsonOf(t, toAPITopicMap(speaking(t, "ja"), in))
-	want := `{"bankSlug":"demo","domains":[{"localized":false,"name":"First","questionCount":20,"seenCount":10,"tagId":1}],` +
-		`"groups":[{"cover":{"hue":48,"motif":"drum","seed":5},"localized":true,"name":"甲グループ","questionCount":20,"seenCount":10,"tagIds":[7],"topicCount":1,"topics":[` + alpha(`"marks":"yx-",`) + `]},` +
+	want := `{"bankSlug":"demo","domains":[{"localized":false,"name":"First","questionCount":20,"seenCount":10,"tagId":1,"wrongCount":10}],` +
+		`"groups":[{"cover":{"hue":48,"motif":"drum","seed":5},"localized":true,"name":"甲グループ","questionCount":20,"sectionId":"s2","seenCount":10,"tagIds":[7],"topicCount":1,"topics":[` + alpha(`"marks":"yx-",`) + `]},` +
 		`{"localized":true,"name":"その他","questionCount":0,"seenCount":0,"tagIds":[8,9,3],"topicCount":3,"topics":[` +
 		// 大类没有日文名 ⇒ 给中文并标出来；说不出大类的那一格叫「その他」
-		`{"level":0,"localized":false,"marks":"","merged":true,"name":"乙类","questionCount":5,"seenCount":0,"tagIds":[8,9],"wrongCount":0},` +
-		`{"level":0,"localized":true,"marks":"","merged":true,"name":"その他","questionCount":2,"seenCount":0,"tagIds":[3],"wrongCount":0}]}],` +
+		`{"level":0,"localized":false,"marks":"","merged":true,"name":"乙类","questionCount":5,"seenCount":0,"standing":"unseen","tagIds":[8,9],"wrongCount":0},` +
+		`{"level":0,"localized":true,"marks":"","merged":true,"name":"その他","questionCount":2,"seenCount":0,"standing":"unseen","tagIds":[3],"wrongCount":0}]}],` +
 		`"weakest":{"basis":"mistakes","topics":[` + alpha("") + `]}}`
 	if got != want {
 		t.Fatalf("得到 %s\n期望 %s", got, want)
@@ -66,7 +66,7 @@ func TestToAPITopicMapWithoutSections(t *testing.T) {
 		Basis:  topicmap.BasisSize,
 	}}))
 	want := `{"bankSlug":"demo","domains":[],"groups":[{"localized":true,"questionCount":0,"seenCount":0,"tagIds":[1],"topicCount":1,"topics":[{"level":0,"localized":true,"marks":"","merged":false,"name":"a",` +
-		`"questionCount":1,"seenCount":0,"tagIds":[1],"wrongCount":0}]}],"weakest":{"basis":"size","topics":[]}}`
+		`"questionCount":1,"seenCount":0,"standing":"unseen","tagIds":[1],"wrongCount":0}]}],"weakest":{"basis":"size","topics":[]}}`
 	if got != want {
 		t.Fatalf("得到 %s\n期望 %s", got, want)
 	}

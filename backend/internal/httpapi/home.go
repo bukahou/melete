@@ -143,10 +143,9 @@ func toAPIHome(ctx context.Context, m *study.TopicMap, sets []openSet) api.Home 
 		out.OpenSets = append(out.OpenSets, toAPIOpenSet(m, set, locale))
 	}
 	highlight := func(reason api.HomeHighlightReason, cell topicmap.Cell, section topicmap.Label) api.HomeHighlight {
-		h := api.HomeHighlight{Reason: reason, Topic: &toAPICells([]topicmap.Cell{cell}, rest, locale)[0]}
-		if name, _ := pickLabel(section, locale); name != "" {
-			h.GroupName = &name
-		}
+		h := api.HomeHighlight{Reason: reason, Topic: &toAPICells([]topicmap.Cell{cell}, rest, locale)[0], Summary: pickSummary(cell, locale)}
+		name, _ := pickLabel(section, locale)
+		h.GroupName = nonEmpty(name)
 		return h
 	}
 	var resumed []int64
@@ -169,19 +168,25 @@ func toAPIHome(ctx context.Context, m *study.TopicMap, sets []openSet) api.Home 
 
 // practiceContext 决定大图上的按钮从哪批题开始：要补的、快拿稳的先重做错的，没有错的就做没做过的；其余从头做。
 func practiceContext(h topicmap.Highlight) api.DrillContext {
-	tags := []int64{h.Cell.Tags[0].ID}
-	redo := func(status api.DrillContextStatus) api.DrillContext {
-		return api.DrillContext{Mode: api.DrillContextModePick, Status: &status, TagIds: &tags}
-	}
+	topicID := h.Cell.Tags[0].ID
 	if h.Reason == topicmap.ReasonWeak || h.Reason == topicmap.ReasonAlmost {
 		switch {
 		case h.Cell.Wrong() > 0:
-			return redo(api.DrillContextStatusWrong)
+			return topicSubset(topicID, api.DrillContextStatusWrong)
 		case h.Cell.Seen < h.Cell.Questions:
-			return redo(api.DrillContextStatusUnseen)
+			return topicSubset(topicID, api.DrillContextStatusUnseen)
 		}
 	}
-	return api.DrillContext{Mode: api.DrillContextModeDomain, TagIds: &tags}
+	return wholeTopic(topicID)
+}
+
+// wholeTopic 是一个考点的全部题；topicSubset 是其中上次做错的、没做过的那些。
+func wholeTopic(topicID int64) api.DrillContext {
+	return api.DrillContext{Mode: api.DrillContextModeDomain, TagIds: &[]int64{topicID}}
+}
+
+func topicSubset(topicID int64, status api.DrillContextStatus) api.DrillContext {
+	return api.DrillContext{Mode: api.DrillContextModePick, Status: &status, TagIds: &[]int64{topicID}}
 }
 
 func toAPIOpenSet(m *study.TopicMap, set openSet, locale string) api.OpenSet {
@@ -230,6 +235,16 @@ func attachCovers(tags []api.Tag, meta *string) error {
 		}
 	}
 	return nil
+}
+
+// topicCovers 是一个题库的考点封面（考点标签的 value → 封面）。
+func (s *Server) topicCovers(ctx context.Context, slug string) (map[string]topiccover.Cover, error) {
+	b, err := s.banks.FindBank(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	outline, err := bank.ParseOutline(b.Meta)
+	return outline.Covers, err
 }
 
 func toAPICover(c *topiccover.Cover) *api.TopicCover {

@@ -71,7 +71,7 @@ func TestTagStatsWithUnseenTags(t *testing.T) {
 	b := mapFixture(t, db, 6, `{}`)
 	me := mkUser(t, db, fmt.Sprintf("ts-%d", time.Now().UnixNano()%1e9))
 	tagQuestions(t, db, b.bankID, "topic", "拿稳了", "", b.qs[0], b.qs[1])
-	tagQuestions(t, db, b.bankID, "topic", "没做过，题少", "", b.qs[5])
+	tagQuestions(t, db, b.bankID, "topic", "一没做过，题少", "", b.qs[5])
 	tagQuestions(t, db, b.bankID, "topic", "没做过，题多", "", b.qs[4], b.qs[5])
 	tagQuestions(t, db, b.bankID, "topic", "常错", "", b.qs[1], b.qs[2], b.qs[3], b.qs[4])
 	for i, chosen := range []string{"A", "A", "B"} { // 参考答案都是 A
@@ -93,7 +93,7 @@ func TestTagStatsWithUnseenTags(t *testing.T) {
 	if got := show(1); got != seen {
 		t.Fatalf("至少做过一题的：得到 %s，期望 %s", got, seen)
 	}
-	if got, want := show(0), seen+"[没做过，题多 0/2 对 0 错 0][没做过，题少 0/1 对 0 错 0]"; got != want {
+	if got, want := show(0), seen+"[没做过，题多 0/2 对 0 错 0][一没做过，题少 0/1 对 0 错 0]"; got != want {
 		t.Fatalf("连没做过的：得到 %s\n期望 %s", got, want)
 	}
 }

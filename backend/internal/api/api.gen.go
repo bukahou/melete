@@ -828,6 +828,51 @@ func (e TopicMapWeakestBasis) Valid() bool {
 	}
 }
 
+// Defines values for TopicNextKind.
+const (
+	TopicNextRestart TopicNextKind = "restart"
+	TopicNextResume  TopicNextKind = "resume"
+	TopicNextStart   TopicNextKind = "start"
+)
+
+// Valid indicates whether the value is a known member of the TopicNextKind enum.
+func (e TopicNextKind) Valid() bool {
+	switch e {
+	case TopicNextRestart:
+		return true
+	case TopicNextResume:
+		return true
+	case TopicNextStart:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopicStanding.
+const (
+	StandingLearning TopicStanding = "learning"
+	StandingSteady   TopicStanding = "steady"
+	StandingUnseen   TopicStanding = "unseen"
+	StandingWeak     TopicStanding = "weak"
+)
+
+// Valid indicates whether the value is a known member of the TopicStanding enum.
+func (e TopicStanding) Valid() bool {
+	switch e {
+	case StandingLearning:
+		return true
+	case StandingSteady:
+		return true
+	case StandingUnseen:
+		return true
+	case StandingWeak:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetUserTierJSONBodyTier.
 const (
 	SetUserTierJSONBodyTierAdvanced SetUserTierJSONBodyTier = "advanced"
@@ -1504,6 +1549,10 @@ type DeviceCredential struct {
 // · random —— 4.4 seed 固定打乱，取前 count 题
 // 其余 mode（all / unseen / wrong / unsure / contested / tag / due）是 P9 之前的入口，旧记录照常解析。
 type DrillContext struct {
+	// BookmarkedOnly pick 除了 status 之外再要求收藏了：status=wrong + bookmarkedOnly = 收藏里上次做错的。
+	// 不认得这个字段的客户端得到的是 status 那个更大的集合。
+	BookmarkedOnly *bool `json:"bookmarkedOnly,omitempty"`
+
 	// Count random 一轮的题数
 	Count *int             `json:"count,omitempty"`
 	Mode  DrillContextMode `json:"mode"`
@@ -1695,6 +1744,9 @@ type HomeHighlight struct {
 
 	// Set 做到一半的一组题
 	Set *OpenSet `json:"set,omitempty"`
+
+	// Summary topic 是干什么的，一句话（已按请求语言挑好）；题库没给时缺省
+	Summary *string `json:"summary,omitempty"`
 
 	// Topic 一格。多数格就是一个考点；题数太少的考点按大类并成一格（merged 为 true），`tagIds` 是里面全部考点。
 	Topic *TopicMapTopic `json:"topic,omitempty"`
@@ -2580,6 +2632,9 @@ type TagStat struct {
 	// Correct 其中最近一次作答为对的
 	Correct int `json:"correct"`
 
+	// Cover 考点的封面。只有 type = topic 才有；题库没给时缺省
+	Cover *TopicCover `json:"cover,omitempty"`
+
 	// Grade 合格等级。界线由后端按题库的官方及格线算出（各档范围见 PassGrade.bands），客户端只显示，⛔ 不自己按阈值分档。
 	// A ≥ 安全线 · B ≥ 合格线 · C ≥ 合格线 − 15 个点 · D 其余。
 	Grade *Grade `json:"grade,omitempty"`
@@ -2625,12 +2680,22 @@ type TagTypeMeta struct {
 type TermDetail struct {
 	BankSlug string `json:"bankSlug"`
 
+	// Brief 一两句的释义（已按请求语言挑好），目录的卡片用；没有时缺省
+	Brief *string `json:"brief,omitempty"`
+
 	// Category 分组 = 知识对象轴（AWS 服务 / IPA 中分類）
 	Category string `json:"category"`
+
+	// Cover 分类（category）那个考点的封面；题库没给时缺省
+	Cover *TopicCover `json:"cover,omitempty"`
 
 	// Definition locale → 一两句的通用释义（IPA 只有 ja）
 	Definition map[string]string `json:"definition"`
 	Id         int64             `json:"id"`
+
+	// Initial 按字母找时归在哪一格：拉丁字母（大写）、五十音的行（あ か さ …），都不是的为 #。
+	// 题库可以指定名字开头的哪些词不算（不然厂商名开头的全挤在一格）。没有的当作 #
+	Initial *string `json:"initial,omitempty"`
 
 	// Lead 分类的主条目（分类本身那一条，如 EC2 分类里的 Amazon EC2）；分类页置顶
 	Lead bool `json:"lead"`
@@ -2663,9 +2728,19 @@ type TermDetail struct {
 
 // TermSummary defines model for TermSummary.
 type TermSummary struct {
+	// Brief 一两句的释义（已按请求语言挑好），目录的卡片用；没有时缺省
+	Brief *string `json:"brief,omitempty"`
+
 	// Category 分组 = 知识对象轴（AWS 服务 / IPA 中分類）
 	Category string `json:"category"`
-	Id       int64  `json:"id"`
+
+	// Cover 分类（category）那个考点的封面；题库没给时缺省
+	Cover *TopicCover `json:"cover,omitempty"`
+	Id    int64       `json:"id"`
+
+	// Initial 按字母找时归在哪一格：拉丁字母（大写）、五十音的行（あ か さ …），都不是的为 #。
+	// 题库可以指定名字开头的哪些词不算（不然厂商名开头的全挤在一格）。没有的当作 #
+	Initial *string `json:"initial,omitempty"`
 
 	// Lead 分类的主条目（分类本身那一条，如 EC2 分类里的 Amazon EC2）；分类页置顶
 	Lead bool `json:"lead"`
@@ -2704,6 +2779,23 @@ type TokenPair struct {
 	RefreshToken string `json:"refreshToken"`
 }
 
+// TopicCatalog defines model for TopicCatalog.
+type TopicCatalog struct {
+	// Counts 各状态有几个考点。含义见 TopicStanding
+	Counts TopicCounts `json:"counts"`
+
+	// Groups 大类，题多的在前；不属于任何大类的那一批在最后。题库没有大类时只有一项，且没有 name。每一项都有 sectionId
+	Groups []TopicMapGroup `json:"groups"`
+}
+
+// TopicCounts 各状态有几个考点。含义见 TopicStanding
+type TopicCounts struct {
+	All    int `json:"all"`
+	Steady int `json:"steady"`
+	Unseen int `json:"unseen"`
+	Weak   int `json:"weak"`
+}
+
 // TopicCover 考点的封面。画是客户端的事：同一组取值在同一个客户端上永远画出同一张。
 // 哪个考点用哪种画法、什么颜色是题库配置里的数据，⛔ 客户端不按考点的名字另定。
 type TopicCover struct {
@@ -2740,6 +2832,12 @@ type TopicMap struct {
 
 // TopicMapDomain defines model for TopicMapDomain.
 type TopicMapDomain struct {
+	// Cover 最能代表这个考纲域的那个考点的封面，各域不重复；题库没给封面时缺省
+	Cover *TopicCover `json:"cover,omitempty"`
+
+	// ExamWeight 占考试的百分之几；考纲没给时缺省
+	ExamWeight *float64 `json:"examWeight,omitempty"`
+
 	// Localized name 是否为请求的语言
 	Localized bool `json:"localized"`
 
@@ -2750,6 +2848,9 @@ type TopicMapDomain struct {
 	// SeenCount 做过的题数
 	SeenCount int   `json:"seenCount"`
 	TagId     int64 `json:"tagId"`
+
+	// WrongCount 最近一次答错的题数
+	WrongCount *int `json:"wrongCount,omitempty"`
 }
 
 // TopicMapGroup defines model for TopicMapGroup.
@@ -2765,6 +2866,9 @@ type TopicMapGroup struct {
 
 	// QuestionCount 这一类的题数（同一道题只数一次）
 	QuestionCount *int `json:"questionCount,omitempty"`
+
+	// SectionId 这一类在 `GET /banks/{slug}/topics` 里的 sectionId；里面的考点来自不止一个大类时缺省
+	SectionId *string `json:"sectionId,omitempty"`
 
 	// SeenCount 其中做过的题数
 	SeenCount *int `json:"seenCount,omitempty"`
@@ -2792,7 +2896,7 @@ type TopicMapTopic struct {
 	Localized bool `json:"localized"`
 
 	// Marks 这一格每道题上次做得怎样，一道题一个字符：y = 最近一次答对，x = 最近一次答错，- = 没做过。
-	// 长度等于 questionCount；次序与题目列表相同（卷子、题号）。只在 groups 里给，别处缺省。
+	// 长度等于 questionCount；次序与题目列表相同（卷子、题号）。只在知识地图的 groups 与单个考点的页面里给，别处缺省。
 	// 同一道题属于几个考点时，在那几格里各出现一次，所以各格的长度加起来会多于题库的题数。
 	Marks *string `json:"marks,omitempty"`
 
@@ -2808,11 +2912,18 @@ type TopicMapTopic struct {
 	// Rate 正确率（0–100），「最近一次答对的 / 做过的」四舍五入。一道都没做过时缺省
 	Rate *int `json:"rate,omitempty"`
 
+	// SectionId 所属大类在 `GET /banks/{slug}/topics` 里的 sectionId；并成一格而来自不止一个大类时缺省
+	SectionId *string `json:"sectionId,omitempty"`
+
 	// SeenCount 做过的题数
 	SeenCount int `json:"seenCount"`
 
 	// ShortName 地方不够时用的短名；题库没给时缺省
 	ShortName *string `json:"shortName,omitempty"`
+
+	// Standing unseen = 一道都没做过；weak = 要补（做过的题够多，正确率还低）；steady = 拿稳了；
+	// learning = 其余：做得还少、说不准，或者快拿稳了。没见过的取值当作 learning
+	Standing *TopicStanding `json:"standing,omitempty"`
 
 	// TagIds 这一格的考点标签，去练时原样交给 anyTag
 	TagIds []int64 `json:"tagIds"`
@@ -2834,6 +2945,101 @@ type TopicMapWeakest struct {
 // TopicMapWeakestBasis 凭什么挑的。mistakes = 做过的里面掌握得最差、错得最多的；
 // size = 做过的题还不够看出哪里弱，给的是题最多的几块。没见过的取值当作 size
 type TopicMapWeakestBasis string
+
+// TopicNext 主按钮从哪里开始
+type TopicNext struct {
+	// Context 一次作答的出处 —— 用户是从哪个入口做的这道题。
+	// ⭐ 它必须足以**重建那个入口**：首页「继续」只从最近一条作答推出来（P9 #13），不存游标表。
+	//
+	// P9 的四个入口（mode）：
+	// · year   —— 4.1 一套卷子（session）或一组题号（noFrom–noTo），按题号全部出
+	// · domain —— 4.2 一个考纲域 / 分组 / topic（tagIds 并集），按题号全部出
+	// · pick   —— 4.3 状态 ∧ 标签并集 ∧ 卷子/题号段
+	// · random —— 4.4 seed 固定打乱，取前 count 题
+	// 其余 mode（all / unseen / wrong / unsure / contested / tag / due）是 P9 之前的入口，旧记录照常解析。
+	Context DrillContext `json:"context"`
+
+	// Kind start = 一道都没做过，从头开始；resume = 接着做；restart = 都做过了，再从头来一遍。没见过的取值当作 resume
+	Kind TopicNextKind `json:"kind"`
+
+	// Offset 从 context 那批题的第几题开始（0 起）
+	Offset int `json:"offset"`
+}
+
+// TopicNextKind start = 一道都没做过，从头开始；resume = 接着做；restart = 都做过了，再从头来一遍。没见过的取值当作 resume
+type TopicNextKind string
+
+// TopicPage defines model for TopicPage.
+type TopicPage struct {
+	// GroupName 所属大类的名字（已按请求语言挑好）；不属于任何大类时缺省
+	GroupName *string `json:"groupName,omitempty"`
+
+	// LastAt 最近一次做这里的题；没做过时缺省
+	LastAt *time.Time `json:"lastAt,omitempty"`
+
+	// Next 主按钮从哪里开始
+	Next TopicNext `json:"next"`
+
+	// SharePercent 题库里百分之几的题考到它，留一位小数
+	SharePercent float32 `json:"sharePercent"`
+
+	// Siblings 同一个大类里的其他考点，题多的在前
+	Siblings []TopicMapTopic `json:"siblings"`
+
+	// Summary 它是干什么的，一句话（已按请求语言挑好）；题库没给时缺省
+	Summary *string `json:"summary,omitempty"`
+
+	// TermCategory 这些术语在用语集里的 category；一条都没有时缺省
+	TermCategory *string `json:"termCategory,omitempty"`
+
+	// TermCount 归在它名下的术语一共几条
+	TermCount int `json:"termCount"`
+
+	// Terms 用语集里归在这个考点名下的术语，考过的题多的在前
+	Terms []TopicTerm `json:"terms"`
+
+	// Topic 这个考点，带 marks
+	Topic TopicMapTopic `json:"topic"`
+
+	// Unseen 没做过的
+	Unseen TopicSet `json:"unseen"`
+
+	// Wrong 最近一次答错的
+	Wrong TopicSet `json:"wrong"`
+}
+
+// TopicSet 这个考点里的一部分题
+type TopicSet struct {
+	// Context 一次作答的出处 —— 用户是从哪个入口做的这道题。
+	// ⭐ 它必须足以**重建那个入口**：首页「继续」只从最近一条作答推出来（P9 #13），不存游标表。
+	//
+	// P9 的四个入口（mode）：
+	// · year   —— 4.1 一套卷子（session）或一组题号（noFrom–noTo），按题号全部出
+	// · domain —— 4.2 一个考纲域 / 分组 / topic（tagIds 并集），按题号全部出
+	// · pick   —— 4.3 状态 ∧ 标签并集 ∧ 卷子/题号段
+	// · random —— 4.4 seed 固定打乱，取前 count 题
+	// 其余 mode（all / unseen / wrong / unsure / contested / tag / due）是 P9 之前的入口，旧记录照常解析。
+	Context DrillContext `json:"context"`
+	Count   int          `json:"count"`
+}
+
+// TopicStanding unseen = 一道都没做过；weak = 要补（做过的题够多，正确率还低）；steady = 拿稳了；
+// learning = 其余：做得还少、说不准，或者快拿稳了。没见过的取值当作 learning
+type TopicStanding string
+
+// TopicTerm defines model for TopicTerm.
+type TopicTerm struct {
+	Id int64 `json:"id"`
+
+	// Localized name 是否为请求的语言
+	Localized bool `json:"localized"`
+
+	// Name 显示名（已按请求语言挑好）
+	Name string `json:"name"`
+
+	// QuestionCount 在多少道题里出现过
+	QuestionCount int `json:"questionCount"`
+}
 
 // TopicTreeDomain defines model for TopicTreeDomain.
 type TopicTreeDomain struct {
@@ -3129,7 +3335,8 @@ type GetMyTagStatsParams struct {
 	Type GetMyTagStatsParamsType `form:"type" json:"type"`
 
 	// MinAttempts 至少做过几道才纳入（样本太小的标签正确率没有意义）。0 = 一道没做过的也列出来。
-	// 次序：掌握得差的在前；一道没做过的排在最后，题多的在前。
+	// 次序：掌握得差的在前；做过的题太少、正确率还说明不了什么的排在它们后面（界线与「先补这几块」同一个）；
+	// 一道没做过的排在最后，题多的在前。
 	MinAttempts *int `form:"minAttempts,omitempty" json:"minAttempts,omitempty"`
 }
 
@@ -3315,6 +3522,12 @@ type ServerInterface interface {
 	// 用语集目录（P9 第 6 步）
 	// (GET /banks/{slug}/terms)
 	ListTerms(w http.ResponseWriter, r *http.Request, slug Slug)
+	// 全部考点，按大类分好，每个带我做得怎样
+	// (GET /banks/{slug}/topics)
+	ListTopics(w http.ResponseWriter, r *http.Request, slug Slug)
+	// 一个考点的页面要的全部内容
+	// (GET /banks/{slug}/topics/{tagId})
+	GetTopic(w http.ResponseWriter, r *http.Request, slug Slug, tagId int64)
 	// 我的档位
 	// (GET /me/access)
 	GetMyAccess(w http.ResponseWriter, r *http.Request)
@@ -3585,6 +3798,18 @@ func (_ Unimplemented) ListBankTags(w http.ResponseWriter, r *http.Request, slug
 // 用语集目录（P9 第 6 步）
 // (GET /banks/{slug}/terms)
 func (_ Unimplemented) ListTerms(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 全部考点，按大类分好，每个带我做得怎样
+// (GET /banks/{slug}/topics)
+func (_ Unimplemented) ListTopics(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 一个考点的页面要的全部内容
+// (GET /banks/{slug}/topics/{tagId})
+func (_ Unimplemented) GetTopic(w http.ResponseWriter, r *http.Request, slug Slug, tagId int64) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -5061,6 +5286,79 @@ func (siw *ServerInterfaceWrapper) ListTerms(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ListTopics operation middleware
+func (siw *ServerInterfaceWrapper) ListTopics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTopics(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTopic operation middleware
+func (siw *ServerInterfaceWrapper) GetTopic(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "tagId" -------------
+	var tagId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tagId", chi.URLParam(r, "tagId"), &tagId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tagId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTopic(w, r, slug, tagId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMyAccess operation middleware
 func (siw *ServerInterfaceWrapper) GetMyAccess(w http.ResponseWriter, r *http.Request) {
 
@@ -5873,6 +6171,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/banks/{slug}/terms", wrapper.ListTerms)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/banks/{slug}/topics", wrapper.ListTopics)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/banks/{slug}/topics/{tagId}", wrapper.GetTopic)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/access", wrapper.GetMyAccess)
@@ -8056,6 +8360,79 @@ func (response ListTerms404JSONResponse) VisitListTermsResponse(w http.ResponseW
 	return err
 }
 
+type ListTopicsRequestObject struct {
+	Slug Slug `json:"slug"`
+}
+
+type ListTopicsResponseObject interface {
+	VisitListTopicsResponse(w http.ResponseWriter) error
+}
+
+type ListTopics200JSONResponse TopicCatalog
+
+func (response ListTopics200JSONResponse) VisitListTopicsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTopics404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListTopics404JSONResponse) VisitListTopicsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTopicRequestObject struct {
+	Slug  Slug  `json:"slug"`
+	TagId int64 `json:"tagId"`
+}
+
+type GetTopicResponseObject interface {
+	VisitGetTopicResponse(w http.ResponseWriter) error
+}
+
+type GetTopic200JSONResponse TopicPage
+
+func (response GetTopic200JSONResponse) VisitGetTopicResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTopic404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetTopic404JSONResponse) VisitGetTopicResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMyAccessRequestObject struct {
 }
 
@@ -8700,6 +9077,12 @@ type StrictServerInterface interface {
 	// 用语集目录（P9 第 6 步）
 	// (GET /banks/{slug}/terms)
 	ListTerms(ctx context.Context, request ListTermsRequestObject) (ListTermsResponseObject, error)
+	// 全部考点，按大类分好，每个带我做得怎样
+	// (GET /banks/{slug}/topics)
+	ListTopics(ctx context.Context, request ListTopicsRequestObject) (ListTopicsResponseObject, error)
+	// 一个考点的页面要的全部内容
+	// (GET /banks/{slug}/topics/{tagId})
+	GetTopic(ctx context.Context, request GetTopicRequestObject) (GetTopicResponseObject, error)
 	// 我的档位
 	// (GET /me/access)
 	GetMyAccess(ctx context.Context, request GetMyAccessRequestObject) (GetMyAccessResponseObject, error)
@@ -9807,6 +10190,59 @@ func (sh *strictHandler) ListTerms(w http.ResponseWriter, r *http.Request, slug 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListTermsResponseObject); ok {
 		if err := validResponse.VisitListTermsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTopics operation middleware
+func (sh *strictHandler) ListTopics(w http.ResponseWriter, r *http.Request, slug Slug) {
+	var request ListTopicsRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTopics(ctx, request.(ListTopicsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTopics")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTopicsResponseObject); ok {
+		if err := validResponse.VisitListTopicsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTopic operation middleware
+func (sh *strictHandler) GetTopic(w http.ResponseWriter, r *http.Request, slug Slug, tagId int64) {
+	var request GetTopicRequestObject
+
+	request.Slug = slug
+	request.TagId = tagId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetTopic(ctx, request.(GetTopicRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTopic")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTopicResponseObject); ok {
+		if err := validResponse.VisitGetTopicResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
