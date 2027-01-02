@@ -49,7 +49,7 @@ type LocalConfig struct {
 	CodeKey []byte
 	// RootSecret 根密钥，至少 32 字节，与第三方登录同一把；这里只用它派生设备凭据的密钥
 	RootSecret string
-	// Breach 查新口令有没有出现在泄露库里（PwnedPasswords）；命中只提醒，不拒绝
+	// Breach 查新口令有没有出现在泄露库里（PwnedPasswords）：设新口令的每一条路，命中就不收；登录时不查
 	Breach localaccount.BreachChecker
 	// Registration 谁能注册：开放、只有管理员能建号、关闭
 	Registration localaccount.RegistrationMode
@@ -61,9 +61,6 @@ type LocalConfig struct {
 	SiteURL string
 	Log     *slog.Logger
 }
-
-// PwnedPasswords 查 Have I Been Pwned：只把口令 SHA-1 的前 5 位发出去。查不了时放行并留痕。
-func PwnedPasswords() localaccount.BreachChecker { return localaccount.NewPwnedBreachChecker() }
 
 // LocalAccounts 装配好的本地账号入口。
 type LocalAccounts struct {
@@ -122,7 +119,7 @@ func NewLocalAccounts(cfg LocalConfig) (*LocalAccounts, error) {
 			Registration: cfg.Registration,
 			ReauthWindow: reauthWindow,
 			Send:         localaccount.SendPolicy{Global: quota.window()},
-			Password:     localaccount.PasswordPolicy{Breach: cfg.Breach, HashConcurrency: hashConcurrency},
+			Password:     localaccount.PasswordPolicy{Breach: cfg.Breach, RejectBreached: true, HashConcurrency: hashConcurrency},
 		},
 		Keys: localaccount.KeyRing{
 			Codes:   localaccount.KeySet{Current: cfg.CodeKey},

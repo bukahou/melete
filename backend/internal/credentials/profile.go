@@ -34,7 +34,9 @@ type Rules struct {
 	LegacyUsernameMinLength, LegacyUsernameMaxLength int
 	LegacyUsernamePattern                            string
 	PasswordMinLength, PasswordMaxLength             int
-	NameMinLength, NameMaxLength                     int
+	// PasswordRejects 长度之外还不收哪几种新密码，按给人看的次序
+	PasswordRejects              []string
+	NameMinLength, NameMaxLength int
 	// CodeLength 邮箱验证码几位数字，CodeTTL 多久过期，ResendAfter 隔多久才能重新寄
 	CodeLength           int
 	CodeTTL, ResendAfter time.Duration
@@ -55,10 +57,23 @@ func (s *Service) Rules() Rules {
 	return Rules{
 		RegistrationOpen: p.Registration == localaccount.RegistrationOpen, MailAvailable: s.mail, SignInIdentifiers: identifiers,
 		LegacyUsernameMinLength: legacyUsernameMinLength, LegacyUsernameMaxLength: legacyUsernameMaxLength, LegacyUsernamePattern: legacyUsernamePattern,
-		PasswordMinLength: p.Password.MinLength, PasswordMaxLength: p.Password.MaxLength, NameMinLength: nameMinLength, NameMaxLength: nameMaxLength,
+		PasswordMinLength: p.Password.MinLength, PasswordMaxLength: p.Password.MaxLength, PasswordRejects: passwordRejects(p.Password), NameMinLength: nameMinLength, NameMaxLength: nameMaxLength,
 		CodeLength: emailCodeDigits, CodeTTL: p.Codes.TTL, ResendAfter: p.Send.PerAddress.Cooldown,
 		LinkTTL: recoveryLinkTTL, SetupCodeTTL: p.Codes.SetupTTL, ReauthWindow: p.ReauthWindow,
 	}
+}
+
+// passwordRejects 页面在输入框旁列出来的规则。提交之后才说得清的（有不能用的字符、和现在的一样）不列。
+func passwordRejects(p localaccount.PasswordPolicy) []string {
+	var kinds []string
+	if !p.AllowCommonPasswords {
+		kinds = append(kinds, localaccount.ProblemCommon)
+	}
+	kinds = append(kinds, localaccount.ProblemSameAsIdentifier)
+	if p.Breach != nil && p.RejectBreached {
+		kinds = append(kinds, localaccount.ProblemBreached)
+	}
+	return kinds
 }
 
 // ============ 我的账号 ============

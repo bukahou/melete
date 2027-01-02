@@ -13,8 +13,8 @@ import (
 
 // 注册走完：收信、填码、设密码、直接登录；两种语言。密码不合格不用掉验证码；用过的码不能再用。
 func TestRegistrationIntegration(t *testing.T) {
-	e := newLoginEnv(t, loginOptions{breached: "leaked-elsewhere-1"})
-	for i, tc := range []struct{ lang, subject, password string }{{"zh", "注册验证码", goodPassword}, {"ja", "登録の確認コード", "leaked-elsewhere-1"}} {
+	e := newLoginEnv(t, loginOptions{})
+	for i, tc := range []struct{ lang, subject, password string }{{"zh", "注册验证码", goodPassword}, {"ja", "登録の確認コード", newPassword}} {
 		v := visitor{source: e.source(i), lang: tc.lang}
 		name, email := e.tag+"-New "+tc.lang, e.address(tc.lang)
 		e.mustPost(http.StatusNoContent, v, "/auth/register/code", body{"displayName": name, "email": email})
@@ -34,9 +34,6 @@ func TestRegistrationIntegration(t *testing.T) {
 		done := e.mustPost(http.StatusOK, v, "/auth/register", fields(code, tc.password))
 		if done.Session == nil || done.Session.Device.Credential == "" || done.Session.Display != name {
 			t.Fatalf("注册好要直接登录，名字照填的：%s", done.raw)
-		}
-		if done.PasswordBreached != (tc.lang == "ja") {
-			t.Errorf("泄露过的只提醒：%s", done.raw)
 		}
 		in := e.verified(done.in())
 		e.mustRenew("注册之后续期", in.refresh)

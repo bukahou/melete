@@ -28,6 +28,7 @@ func (s *Server) GetAccountOptions(context.Context, api.GetAccountOptionsRequest
 	}
 	out.Username.MinLength, out.Username.MaxLength, out.Username.Pattern = rules.LegacyUsernameMinLength, rules.LegacyUsernameMaxLength, rules.LegacyUsernamePattern
 	out.Password.MinLength, out.Password.MaxLength = rules.PasswordMinLength, rules.PasswordMaxLength
+	out.Password.Rejects = rules.PasswordRejects
 	out.Code.Length, out.Code.ExpiresIn, out.Code.ResendAfter = rules.CodeLength, wholeSeconds(rules.CodeTTL), wholeSeconds(rules.ResendAfter)
 	return out, nil
 }
