@@ -13,7 +13,7 @@ describe("主导航", () => {
   it("每一页最多高亮一项", () => {
     const pages: Record<string, string[]> = {
       "/": ["home"], "/banks/demo": ["history"], "/banks/demo/glossary": ["glossary"], "/banks/demo/glossary/3": ["glossary"],
-      "/me": ["mine"], "/settings": ["mine"], "/admin/users/1": ["mine"],
+      "/me": ["mine"], "/admin/users/1": ["mine"],
     };
     for (const [path, want] of Object.entries(pages)) expect(highlighted(path), path).toEqual(want);
   });
@@ -21,7 +21,7 @@ describe("主导航", () => {
   it("「练题」跟着正在学的题库走；还没选题库时去选", () => {
     const practice = SIDE_NAV.find((i) => i.key === "practice")!;
     expect(practice.href("demo")).toBe("/banks/demo/practice/topic");
-    expect(practice.href(undefined)).toBe("/settings#bank");
+    expect(practice.href(undefined)).toBe("/me#bank");
   });
 
   it("手机底栏四项，用语集与书签不在其中", () => {
