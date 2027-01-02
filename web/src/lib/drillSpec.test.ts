@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DrillContext } from "./claims";
-import { allTopicsHref, backHref, contextFromSearch, drillHref, isShrinking, listParams, parseVia, pickHref, setBackHref, setHref, topicHref } from "./drillSpec";
+import { allTopicsHref, backHref, contextFromSearch, drillHref, isShrinking, listParams, parseVia, pickHref, retiredHref, setBackHref, setHref, topicHref } from "./drillSpec";
 import { pickContextFromForm } from "./pickForm";
 
 /** drillHref 产出的 URL 再解析回来 —— 首页「继续」就是走这一圈。 */
@@ -22,6 +22,7 @@ describe("URL ⇄ 出处 往返不丢东西", () => {
     ["收藏里的错题", { mode: "pick", status: "wrong", bookmarkedOnly: true }],
     ["4.3 全部（status 缺省回 all）", { mode: "pick", status: "all" }],
     ["4.3 打乱顺序", { mode: "pick", status: "unseen", tagIds: [3], seed: 42 }],
+    ["停用速查里的一条", { mode: "pick", retiredItem: "old-thing-2" }],
     ["4.4 随机", { mode: "random", seed: 12345, count: 10 }],
     ["旧：标签", { mode: "tag", tagId: 9 }],
     ["旧：有分歧", { mode: "contested" }],
@@ -158,4 +159,14 @@ describe("返回去哪", () => {
     expect(parseVia("set:home")).toBe("set:home");
     expect(parseVia(undefined)).toBeUndefined();
   });
+});
+
+describe("停用速查里的「就练这些」", () => {
+  const ctx: DrillContext = { mode: "pick", retiredItem: "old-thing" };
+  it("取题只认那一条，⛔ 不叠别的条件", () => expect(listParams(ctx)).toEqual({ retiredItem: "old-thing" }));
+  it("退出回到那一条", () => {
+    expect(backHref("x", ctx)).toBe("/banks/x/practice/retired#old-thing");
+    expect(retiredHref("x")).toBe("/banks/x/practice/retired");
+  });
+  it("地址里写得不像样的当没写", () => expect(contextFromSearch({ m: "pick", ret: "a/../b" }).retiredItem).toBeUndefined());
 });

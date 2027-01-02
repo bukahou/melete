@@ -105,7 +105,8 @@
     "status_unseen": "未解答",
     "status_bookmarked": "ブックマーク",
     "status_contested": "回答割れ",
-    "randomLabel": "ランダム {n} 問"
+    "randomLabel": "ランダム {n} 問",
+    "retiredLabel": "提供終了の問題"
   },
   "history": {
     "title": "学習履歴",
@@ -229,7 +230,11 @@
     "pickMatchTitle": "該当する問題",
     "startSet": "解き始める",
     "randomStart": "開始、ランダム {n} 問",
-    "pickCount": "{n, number}"
+    "pickCount": "{n, number}",
+    "retired": "提供終了",
+    "retiredTitle": "提供終了サービス早見表",
+    "retiredHint": "提供が終わったサービスを知らないと解けない問題が {n} 問あります。通常の演習には出ず、集計にも入りません。",
+    "retiredOpen": "早見表を見る"
   },
   "topic": {
     "seenOf": "{seen} / {count} 問に解答",
@@ -787,5 +792,41 @@
     "open": "開く",
     "shelf": "ブックマークと用語集",
     "bankNone": "利用できる問題集がまだありません"
+  },
+  "retired": {
+    "sub": "提供が終わったサービスを知らないと解けない問題です。通常の演習には出ず、集計にも入りません。試験範囲にはまだ残っているものもあるので、試験前に目を通しておけば十分です。",
+    "stage_closed": "新規受付終了",
+    "stage_ending": "終了予定",
+    "stage_ended": "終了",
+    "since_closed": "{date}から。既存の利用者は使えます",
+    "since_ending": "{date}に終了",
+    "since_ended": "{date}に終了",
+    "since_endedNoDate": "終了日は公式に記載なし",
+    "now": "いま使うもの",
+    "noReplacement": "公式の代替案はありません。",
+    "exam": "試験範囲",
+    "exam_listed": "まだ載っています（{name}）",
+    "exam_parent": "{name} だけが載っています",
+    "exam_not_listed": "載っていません",
+    "questions": "関係する問題",
+    "questionNo": "問題 {no}、{state}",
+    "practice": "この {n} 問を解く",
+    "source": "公式の説明",
+    "renamedTitle": "名前が変わっただけのもの",
+    "renamedSide": "通常どおり出題し、解答後に新しい名前を示します",
+    "supersededTitle": "新しいやり方があるもの",
+    "supersededSide": "古いやり方も使えるので、通常どおり出題します",
+    "renamedCount": "{n} 問",
+    "checked": "状態は AWS 公式の提供終了一覧によるもので、{date}に確認しました。",
+    "noticeTitle": "この問題は提供終了の内容です",
+    "noticeBefore": "AWS が提供を終えたサービスを知らないと解けません。通常の演習には出ず、集計にも入りません。",
+    "say_closed": "{name} は{date}から新規受付を終了しています。",
+    "say_ending": "{name} は{date}に終了します。",
+    "say_ended": "{name} は{date}に終了しました。",
+    "say_endedNoDate": "{name} はすでに終了しています。",
+    "sayNow": "いまは：{text}",
+    "open": "早見表を見る",
+    "renamed": "問題文の {old} は、いまは <b>{new}</b> という名前です。",
+    "superseded": "問題文の {old} は古いやり方で、いまも使えます。AWS は現在 <b>{new}</b> を推奨しています。"
   }
 }

@@ -8,7 +8,7 @@ import { changeAddress } from "@/lib/changeAddress";
 import { drillHref } from "@/lib/drillSpec";
 import { GRID_PAGE, gridPages } from "@/lib/gridPage";
 import { pickContextFromForm, rangeValue, selectionOf, selectionQuery, type PickSelection } from "@/lib/pickForm";
-import { LIST_PAGE, type QuestionItem } from "@/lib/questionSet";
+import { cellsOfMarks, LIST_PAGE, type QuestionItem } from "@/lib/questionSet";
 import { MarkLegend } from "../MarkLegend";
 import { QuestionList, useRemovedBookmarks } from "../QuestionList";
 import { FilterDialog, type FilterOption } from "./FilterDialog";
@@ -130,7 +130,7 @@ export function PickBrowser({ slug, initial, statuses, facets }: {
                     {pages.map((x) => <button key={x.page} type="button" className="pill num" aria-pressed={x.page === at} onClick={() => setPage(x.page)}>{t("gridPage", x)}</button>)}
                   </div>
                 )}
-                <QuestionGrid slug={slug} context={context} marks={marks} from={at * GRID_PAGE} />
+                <QuestionGrid slug={slug} context={context} cells={cellsOfMarks(marks, at * GRID_PAGE)} />
               </section>
             )}
             {items.length > 0 && (

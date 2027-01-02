@@ -2,32 +2,26 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { DrillContext } from "@/lib/claims";
 import { drillHref, type Via } from "@/lib/drillSpec";
-import { GRID_PAGE } from "@/lib/gridPage";
+import type { GridCell } from "@/lib/questionSet";
 
 /**
- * 数字格：一格一道题，点哪格从哪题开始做。
- *
- * marks 一个字一道题（y 上次对、x 上次错、- 没做过），第 i 个字就是 context 这个集合的第 i 题；from 是这一段从第几题起。
- * numbers：格子上写原来的题号（按题号分的组）；没给就写是这个集合里的第几题。
+ * 数字格：一格一道题，点哪格从哪题开始做；停用的题不在这批题里，点了去看那道题。
+ * 格子怎么排见 lib/questionSet 的 cellsOfMarks、cellsOfSet。current 是要接着做的那道（在集合里的第几题）。
  */
-export function QuestionGrid({ slug, context, via, marks, from = 0, current, numbers }: {
-  slug: string; context: DrillContext; via?: Via; marks: string; from?: number; current?: number; numbers?: readonly number[];
+export function QuestionGrid({ slug, context, via, cells, current }: {
+  slug: string; context: DrillContext; via?: Via; cells: readonly GridCell[]; current?: number;
 }) {
   const t = useTranslations("practice");
-  const say = { y: t("lastRight"), x: t("lastWrong"), "-": t("lastNone") };
+  const say: Record<string, string> = { y: t("lastRight"), x: t("lastWrong"), "-": t("lastNone"), r: t("retired") };
   return (
     <ol className="question-grid num">
-      {[...marks.slice(from, from + GRID_PAGE)].map((mark, i) => {
-        const at = from + i;
-        const n = numbers?.[at] ?? at + 1;
-        return (
-          // ⛔ 不预取：一屏一百格
-          <li key={at}>
-            <Link href={drillHref(slug, context, { i: at, via })} prefetch={false} data-mark={mark} data-here={at === current || undefined}
-                  aria-label={t(at === current ? "gridCellHere" : "gridCell", { n, state: say[mark as keyof typeof say] })}>{n}</Link>
-          </li>
-        );
-      })}
+      {cells.map(({ n, mark, at, id }) => (
+        // ⛔ 不预取：一屏一百格
+        <li key={`${n}-${at ?? id}`}>
+          <Link href={at == null ? `/questions/${id}` : drillHref(slug, context, { i: at, via })} prefetch={false} data-mark={mark} data-here={(at != null && at === current) || undefined}
+                aria-label={t(at != null && at === current ? "gridCellHere" : "gridCell", { n, state: say[mark] })}>{n}</Link>
+        </li>
+      ))}
     </ol>
   );
 }

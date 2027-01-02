@@ -60,6 +60,8 @@ export function contextFromSearch(sp: Search): DrillContext {
       if (tagIds.length > 0 || termId) return { mode: "domain", tagIds, ...(termId ? { termId } : {}) };
       break;
     case "pick": {
+      const retiredItem = one(sp.ret);
+      if (retiredItem && /^[a-z\d-]+$/.test(retiredItem)) return { mode: "pick", retiredItem };
       const st = one(sp.st);
       const status: Status = (STATUSES as readonly string[]).includes(st ?? "") ? (st as Status) : "all";
       const seed = Number(one(sp.seed));
@@ -101,6 +103,7 @@ function contextQuery(c: DrillContext): URLSearchParams {
       if (c.termId) q.set("term", String(c.termId));
       if (c.mode === "pick" && c.status && c.status !== "all") q.set("st", c.status);
       if (c.bookmarkedOnly) q.set("bk", "1");
+      if (c.retiredItem) q.set("ret", c.retiredItem);
       if (c.seed != null) q.set("seed", String(c.seed));
       if (c.count) q.set("n", String(c.count));
       break;
@@ -158,6 +161,9 @@ export function pickHref(slug: string, c: DrillContext): string {
   return `/banks/${slug}/practice/pick${qs ? `?${qs}` : ""}`;
 }
 
+/** 停用速查；给了 key 就到那一条。 */
+export const retiredHref = (slug: string, key?: string) => `/banks/${slug}/practice/retired${key ? `#${key}` : ""}`;
+
 /** 用语集里的一个术语。 */
 export const termHref = (slug: string, termId: number) => `/banks/${slug}/glossary/${termId}`;
 
@@ -210,6 +216,7 @@ export function backHref(slug: string, c: DrillContext, via?: Via): string {
     case "domain":
       return c.termId ? termHref(slug, c.termId) : setHref(slug, c, listFrom);
     case "pick":
+      if (c.retiredItem) return retiredHref(slug, c.retiredItem);
       return c.bookmarkedOnly ? "/bookmarks" : pickHref(slug, c);
     case "random":
       return practiceHref(slug, "random");
@@ -236,6 +243,7 @@ export type ListParams = {
   noTo?: number;
   seed?: number;
   take?: number;
+  retiredItem?: string;
 };
 
 export function listParams(c: DrillContext): ListParams {
@@ -247,6 +255,7 @@ export function listParams(c: DrillContext): ListParams {
       // 按术语练：tagIds 是留给不认得 termId 的客户端的，⛔ 不一起用
       return c.termId ? { term: c.termId } : { anyTag: c.tagIds ?? [] };
     case "pick": {
+      if (c.retiredItem) return { retiredItem: c.retiredItem };
       const p: ListParams = { ...range, anyTag: c.tagIds?.length ? c.tagIds : undefined,
         withinTag: c.withinTagIds?.length ? c.withinTagIds : undefined, seed: c.seed ?? undefined };
       if (c.status === "wrong" || c.status === "unseen") p.mode = c.status;

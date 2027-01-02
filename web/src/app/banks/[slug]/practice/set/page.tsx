@@ -14,7 +14,7 @@ import { tagTypeLabel } from "@/lib/claims";
 import { describeContext } from "@/lib/drillLabel";
 import { contextFromSearch, drillHref, listParams, parseOrigin, setBackHref, setHref, topicHref } from "@/lib/drillSpec";
 import { GRID_PAGE, gridPageOf, gridPages } from "@/lib/gridPage";
-import { bandStats, bandsByDomain, marksOf, topicLookup, toQuestionItem } from "@/lib/questionSet";
+import { bandStats, bandsByDomain, cellsOfMarks, cellsOfSet, marksOf, topicLookup, toQuestionItem } from "@/lib/questionSet";
 import { hasSessions } from "@/lib/studyGroups";
 
 export const revalidate = 0;
@@ -22,7 +22,7 @@ export const revalidate = 0;
 /**
  * 一批题目：「历年 / 分组」的一组、一个考纲域点进来先到这里 —— 上面一格一道题，下面列出题干，点哪题从哪题开始。
  *
- * 第 i 格、第 i 行 = 做题页的第 i 题：同一个出处、同一个 listParams、同一个排序（后端定），⛔ 这里不自己排序、不自己过滤 ——
+ * 第 i 行 = 做题页的第 i 题，格子也是（停用的题只占格，不在这批题里）：同一个出处、同一个 listParams、同一个排序（后端定），⛔ 这里不自己排序、不自己过滤 ——
  * 否则点第 5 行进去做的是另一道题，而且不报错。题多的分段看，一段 GRID_PAGE 题（p 是第几段，从 1 数）。
  */
 export default async function SetPage({ params, searchParams }: {
@@ -36,7 +36,7 @@ export default async function SetPage({ params, searchParams }: {
   const query = listParams(ctx);
   const [t, dash, modeT, locale, bank, tags, set] = await Promise.all([
     getTranslations("practice"), getTranslations("dash"), getTranslations("mode"), getLocale(),
-    orNotFound(getBank(slug)), orNotFound(listAxisTags(slug)), orNotFound(listQuestionStatuses(slug, query)),
+    orNotFound(getBank(slug)), orNotFound(listAxisTags(slug)), orNotFound(listQuestionStatuses(slug, query, { withRetired: ctx.mode === "year" })),
   ]);
   const byId = new Map(tags.map((x) => [x.id, x]));
   // 单个考点有自己的页面
@@ -69,11 +69,11 @@ export default async function SetPage({ params, searchParams }: {
         </Link>
       </SceneHead>
       <section className="home-section">
-        <div className="section-head"><h2>{t("choose")}</h2><MarkLegend inHead current={set.firstUnseenOffset != null} /></div>
+        <div className="section-head"><h2>{t("choose")}</h2><MarkLegend inHead current={set.firstUnseenOffset != null} retired={set.items.some((q) => q.retired)} /></div>
         {pages.length > 0 && <PillNav label={t("gridPages")} items={pages.map((x) => ({ href: `${here}&p=${x.page + 1}`, label: t("gridPage", x), current: x.page === page }))} />}
-        {/* 按题号分的组写原来的题号，跨组的集合写是第几题 */}
-        <QuestionGrid slug={slug} context={ctx} via={via} marks={marksOf(set)} from={from} current={set.firstUnseenOffset}
-                      numbers={ctx.mode === "year" ? set.items.map((q) => q.externalNo) : undefined} />
+        {/* 按题号分的组写原来的题号，停用的题占着自己的格；跨组的集合写是第几题 */}
+        <QuestionGrid slug={slug} context={ctx} via={via} current={set.firstUnseenOffset}
+                      cells={ctx.mode === "year" ? cellsOfSet(set, page) : cellsOfMarks(marksOf(set), from)} />
       </section>
       {bands.map((b, i) => (
         <section key={i} className="home-section">

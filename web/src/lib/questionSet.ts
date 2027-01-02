@@ -1,4 +1,5 @@
 import type { QuestionStatusSet, QuestionSummary, Tag, TopicCover } from "./claims";
+import { GRID_PAGE } from "./gridPage";
 
 /**
  * 题目列表的规则：题目列表页、自选条件、书签、用语集共用。
@@ -6,7 +7,7 @@ import type { QuestionStatusSet, QuestionSummary, Tag, TopicCover } from "./clai
  */
 
 /** 列表里的一行要的东西。题干只留两行放得下的长度：列表是用来认出这道题的，⛔ 不是用来读题的。 */
-export type QuestionItem = { id: number; no: number; stem: string; last: boolean | null; bookmarked: boolean; topic?: RowTopic };
+export type QuestionItem = { id: number; no: number; stem: string; last: boolean | null; bookmarked: boolean; topic?: RowTopic; /** 停用的题：只有收藏与停用速查的列表里会有 */ retired?: boolean };
 /** 这题最主要的那个考点：行上写它的名字、用它的封面。 */
 export type RowTopic = { name: string; cover?: TopicCover };
 
@@ -22,12 +23,42 @@ export function topicLookup(tags: readonly Tag[]): (q: QuestionSummary) => RowTo
 }
 
 export const toQuestionItem = (q: QuestionSummary, topicOf?: (q: QuestionSummary) => RowTopic | undefined): QuestionItem => ({
-  id: q.id, no: q.externalNo, stem: q.stem.replace(/\s+/g, " ").trim().slice(0, STEM_MAX), last: q.lastCorrect ?? null, bookmarked: q.bookmarked ?? false, topic: topicOf?.(q),
+  id: q.id, no: q.externalNo, stem: q.stem.replace(/\s+/g, " ").trim().slice(0, STEM_MAX), last: q.lastCorrect ?? null, bookmarked: q.bookmarked ?? false, topic: topicOf?.(q), ...(q.retired ? { retired: true } : {}),
 });
 
 /** 每道题上次对还是错，一个字一道题：y 对、x 错、- 没做过。与接口里考点的 marks 同一种写法。 */
 export const marksOf = ({ items }: Pick<QuestionStatusSet, "items">): string =>
   items.map((q) => (q.lastCorrect === true ? "y" : q.lastCorrect === false ? "x" : "-")).join("");
+
+/**
+ * 数字格里的一格：写几号、上次对错、点了去哪。at 是它在集合里的第几题（从 0 数）；
+ * 停用的题不在集合里，没有 at，点了去看那道题本身（id）。
+ */
+export type GridCell = { n: number; mark: string; at?: number; id?: number };
+
+/** 从一串 marks 排出第 from 题起的一段格子，格子上写是第几题。 */
+export const cellsOfMarks = (marks: string, from = 0): GridCell[] =>
+  [...marks.slice(from, from + GRID_PAGE)].map((mark, i) => ({ n: from + i + 1, mark, at: from + i }));
+
+/**
+ * 一组题号的格子，写原来的题号；停用的题占着自己的格。page 是第几段（从 0 数），一段 GRID_PAGE 道能做的题：
+ * 停用的跟着它后面那一道，排在最后面的跟着最后一道。
+ */
+export function cellsOfSet(set: Pick<QuestionStatusSet, "items" | "total">, page = 0): GridCell[] {
+  const pageOf = (at: number) => Math.floor(Math.min(at, set.total - 1) / GRID_PAGE);
+  const marks = marksOf(set);
+  let next = 0; // 后面那道能做的是第几题；位置由接口给
+  return set.items.flatMap((q, i) => {
+    const at = q.retired ? undefined : q.offset ?? next;
+    const here = pageOf(at ?? next) === page;
+    if (at != null) next = at + 1;
+    if (!here) return [];
+    return [at == null ? { n: q.externalNo, mark: RETIRED_MARK, id: q.id } : { n: q.externalNo, mark: marks[i], at }];
+  });
+}
+
+/** 停用的题在格子里的记号，与 marksOf 的 y、x、- 并列。 */
+export const RETIRED_MARK = "r";
 
 /**
  * 列表第 index 行点进去是第几道。收藏的题里当场取消了几道的话，那几道已经不在集合里了，后面的要往前挪 ——

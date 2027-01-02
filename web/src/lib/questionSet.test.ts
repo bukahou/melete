@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandStats, bandsByDomain, offsetInSet, questionLabel, toQuestionItem, type QuestionItem } from "./questionSet";
+import { bandStats, bandsByDomain, cellsOfMarks, cellsOfSet, offsetInSet, questionLabel, toQuestionItem, type QuestionItem } from "./questionSet";
 
 describe("questionLabel：一行「这题考什么」", () => {
   const topics = new Map([[11, "S3"], [12, "CloudFront"]]);
@@ -15,6 +15,33 @@ describe("questionLabel：一行「这题考什么」", () => {
   });
   it("题干开头最多 90 字", () => {
     expect(questionLabel([], name, "字".repeat(200))).toHaveLength(90);
+  });
+});
+
+describe("数字格怎么排", () => {
+  const playable = (externalNo: number, offset: number, lastCorrect?: boolean) => ({ id: externalNo * 10, externalNo, offset, bookmarked: false, lastCorrect });
+  const retired = (externalNo: number) => ({ id: externalNo * 10, externalNo, bookmarked: false, retired: true, lastCorrect: true });
+
+  it("停用的题占着自己的格，后面的题号不挪；它不在这批题里，点了去看那道题", () => {
+    const items = [playable(1, 0, true), retired(2), playable(3, 1, false), retired(4)];
+    expect(cellsOfSet({ items, total: 2 })).toEqual([
+      { n: 1, mark: "y", at: 0 }, { n: 2, mark: "r", id: 20 }, { n: 3, mark: "x", at: 1 }, { n: 4, mark: "r", id: 40 },
+    ]);
+  });
+  it("分段按能做的题数：每一段正好一百道，停用的一道不丢也不重复", () => {
+    let offset = 0;
+    const items = Array.from({ length: 250 }, (_, i) => (i % 10 === 9 ? retired(i + 1) : playable(i + 1, offset++)));
+    const pages = [0, 1, 2].map((p) => cellsOfSet({ items, total: offset }, p));
+    expect(pages.map((cells) => cells.filter((c) => c.at != null).length)).toEqual([100, 100, 25]);
+    expect(pages.flat().map((c) => c.n)).toEqual(items.map((q) => q.externalNo));
+    expect(pages[1].find((c) => c.at != null)?.at).toBe(100);
+  });
+  it("没有停用的题：一格一题，位置就是次序", () => {
+    const items = [1, 2, 3].map((n) => ({ id: n, externalNo: n + 100, bookmarked: false }));
+    expect(cellsOfSet({ items, total: 3 })).toEqual([{ n: 101, mark: "-", at: 0 }, { n: 102, mark: "-", at: 1 }, { n: 103, mark: "-", at: 2 }]);
+  });
+  it("跨组的集合写是第几题", () => {
+    expect(cellsOfMarks("yx-", 1)).toEqual([{ n: 2, mark: "x", at: 1 }, { n: 3, mark: "-", at: 2 }]);
   });
 });
 

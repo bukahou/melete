@@ -31,6 +31,11 @@ export function dayLabel(date: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 }
 
+/** 带年份的日历日：「2026年12月31日」。 */
+export function longDate(date: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+}
+
 const YEAR_AFTER_DAYS = 270;
 
 /** 最近的一个时刻：今天、昨天带上几点几分，再早只写月日，隔了大半年的才带上年份。按运行环境的时区。 */

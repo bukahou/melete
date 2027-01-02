@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { AnswerClaim, Choice, DrillContext, QuestionTerm, Reference } from "@/lib/claims";
+import type { AnswerClaim, Choice, DrillContext, QuestionCurrency, QuestionTerm, Reference } from "@/lib/claims";
 import { hasDisagreement } from "@/lib/claims";
 import { isTyping } from "@/lib/keyboard";
 import { quizActions, type QuizNav } from "@/lib/quiz/actions";
 import { keyRange, quizKey } from "@/lib/quiz/keys";
 import type { Round } from "@/lib/round";
+import { RenamedQuestionNotice, RetiredQuestionNotice } from "../currency/QuestionNotice";
 import { OptionPicker, OptionReview } from "./Options";
 import { QuestionTerms, TopicChips, type TopicLink } from "./QuestionMentions";
 import { QuizDock, type QuizProgress } from "./QuizDock";
@@ -29,7 +30,7 @@ export function Quiz({ slug, question, context, nav, exit, progress, round, book
   slug: string;
   question: {
     id: number; lang?: string; stem: string; choices: Choice[]; pickCount: number; claims: AnswerClaim[]; reference: Reference | null;
-    terms: QuestionTerm[]; topics: TopicLink[];
+    terms: QuestionTerm[]; topics: TopicLink[]; currency?: QuestionCurrency;
   };
   /** 这道题是从哪个入口做的 —— 随作答记下来，首页的「继续上次」靠它 */
   context: DrillContext;
@@ -109,11 +110,13 @@ export function Quiz({ slug, question, context, nav, exit, progress, round, book
         <article className="min-w-0">
           <Verdict revealed={revealed} pickCount={pickCount} chosen={chosen} reference={reference} disputed={hasDisagreement(claims)} />
           <SaveNotice save={answer.save} retry={answer.retry} />
+          <RetiredQuestionNotice slug={slug} items={question.currency?.retired ?? []} revealed={revealed} />
           {notice}
           <p className="stem" lang={question.lang}>{question.stem}</p>
           {revealed
             ? <OptionReview choices={choices} lang={question.lang} answer={reference?.answer} picked={chosen} />
             : <OptionPicker choices={choices} lang={question.lang} picked={picked} onPick={pick} />}
+          {revealed && <RenamedQuestionNotice items={question.currency?.renamed ?? []} />}
           {revealed && (explanation ? (
             <>
               <button type="button" className="btn-quiet mt-6" aria-expanded={open} onClick={() => setOpen(!open)}>

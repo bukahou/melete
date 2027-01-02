@@ -74,6 +74,7 @@
 .mark-legend i { width: 9px; height: 9px; border-radius: 50%; transform: scale(.55); background: var(--color-muted); opacity: .6; }
 .mark-legend .right { transform: none; opacity: 1; background: var(--color-mid); }
 .mark-legend .wrong { transform: none; opacity: 1; background: none; box-shadow: inset 0 0 0 1.4px var(--color-mid); }
+.mark-legend .retired { border-radius: 0; transform: scale(.9, .18); opacity: .9; }
 .mark-legend .here { width: 13px; height: 13px; border-radius: 4px; transform: none; opacity: 1; background: none; box-shadow: inset 0 0 0 2px var(--color-accent); }
 
 /* ── 一行一题：封面 · 题干两行 · 上次对错 · 收藏 ── */
