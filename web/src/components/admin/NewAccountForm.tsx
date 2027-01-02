@@ -57,20 +57,20 @@ export function NewAccountForm({ me, options, askAtOnce }: { me: AccountOverview
 
   if (created) {
     return (
-      <section className="mx-auto grid max-w-[30rem] grid-cols-[minmax(0,1fr)] gap-4">
-        <h2 role="status" className="text-[1.05rem] font-semibold">{t(created.setupCode || created.setupCodeSent ? "done" : "doneWithoutCode")}</h2>
+      <section className="mt-6 grid max-w-[30rem] grid-cols-[minmax(0,1fr)] gap-4">
+        <h2 role="status" className="section-title">{t(created.setupCode || created.setupCodeSent ? "done" : "doneWithoutCode")}</h2>
         {created.setupCode ? (
           <>
-            <p className="text-[0.88rem] leading-relaxed">{t("handOver")}</p>
+            <p className="leading-relaxed">{t("handOver")}</p>
             <SetupCodeCard code={created.setupCode} />
           </>
         ) : created.setupCodeSent ? (
-          <p className="text-[0.88rem] leading-relaxed [overflow-wrap:anywhere]">
+          <p className="leading-relaxed [overflow-wrap:anywhere]">
             {t("mailed", { email: created.setupCodeSent.email, hours: Math.round(created.setupCodeSent.expiresIn / 3600) })}
           </p>
         ) : (
           <>
-            <p className="text-[0.88rem] leading-relaxed">{t("noCode", { name: created.user.displayName })}</p>
+            <p className="leading-relaxed">{t("noCode", { name: created.user.displayName })}</p>
             {form.alert && <Notice tone="problem" title={form.alert.title} />}
             <Button disabled={busy} onClick={() => void issueAgain(created.user.id)}>{t("issueAgain")}</Button>
           </>
@@ -81,12 +81,12 @@ export function NewAccountForm({ me, options, askAtOnce }: { me: AccountOverview
     );
   }
   return (
-    <div className="mx-auto max-w-[30rem]">
+    <div className="mt-6 max-w-[30rem]">
       <AccountForm of={form} onSubmit={create}>
         <TextField name="email" type="email" label={account("email")} autoComplete="off" tip={t("emailTip")} errors={errorsOf("email")} autoFocus={!askAtOnce || me.recentAuthFor > 0} />
         <TextField name="name" label={account("name")} autoComplete="off" tip={t("nameTip", { max: options.nameMaxLength })} errors={errorsOf("name")} />
         <fieldset className="grid gap-2.5">
-          <legend className="mb-2 text-[0.82rem] text-muted">{t("delivery")}</legend>
+          <legend className="mb-2 text-[0.8125rem] font-semibold text-mid">{t("delivery")}</legend>
           <ChoiceField name="handOver" value="send" label={t("send")} tip={t(options.mailAvailable ? "sendTip" : "sendOff")} defaultChecked={options.mailAvailable} disabled={!options.mailAvailable} />
           <ChoiceField name="handOver" value="return" label={t("return")} tip={t("returnTip")} defaultChecked={!options.mailAvailable} />
         </fieldset>

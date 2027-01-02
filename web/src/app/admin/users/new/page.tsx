@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ConfirmFailed } from "@/components/admin/ConfirmFailed";
 import { NewAccountForm } from "@/components/admin/NewAccountForm";
-import { Page } from "@/components/Page";
+import { SceneHead } from "@/components/SceneHead";
 import { getAccountAvailability } from "@/lib/accountOptions";
 import { getAccountOverview, getMyAccess } from "@/lib/api";
 
@@ -18,9 +18,10 @@ export default async function NewAccountPage({ searchParams }: { searchParams: P
   const [{ confirm }, t, access, availability] = await Promise.all([searchParams, getTranslations("admin"), getMyAccess(), getAccountAvailability()]);
   if (access.tier !== "admin" || availability.state !== "on") notFound();
   return (
-    <Page title={t("create.title")} crumbs={[{ href: "/me", label: t("mine") }, { href: "/admin", label: t("title") }, { label: t("create.title") }]}>
+    <>
+      <SceneHead back={{ href: "/admin", label: t("title") }} title={t("create.title")} />
       <ConfirmFailed reason={confirm} />
       <NewAccountForm me={await getAccountOverview()} options={availability.options} askAtOnce={!confirm} />
-    </Page>
+    </>
   );
 }

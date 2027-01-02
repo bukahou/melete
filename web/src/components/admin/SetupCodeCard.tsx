@@ -24,17 +24,17 @@ export function SetupCodeCard({ code }: { code: SetupCode }) {
   };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <dl>
+      <dl className="panel py-1.5!">
         {rows.map(([label, value], i) => (
-          <div key={label} className="flex min-h-12 items-center gap-3 border-b border-line-2 py-2 text-[0.88rem]">
-            <dt className="min-w-[4.5rem] shrink-0">{label}</dt>
+          <div key={label} className="setting-row">
+            <dt className="setting-label">{label}</dt>
             <dd className={`min-w-0 flex-1 select-all [overflow-wrap:anywhere] ${i === 1 ? "font-mono font-semibold tracking-wide" : "text-muted"}`}>{value}</dd>
           </div>
         ))}
       </dl>
-      <p className="text-[0.78rem] text-muted">{t("once", { hours: Math.round(code.expiresIn / 3600) })}</p>
+      <p className="text-[0.8125rem] text-muted">{t("once", { hours: Math.round(code.expiresIn / 3600) })}</p>
       <Button onClick={() => void copy()}>{t("copy")}</Button>
-      <p role="status" className={`min-h-5 text-center text-[0.8rem] ${copied === "no" ? "text-warn" : "text-ok"}`}>
+      <p role="status" className={`min-h-5 text-center text-[0.8125rem] ${copied === "no" ? "text-warn" : "text-ok"}`}>
         {copied === "yes" ? t("copied") : copied === "no" ? t("copyFailed") : ""}
       </p>
     </div>

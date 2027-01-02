@@ -6,14 +6,15 @@ import { unstable_rethrow } from "next/navigation";
 import { getAccountAvailability, type AccountOptions } from "@/lib/accountOptions";
 import { ApiError, getAccountOverview, getLockouts, listAdminUsers, type AdminUser, type AdminUserPage } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
-import { ButtonLink } from "@/components/account/buttons";
+import { Notice } from "@/components/account/Notice";
 import { ConfirmFailed } from "@/components/admin/ConfirmFailed";
 import { LockoutList } from "@/components/admin/LockoutList";
 import { MailReportSection } from "@/components/admin/MailReportSection";
 import { SignInMethod, contactOf } from "@/components/admin/SignInMethod";
 import { TierPill } from "@/components/admin/TierPill";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Page, Section } from "@/components/Page";
+import { Section } from "@/components/Page";
+import { SceneHead } from "@/components/SceneHead";
 
 export const revalidate = 0;
 
@@ -27,11 +28,11 @@ export const revalidate = 0;
  * 开着邮箱 + 密码的账号时另有：各用什么登录、新建账号、点开一个人（重置密码）、谁被锁着、寄信好不好；没开时这一页和原来一样。
  * ⚠️ 非 admin 打开这一页：接口回 404 ⇒ 这里也是 404。侧栏不显示入口只是方便，门在后端。
  */
-const NOTICE: Record<string, { key: string; tone: "ok" | "warn" }> = {
-  ok: { key: "noticeOk", tone: "ok" },
-  admin: { key: "noticeAdmin", tone: "warn" },
-  fail: { key: "noticeFail", tone: "warn" },
-};
+const NOTICE = {
+  ok: { key: "noticeOk", tone: "done" },
+  admin: { key: "noticeAdmin", tone: "problem" },
+  fail: { key: "noticeFail", tone: "problem" },
+} as const;
 
 /** 锁定那一段；取不到时整段不出现，⛔ 不让整页打不开。 */
 async function Locked({ options }: { options: AccountOptions }) {
@@ -57,82 +58,66 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
   }
-  const notice = sp.n ? NOTICE[sp.n] : undefined;
+  const notice = sp.n && Object.hasOwn(NOTICE, sp.n) ? NOTICE[sp.n as keyof typeof NOTICE] : undefined;
   const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
-  const action = (u: AdminUser) =>
-    u.tier === "admin" ? null : (
-      <form method="POST" action="/admin/tier" className="shrink-0">
-        <input type="hidden" name="userId" value={u.id} />
-        <input type="hidden" name="tier" value={u.tier === "basic" ? "advanced" : "basic"} />
-        <input type="hidden" name="page" value={page} />
-        <button type="submit"
-                className="rounded-lg px-3 py-1.5 text-[0.8rem] font-semibold"
-                style={u.tier === "basic"
-                  ? { background: "var(--color-sel)", color: "var(--color-accent-ink)" }
-                  : { border: "1px solid var(--color-line)", color: "var(--color-muted)" }}>
-          {u.tier === "basic" ? t("upgrade") : t("downgrade")}
-        </button>
-      </form>
-    );
-
   return (
-    <Page title={t("title")} crumbs={[{ href: "/me", label: t("mine") }, { label: t("title") }]}
-          actions={accounts && <ButtonLink href="/admin/users/new" kind="outline" size="small">{t("create.open")}</ButtonLink>}>
-      <ConfirmFailed reason={sp.confirm} />
-      {/* 三档说明：管理的人要知道「升级」到底意味着什么 */}
-      <section className="grid gap-2 px-4 text-[0.84rem]">
-        {(["basic", "advanced", "admin"] as const).map((tier) => (
-          <p key={tier} className="flex items-baseline gap-3">
-            <TierPill tier={tier} label={t(`tier_${tier}`)} />
-            <span className="text-muted">{t(`tierNote_${tier}`)}</span>
-          </p>
-        ))}
-      </section>
-
-      {notice && (
-        <div className="mt-6 rounded-md border px-4 py-3 text-sm"
-             style={{
-               borderColor: `var(--color-${notice.tone})`,
-               background: `color-mix(in oklab, var(--color-${notice.tone}) 8%, transparent)`,
-             }}>
-          {t(notice.key)}
-        </div>
-      )}
-
-      <div className="mt-8">
-        {accounts && <Locked options={accounts} />}
-        <Section title={t("users")} side={t("total", { n: data.total })}>
-          {data.items.map((u) => (
-            <div key={u.id} className="mx-2 flex min-h-14 items-center gap-3 border-b border-line-2 py-2.5 pl-3 pr-1">
-              <UserAvatar name={u.displayName} url={u.avatarUrl} />
-              <span className="min-w-0 flex-1">
-                {accounts ? <Link href={`/admin/users/${u.id}`} className="block truncate text-[0.92rem] hover:underline">{u.displayName}</Link>
-                  : <span className="block truncate text-[0.92rem]">{u.displayName}</span>}
-                {accounts ? contactOf(u) && <span className="block text-[0.72rem] leading-snug text-muted [overflow-wrap:anywhere] sm:truncate">{contactOf(u)}</span>
-                  : u.email && <span className="block truncate text-[0.72rem] text-muted">{u.email}</span>}
-                <span className="block truncate text-[0.7rem] text-muted">
-                  {t("joined", { when: timeAgo(u.createdAt, locale) })}
-                  {" · "}
-                  {u.lastLoginAt ? t("lastLogin", { when: timeAgo(u.lastLoginAt, locale) }) : t("neverLogin")}
-                </span>
-                {accounts && <span className="mt-0.5 block text-[0.76rem] sm:hidden"><SignInMethod user={u} full /></span>}
-              </span>
-              {accounts && <span className="hidden w-[5.5rem] shrink-0 text-[0.82rem] sm:block"><SignInMethod user={u} /></span>}
-              {/* 固定宽度：档位的字长短不同，不然前面那一列会参差 */}
-              <span className={accounts ? "w-[3.6rem] shrink-0 text-right" : "contents"}><TierPill tier={u.tier} label={t(`tier_${u.tier}`)} /></span>
-              <span className={`${accounts ? "sm:w-[6.5rem]" : "w-[6.5rem]"} shrink-0 text-right`}>{action(u)}</span>
-            </div>
-          ))}
-          {pages > 1 && (
-            <div className="mx-2 flex items-center justify-between px-3 py-3 text-[0.82rem]">
-              {page > 1 ? <Link href={`/admin?page=${page - 1}`} className="inline-flex items-center gap-1 text-mid hover:text-ink"><ChevronLeft size={14} />{t("prev")}</Link> : <span />}
-              <span className="text-muted tabular-nums">{page} / {pages}</span>
-              {page < pages ? <Link href={`/admin?page=${page + 1}`} className="inline-flex items-center gap-1 text-mid hover:text-ink">{t("next")}<ChevronRight size={14} /></Link> : <span />}
-            </div>
-          )}
-        </Section>
-        {accounts && <MailReportSection />}
+    <>
+      <SceneHead back={{ href: "/me", label: t("mine") }} title={t("title")} count={t("total", { n: data.total })}>
+        {accounts && <div className="mt-4"><Link href="/admin/users/new" className="btn">{t("create.open")}</Link></div>}
+      </SceneHead>
+      <div className="mt-6 grid max-w-[40rem] gap-3 empty:hidden">
+        {notice && <Notice tone={notice.tone} title={t(notice.key)} />}
       </div>
-    </Page>
+      <ConfirmFailed reason={sp.confirm} />
+
+      {accounts && <Locked options={accounts} />}
+      <Section title={t("users")}>
+        <ul className="user-list">
+          {data.items.map((u) => <UserRow key={u.id} user={u} page={page} withAccounts={accounts !== null} locale={locale} />)}
+        </ul>
+        {pages > 1 && (
+          <div className="mt-5 flex items-center justify-center gap-5">
+            {page > 1 && <Link href={`/admin?page=${page - 1}`} className="btn-quiet btn-small"><ChevronLeft size={15} aria-hidden />{t("prev")}</Link>}
+            <span className="num text-[0.875rem] text-muted">{page} / {pages}</span>
+            {page < pages && <Link href={`/admin?page=${page + 1}`} className="btn-quiet btn-small">{t("next")}<ChevronRight size={15} aria-hidden /></Link>}
+          </div>
+        )}
+        {/* 管理的人要知道「升级」到底意味着什么 */}
+        <dl className="tier-notes">
+          {(["basic", "advanced", "admin"] as const).map((tier) => (
+            <div key={tier}><dt><TierPill tier={tier} label={t(`tier_${tier}`)} /></dt><dd>{t(`tierNote_${tier}`)}</dd></div>
+          ))}
+        </dl>
+      </Section>
+      {accounts && <MailReportSection />}
+    </>
+  );
+}
+
+/** 一个人：电脑上是一行，手机上是一张卡。withAccounts：开着邮箱 + 密码的账号，能点开、看得到用什么登录。 */
+async function UserRow({ user: u, page, withAccounts, locale }: { user: AdminUser; page: number; withAccounts: boolean; locale: string }) {
+  const t = await getTranslations("admin");
+  const contact = withAccounts ? contactOf(u) : u.email;
+  return (
+    <li className="user-row">
+      <UserAvatar name={u.displayName} url={u.avatarUrl} size={40} />
+      <span className="user-name">
+        {withAccounts ? <Link href={`/admin/users/${u.id}`} id={`user-${u.id}`}>{u.displayName}</Link> : <strong id={`user-${u.id}`}>{u.displayName}</strong>}
+        {contact && <small>{contact}</small>}
+      </span>
+      <span className="user-facts">
+        {withAccounts && <span><SignInMethod user={u} /></span>}
+        <small>{t("joined", { when: timeAgo(u.createdAt, locale) })}{" · "}{u.lastLoginAt ? t("lastLogin", { when: timeAgo(u.lastLoginAt, locale) }) : t("neverLogin")}</small>
+      </span>
+      <TierPill tier={u.tier} label={t(`tier_${u.tier}`)} />
+      {u.tier !== "admin" && (
+        <form method="POST" action="/admin/tier">
+          <input type="hidden" name="userId" value={u.id} />
+          <input type="hidden" name="tier" value={u.tier === "basic" ? "advanced" : "basic"} />
+          <input type="hidden" name="page" value={page} />
+          <button type="submit" id={`tier-${u.id}`} aria-labelledby={`tier-${u.id} user-${u.id}`} className="btn-quiet btn-small">{u.tier === "basic" ? t("upgrade") : t("downgrade")}</button>
+        </form>
+      )}
+    </li>
   );
 }
