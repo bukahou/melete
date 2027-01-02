@@ -17,6 +17,8 @@ import (
 type TopicMap struct {
 	BankSlug string
 	topicmap.Map
+	// Tags 是题库的全部考点与考纲域标签
+	Tags []TagRef
 }
 
 // LoadTopicMap 取一个题库的全部题目（上次对错与挂着的标签），交给 topicmap 整理。
@@ -38,28 +40,33 @@ func (s *service) LoadTopicMap(ctx context.Context, accountID userid.UserID, slu
 	if err != nil {
 		return nil, fmt.Errorf("题库 %q: %w", slug, err)
 	}
-	topics, domains, err := s.loadMapTags(ctx, row.ID)
+	tags, err := s.loadMapTags(ctx, row.ID)
 	if err != nil {
 		return nil, err
 	}
+	topics, domains := mapTags(tags)
 	questions, err := s.loadMapQuestions(ctx, accountID, row.ID)
 	if err != nil {
 		return nil, err
 	}
-	return &TopicMap{BankSlug: slug, Map: topicmap.Build(questions, topics, domains, topicmap.Outline{
-		Sections: mapSections(outline, domains), ShortNames: outline.ShortNames,
+	return &TopicMap{BankSlug: slug, Tags: tags, Map: topicmap.Build(questions, topics, domains, topicmap.Outline{
+		Sections: mapSections(outline, domains), ShortNames: outline.ShortNames, Covers: outline.Covers,
 	})}, nil
 }
 
 // loadMapTags 取题库的考点与考纲域标签。
-func (s *service) loadMapTags(ctx context.Context, bankID int64) (topics, domains []topicmap.Tag, err error) {
+func (s *service) loadMapTags(ctx context.Context, bankID int64) ([]TagRef, error) {
 	var rows []TagRef
-	err = s.db.SelectContext(ctx, &rows, `
+	err := s.db.SelectContext(ctx, &rows, `
 		SELECT id, type, value, i18n FROM tag
 		WHERE bank_id = ? AND type IN ('domain', 'topic') ORDER BY id`, bankID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("查询题库 %d 的标签: %w", bankID, err)
+		return nil, fmt.Errorf("查询题库 %d 的标签: %w", bankID, err)
 	}
+	return rows, nil
+}
+
+func mapTags(rows []TagRef) (topics, domains []topicmap.Tag) {
 	for _, r := range rows {
 		tag := topicmap.Tag{ID: r.ID, Value: r.Value}
 		if r.I18n.Valid && json.Unmarshal([]byte(r.I18n.String), &tag.Names) != nil {
@@ -71,10 +78,10 @@ func (s *service) loadMapTags(ctx context.Context, bankID int64) (topics, domain
 			topics = append(topics, tag)
 		}
 	}
-	return topics, domains, nil
+	return topics, domains
 }
 
-// loadMapQuestions 取题库的每道题：上次对错，和挂着的考纲域与考点。
+// loadMapQuestions 取题库的每道题：上次对错，和挂着的考纲域与考点。次序与题目列表相同。
 //
 // ⭐ 一条查询取完，⛔ 不按标签一个个查。一道题挂几个标签就有几行，在内存里收拢：
 // 几个零碎的考点并成一格时，同一道题只能数一次，这件事要看得到每道题，按标签聚合过的数做不了。
@@ -93,7 +100,8 @@ func (s *service) loadMapQuestions(ctx context.Context, accountID userid.UserID,
 		  WHERE t.bank_id = ? AND t.type IN ('domain', 'topic')
 		) tagged ON tagged.question_id = q.id
 		LEFT JOIN (`+question.LatestAttempts+`) la ON la.question_id = q.id
-		WHERE q.bank_id = ?`, bankID, accountID, bankID)
+		WHERE q.bank_id = ?
+		ORDER BY `+question.BrowseOrder, bankID, accountID, bankID)
 	if err != nil {
 		return nil, fmt.Errorf("查询题库 %d 每道题的作答: %w", bankID, err)
 	}

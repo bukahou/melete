@@ -3,9 +3,11 @@ package bank
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/bukahou/melete/backend/internal/topiccover"
 )
 
-// Outline 是 bank.meta 里与「考点怎么分组、怎么称呼」有关的几项，知识地图要用。
+// Outline 是 bank.meta 里与「考点怎么分组、怎么称呼、封面长什么样」有关的几项。
 type Outline struct {
 	// Families 是考点的大类，与考纲域无关。
 	Families []TopicFamily `json:"topicFamilies"`
@@ -13,6 +15,8 @@ type Outline struct {
 	Tree []TreeDomain `json:"topicTree"`
 	// ShortNames 是考点的短名（考点标签的 value → 短名），地方不够时用；只有名字长的才有。
 	ShortNames map[string]string `json:"topicShortNames"`
+	// Covers 是考点的封面（考点标签的 value → 封面）。没有的由客户端用通用画法。
+	Covers map[string]topiccover.Cover `json:"topicCovers"`
 }
 
 // TopicFamily 是一个大类：各语言的名字，和归它管的考点（标签的 value）。

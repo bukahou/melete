@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core"))
 
-from bankmeta import bank_meta  # noqa: E402
+from bankmeta import bank_meta, cover_seed  # noqa: E402
 
 
 class BankMetaTest(unittest.TestCase):
@@ -36,12 +36,45 @@ class BankMetaTest(unittest.TestCase):
     def test_absent_items_are_null(self):
         meta = bank_meta({"short_name": "X-1"}, self.spec_dir)
         self.assertEqual(meta["shortName"], "X-1")
-        for key in ("topicFamilies", "topicTree", "topicShortNames", "passScore"):
+        for key in ("topicFamilies", "topicTree", "topicShortNames", "topicCovers", "passScore"):
             self.assertIsNone(meta[key], key)
 
     def test_enrichment_field_is_not_exposed(self):
         meta = bank_meta({"tag_types": {"topic": {"label": {"zh": "服务"}, "enrichment_field": "services"}}}, self.spec_dir)
         self.assertEqual(meta["tagTypes"], {"topic": {"label": {"zh": "服务"}}})
+
+    def covers(self, topics: dict, families: tuple[str, ...] = ("A", "B")) -> dict:
+        (self.spec_dir / "covers.json").write_text(
+            json.dumps({"groups": [{"hue": 48, "topics": topics}]}), encoding="utf-8")
+        return {**self.families({"families": [{"name": {"zh": "甲"}, "topics": list(families)}]}), "topic_covers": "covers.json"}
+
+    def test_cover_has_motif_hue_and_seed(self):
+        meta = bank_meta(self.covers({"A": "drum", "B": {"motif": "fan", "seed": 9}}), self.spec_dir)
+        self.assertEqual(meta["topicCovers"], {
+            "A": {"motif": "drum", "hue": 48, "seed": cover_seed("A")},
+            "B": {"motif": "fan", "hue": 48, "seed": 9},
+        })
+
+    def test_another_name_for_the_same_thing_shares_the_cover(self):
+        covers = bank_meta(self.covers({"A": "drum", "B": {"same_as": "A"}}), self.spec_dir)["topicCovers"]
+        self.assertEqual(covers["B"], covers["A"])
+
+    def test_topic_without_cover_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "没有封面.*B"):
+            bank_meta(self.covers({"A": "drum"}), self.spec_dir)
+
+    def test_cover_of_unknown_topic_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "没有的考点.*Bb"):
+            bank_meta(self.covers({"A": "drum", "B": "fan", "Bb": "city"}), self.spec_dir)
+
+    def test_same_as_must_point_to_a_drawn_cover(self):
+        for target in ("C", "B"):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "same_as"):
+                bank_meta(self.covers({"A": "drum", "B": {"same_as": target}}), self.spec_dir)
+
+    def test_seed_depends_only_on_the_name(self):
+        self.assertEqual(cover_seed("A"), 7 * 31 + ord("A"))
+        self.assertLess(cover_seed("長い名前" * 9), 2 ** 32)
 
 
 class RealSpecsTest(unittest.TestCase):
@@ -61,3 +94,25 @@ class RealSpecsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_every_topic_of_every_bank_has_a_cover(self):
+        for path in sorted(ROOT.glob("banks/*/enrich_spec.json")):
+            with self.subTest(bank=path.parent.name):
+                meta = bank_meta(json.loads(path.read_text(encoding="utf-8")), path.parent)
+                topics = [t for f in meta["topicFamilies"] or [] for t in f["topics"]]
+                topics += [t for d in meta["topicTree"] or [] for g in d["groups"] for t in g["topics"]]
+                self.assertTrue(topics)
+                self.assertEqual([t for t in topics if t not in meta["topicCovers"]], [])
+
+    def test_covers_follow_the_groups_and_do_not_look_alike(self):
+        """一个大类一种颜色；同一类里没有两个考点用同一种画法（同一样东西的两个叫法除外）。"""
+        for path in sorted(ROOT.glob("banks/*/enrich_spec.json")):
+            meta = bank_meta(json.loads(path.read_text(encoding="utf-8")), path.parent)
+            groups = [f["topics"] for f in meta["topicFamilies"] or []]
+            groups += [[t for g in d["groups"] for t in g["topics"]] for d in meta["topicTree"] or []]
+            for topics in groups:
+                with self.subTest(bank=path.parent.name, first=topics[0]):
+                    covers = [meta["topicCovers"][t] for t in topics]
+                    self.assertEqual(len({c["hue"] for c in covers}), 1)
+                    drawn = {(c["motif"], c["seed"]) for c in covers}
+                    self.assertEqual(len({motif for motif, _ in drawn}), len(drawn))

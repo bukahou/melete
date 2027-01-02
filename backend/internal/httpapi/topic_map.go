@@ -46,7 +46,14 @@ func toAPITopicMap(ctx context.Context, m *study.TopicMap) api.TopicMap {
 		Domains:  make([]api.TopicMapDomain, 0, len(m.Domains)),
 	}
 	for _, g := range m.Groups {
-		one := api.TopicMapGroup{Localized: true, Topics: toAPICells(g.Cells, rest, locale)}
+		tagIDs, topics, questions, seen := g.TagIDs(), g.TopicCount(), g.Questions, g.Seen
+		one := api.TopicMapGroup{
+			Localized: true, Topics: toAPICells(g.Cells, rest, locale), Cover: toAPICover(g.Cover),
+			TagIds: &tagIDs, TopicCount: &topics, QuestionCount: &questions, SeenCount: &seen,
+		}
+		for i, c := range g.Cells {
+			one.Topics[i].Marks = &c.Marks
+		}
 		if g.Rest {
 			one.Name = &rest
 		} else if name, localized := pickLabel(g.Label, locale); name != "" {
@@ -69,6 +76,11 @@ func toAPICells(cells []topicmap.Cell, rest, locale string) []api.TopicMapTopic 
 		one := api.TopicMapTopic{
 			TagIds: make([]int64, 0, len(c.Tags)), Merged: c.Merged,
 			QuestionCount: c.Questions, SeenCount: c.Seen, WrongCount: c.Wrong(), Level: c.Level(),
+			Cover: toAPICover(c.Cover),
+		}
+		if c.Seen > 0 {
+			rate := study.PercentRate(c.Correct, c.Seen)
+			one.Rate = &rate
 		}
 		for _, t := range c.Tags {
 			one.TagIds = append(one.TagIds, t.ID)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FITS, layoutTopicMap } from "./topicMapLayout";
+import { dotPitch } from "./dotMatrix";
+import { FITS, TILE_HEAD, layoutTopicMap } from "./topicMapLayout";
 
 // 一个大题库的形状：大类有大有小，最大的考点是最小的几十倍
 const LARGE = [
@@ -17,7 +18,8 @@ describe("知识地图的摆法", () => {
         const tiles = placed.flatMap((g) => g.tiles);
         expect(tiles).toHaveLength(groups.flatMap((g) => g.topics).length);
         for (const t of tiles) {
-          expect(Math.min(t.w, t.h), JSON.stringify(t)).toBeGreaterThanOrEqual(fit.minSide);
+          expect(t.w, JSON.stringify(t)).toBeGreaterThanOrEqual(fit.minWidth);
+          expect(t.h, JSON.stringify(t)).toBeGreaterThanOrEqual(fit.minHeight);
           expect(t.x).toBeGreaterThanOrEqual(-1e-6);
           expect(t.x + t.w).toBeLessThanOrEqual(fit.width + 1e-6);
           expect(t.y + t.h).toBeLessThanOrEqual(height + 1e-6);
@@ -30,6 +32,14 @@ describe("知识地图的摆法", () => {
       });
     }
   }
+
+  it("每格里都放得下自己那么多点，隔得开，看得清实心还是空心", () => {
+    for (const fit of FITS) {
+      const counts = LARGE.flatMap((g) => g.topics.map((t) => t.questionCount));
+      const tiles = layoutTopicMap(LARGE, fit).groups.flatMap((g) => g.tiles);
+      tiles.forEach((t, i) => expect(dotPitch(t.w, t.h - TILE_HEAD, counts[i]), `${fit.name} ${counts[i]}`).toBeGreaterThanOrEqual(4.5));
+    }
+  });
 
   it("大类的名字在自己那些格子的正上方，⛔ 不压在格子上", () => {
     for (const fit of FITS) {

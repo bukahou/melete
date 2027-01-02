@@ -28,9 +28,57 @@ def bank_meta(spec: dict, spec_dir: Path) -> dict:
         "topicTree": topic_tree(spec),
         "topicFamilies": families,
         "topicShortNames": short_names,
+        "topicCovers": topic_covers(spec, spec_dir),
         # 卷子（question.session）的显示名：session 是给机器的键，人要看「令和8年度」
         "sessionLabels": spec.get("session_labels"),
     }
+
+
+def spec_topics(spec: dict, spec_dir: Path) -> set[str]:
+    """这个题库声明过的全部考点：大类表里的，和封闭词表里的。"""
+    families, _ = topic_families(spec, spec_dir)
+    return {t for f in families or [] for t in f["topics"]} | {v["name"] for v in spec.get("topic_vocabulary") or []}
+
+
+def cover_seed(name: str) -> int:
+    """考点名 → 封面里随机部分的种子（32 位无符号）。同一个名字永远同一张画。"""
+    seed = 7
+    for ch in name:
+        seed = (seed * 31 + ord(ch)) % 2 ** 32
+    return seed
+
+
+def topic_covers(spec: dict, spec_dir: Path) -> dict | None:
+    """
+    考点 → 封面 {motif, hue, seed}。motif 是画法的名字（按几何样子起，网页实现），
+    这里只管「哪个考点用哪种画法、什么颜色」。
+
+    来源是 spec 的 topic_covers：一个相对 spec 目录的文件路径。没有 ⇒ None，界面用通用画法。
+    少了考点、写了不认识的考点都报错：界面上只会看到一张通用的画，看不出是漏了。
+    """
+    ref = spec.get("topic_covers")
+    if not ref:
+        return None
+    covers: dict[str, dict] = {}
+    aliases: dict[str, str] = {}
+    for group in json.loads((spec_dir / ref).read_text(encoding="utf-8"))["groups"]:
+        for topic, drawn in group["topics"].items():
+            one = {"motif": drawn} if isinstance(drawn, str) else drawn
+            if "same_as" in one:
+                aliases[topic] = one["same_as"]
+            else:
+                covers[topic] = {"motif": one["motif"], "hue": group["hue"], "seed": one.get("seed", cover_seed(topic))}
+    dangling = sorted(t for t, same in aliases.items() if same not in covers)
+    if dangling:
+        raise ValueError(f"topic_covers 里 same_as 指到了没有封面的考点：{', '.join(dangling)}")
+    covers |= {topic: covers[same] for topic, same in aliases.items()}
+    topics = spec_topics(spec, spec_dir)
+    missing, unknown = sorted(topics - covers.keys()), sorted(covers.keys() - topics)
+    if missing:
+        raise ValueError(f"这些考点没有封面：{', '.join(missing)}")
+    if unknown:
+        raise ValueError(f"topic_covers 里有题库没有的考点：{', '.join(unknown)}")
+    return covers
 
 
 def topic_tree(spec: dict) -> list | None:

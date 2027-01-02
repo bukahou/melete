@@ -31,7 +31,7 @@ export function PasswordSignInForm({ returnTo, failure, registrationOpen }: {
     window.location.replace(returnTo);
     return true;
   });
-  const links = "text-accent-ink hover:underline";
+  const links = "font-medium text-mid hover:text-ink hover:underline";
   return (
     <AccountForm of={form} action="/auth/password" onSubmit={signIn}>
       <input type="hidden" name="return" value={returnTo} />

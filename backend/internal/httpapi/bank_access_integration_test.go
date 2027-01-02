@@ -31,15 +31,7 @@ import (
 // ⭐ 为什么逐个接口测：最容易漏的是路径里没有题库名的接口
 // （按题目 / 术语 / 作答的编号）—— 漏一个就等于知道编号就能绕过。
 func TestBankAccessIntegration(t *testing.T) {
-	dsn := os.Getenv("MELETE_TEST_DSN")
-	if dsn == "" {
-		t.Skip("未设 MELETE_TEST_DSN，跳过集成测试")
-	}
-	db, err := sqlx.Connect("mysql", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := openTestDB(t)
 	exec := func(q string, args ...any) int64 {
 		t.Helper()
 		r, err := db.Exec(q, args...)
@@ -82,25 +74,8 @@ func TestBankAccessIntegration(t *testing.T) {
 		_, _ = db.Exec(`DELETE FROM bank WHERE id = ?`, bankID)
 	})
 
-	qrepo := question.NewMySQLRepository(db)
-	srv := NewServer(bank.NewService(bank.NewMySQLRepository(db)), question.NewService(qrepo),
-		study.NewService(db, qrepo), glossary.NewService(db), access.NewService(db),
-		nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-
-	// 带身份的上下文：走真实的认证中间件 + 假的令牌解析器 —— ⛔ 不为测试开「直接注入身份」的后门
-	as := func(id userid.UserID) context.Context {
-		var got context.Context
-		h := httpauth.RequireUserExcept(fakeParser{id: string(id)})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-			got = r.Context()
-		}))
-		req := httptest.NewRequest(http.MethodGet, "/x", nil)
-		req.Header.Set("Authorization", "Bearer test")
-		h.ServeHTTP(httptest.NewRecorder(), req)
-		if got == nil {
-			t.Fatal("中间件没有放行")
-		}
-		return got
-	}
+	srv := newIntegrationServer(db)
+	as := func(id userid.UserID) context.Context { return contextAs(t, id) }
 
 	sp := &slug
 	var attemptID int64
@@ -143,6 +118,9 @@ func TestBankAccessIntegration(t *testing.T) {
 		{"GET /me/topic-map?bank=", func(c context.Context) (any, error) {
 			return srv.GetMyTopicMap(c, api.GetMyTopicMapRequestObject{Params: api.GetMyTopicMapParams{Bank: sp}})
 		}},
+		{"GET /me/home?bank=", func(c context.Context) (any, error) {
+			return srv.GetMyHome(c, api.GetMyHomeRequestObject{Params: api.GetMyHomeParams{Bank: sp}})
+		}},
 		{"GET /me/random-rounds?bank=", func(c context.Context) (any, error) {
 			return srv.ListMyRandomRounds(c, api.ListMyRandomRoundsRequestObject{Params: api.ListMyRandomRoundsParams{Bank: &slug}})
 		}},
@@ -164,7 +142,7 @@ func TestBankAccessIntegration(t *testing.T) {
 			api.RecordAttempt404JSONResponse, api.RateAttempt404JSONResponse, api.GetMyProgress404JSONResponse,
 			api.GetMyTagStats404JSONResponse, api.GetMyActivity404JSONResponse, api.GetMyResume404JSONResponse,
 			api.ChooseMyBank404JSONResponse, api.ListQuestionStatuses404JSONResponse, api.GetMyTopicMap404JSONResponse,
-			api.ListMyRandomRounds404JSONResponse:
+			api.ListMyRandomRounds404JSONResponse, api.GetMyHome404JSONResponse:
 			return true
 		}
 		return false
@@ -250,4 +228,42 @@ func containsBank(resp api.ListBanksResponseObject, slug string) bool {
 		}
 	}
 	return false
+}
+
+func openTestDB(t *testing.T) *sqlx.DB {
+	t.Helper()
+	dsn := os.Getenv("MELETE_TEST_DSN")
+	if dsn == "" {
+		t.Skip("未设 MELETE_TEST_DSN，跳过集成测试")
+	}
+	db, err := sqlx.Connect("mysql", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+// newIntegrationServer 接好与题库、作答有关的服务；登录与账号管理不接。
+func newIntegrationServer(db *sqlx.DB) *Server {
+	qrepo := question.NewMySQLRepository(db)
+	return NewServer(bank.NewService(bank.NewMySQLRepository(db)), question.NewService(qrepo),
+		study.NewService(db, qrepo), glossary.NewService(db), access.NewService(db),
+		nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+// contextAs 是带着身份的上下文：走真实的认证中间件 + 假的令牌解析器，⛔ 不为测试开「直接注入身份」的后门。
+func contextAs(t *testing.T, id userid.UserID) context.Context {
+	t.Helper()
+	var got context.Context
+	h := httpauth.RequireUserExcept(fakeParser{id: string(id)})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = r.Context()
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req.Header.Set("Authorization", "Bearer test")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if got == nil {
+		t.Fatal("中间件没有放行")
+	}
+	return got
 }

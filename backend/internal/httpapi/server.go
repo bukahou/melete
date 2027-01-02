@@ -109,7 +109,8 @@ func (s *Server) ListBankTags(ctx context.Context, req api.ListBankTagsRequestOb
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.visibleBank(ctx, scope, req.Slug); errors.Is(err, bank.ErrNotFound) {
+	b, err := s.visibleBank(ctx, scope, req.Slug)
+	if errors.Is(err, bank.ErrNotFound) {
 		return api.ListBankTags404JSONResponse{NotFoundJSONResponse: notFound("题库不存在: " + req.Slug)}, nil
 	} else if err != nil {
 		return nil, s.fail("ListBankTags.bank", err)
@@ -128,6 +129,9 @@ func (s *Server) ListBankTags(ctx context.Context, req api.ListBankTagsRequestOb
 	out := make(api.ListBankTags200JSONResponse, 0, len(tags))
 	for _, t := range tags {
 		out = append(out, toAPIBankTag(t, httplocale.RequestLocale(ctx)))
+	}
+	if err := attachCovers(out, b.Meta); err != nil {
+		return nil, s.fail("ListBankTags.covers", err)
 	}
 	return out, nil
 }
@@ -231,6 +235,13 @@ func (s *Server) GetQuestion(ctx context.Context, req api.GetQuestionRequestObje
 		return nil, s.fail("GetQuestion.bookmark", err)
 	}
 	out.Bookmarked = &on
+	b, err := s.banks.FindBank(ctx, d.BankSlug)
+	if err != nil {
+		return nil, s.fail("GetQuestion.bank", err)
+	}
+	if err := attachCovers(out.Tags, b.Meta); err != nil {
+		return nil, s.fail("GetQuestion.covers", err)
+	}
 	return api.GetQuestion200JSONResponse(out), nil
 }
 

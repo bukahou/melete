@@ -12,7 +12,7 @@ function look(kind: Kind, size: Size): string {
   const base = "inline-flex items-center justify-center gap-2 text-center font-semibold transition-opacity disabled:cursor-default disabled:opacity-55";
   const sizes = { block: "min-h-[46px] w-full rounded-[9px] px-4 py-2 text-[0.91rem]", small: "min-h-[38px] rounded-[9px] px-4 py-1.5 text-[0.85rem]" };
   const kinds = {
-    solid: "bg-accent text-accent-fg enabled:hover:opacity-90 [a&]:hover:opacity-90",
+    solid: "bg-cta text-on-cta enabled:hover:opacity-90 [a&]:hover:opacity-90",
     danger: "border border-warn bg-tile text-warn enabled:hover:bg-[color-mix(in_oklab,var(--color-warn)_8%,transparent)]",
     outline: "border border-line bg-tile text-ink enabled:hover:bg-sel [a&]:hover:bg-sel",
   };
@@ -35,5 +35,5 @@ export function ButtonLink({ href, kind = "solid", size = "block", hard = false,
 
 /** 行里的文字链接式按钮。 */
 export function TextButton(props: Omit<React.ComponentProps<"button">, "className">) {
-  return <button type="button" {...props} className="shrink-0 text-accent-ink underline-offset-2 hover:underline disabled:opacity-55" />;
+  return <button type="button" {...props} className="shrink-0 text-mid underline-offset-2 hover:text-ink hover:underline disabled:opacity-55" />;
 }

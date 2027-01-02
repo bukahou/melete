@@ -257,6 +257,10 @@ func (r *mysqlRepository) attachTagIDs(ctx context.Context, items []Summary) err
 	return nil
 }
 
+// BrowseOrder 是题目列表的次序：卷子、原题号。多套卷子的题库里题号会重复，只按题号会把各套交错在一起。
+// 知识地图的点阵也用它 —— 点阵里的第几个点，就是题目列表里的第几题。
+const BrowseOrder = "q.session, q.external_no"
+
 // orderBy 是题目集合的唯一排序规则 —— 列表、定位（PositionAfter）、小结都用它，
 // ⛔ 不各写一份：三处排序不一致，「继续」就会落到别的题上而且不报错。
 //
@@ -265,7 +269,7 @@ func (r *mysqlRepository) attachTagIDs(ctx context.Context, items []Summary) err
 //     ⚠️ 2026-10-08 由 CRC32 改为 MD5：CRC32 是【线性】的 —— 对等长输入，换种子只等于把所有哈希
 //     异或上同一个常数，不同种子的排序强相关（实测种子 11 / 12 在 6 题上一半概率给出完全相同的顺序）。
 //     在 SAA 千题规模、随机大种子下没观察到「换一批还是同一批」，但打乱质量不该靠运气。
-//   - 其余：按 (卷子, 原题号) —— 多套卷子的题库里题号会重复，只按题号会把各套交错在一起
+//   - 其余：BrowseOrder
 func orderBy(f ListFilter) (string, []any) {
 	switch {
 	case f.Mode == "due":
@@ -273,7 +277,7 @@ func orderBy(f ListFilter) (string, []any) {
 	case f.Seed != nil:
 		return " ORDER BY MD5(CONCAT(?, ':', q.id)), q.id", []any{*f.Seed}
 	default:
-		return " ORDER BY q.session, q.external_no", nil
+		return " ORDER BY " + BrowseOrder, nil
 	}
 }
 

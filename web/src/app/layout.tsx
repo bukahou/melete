@@ -1,23 +1,20 @@
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Barlow_Semi_Condensed } from "next/font/google";
+import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { AppFrame } from "@/components/frame/AppFrame";
 import { GuestShell } from "@/components/GuestShell";
 import { getMyProfile, listBanks, resolveStudyBank } from "@/lib/api";
 import { readAccessToken } from "@/lib/session";
-import { DEFAULT_THEME, THEME_COOKIE, isTheme } from "@/lib/theme";
+import { THEME_COOKIE, themeFromCookie } from "@/lib/theme";
 import "./globals.css";
 
-// 数字与英文名用的窄体。构建时下载、与页面同源提供，⛔ 浏览器不连 Google
-const barlow = Barlow_Semi_Condensed({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-barlow",
-  display: "swap",
-});
+// 英文与数字的字体（展示字体只用一种字重）。构建时下载、与页面同源提供，⛔ 浏览器不连 Google
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+const bricolage = Bricolage_Grotesque({ subsets: ["latin"], weight: "800", variable: "--font-bricolage", display: "swap" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap", preload: false });
 
 // ⚠️ metadata 也要跟着语言走 —— 标题会进浏览器标签页与分享卡片。
 // 用 generateMetadata（函数）而不是常量：常量在构建期求值，拿不到请求的语言。
@@ -47,14 +44,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const signedIn = !path.startsWith("/auth/") && Boolean(await readAccessToken());
   // ⭐ lang 属性不是装饰：读屏软件靠它选发音，浏览器靠它选断行，样式靠它选中日字体。
   const locale = await getLocale();
-  const themeCookie = (await cookies()).get(THEME_COOKIE)?.value;
-  const theme = isTheme(themeCookie) ? themeCookie : DEFAULT_THEME;
+  const theme = themeFromCookie((await cookies()).get(THEME_COOKIE)?.value);
   return (
-    <html lang={locale} data-theme={theme} className={barlow.variable}>
+    <html lang={locale} data-theme={theme} className={`${geist.variable} ${bricolage.variable} ${geistMono.variable}`}>
       <body className="min-h-screen overflow-x-clip">
         <NextIntlClientProvider>
           {signedIn ? (
-            <AppFrame {...await loadFrame()}>{children}</AppFrame>
+            <AppFrame theme={theme} {...await loadFrame()}>{children}</AppFrame>
           ) : (
             // 未登录：背后垫一张应用外壳（只是画，inert），登录页作为弹窗叠在上面
             <div className="relative min-h-screen">

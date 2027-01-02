@@ -34,7 +34,7 @@ export function Page({ title, crumbs, back, sub, actions, width = "read", childr
             <ArrowLeft size={20} />
           </Link>
         )}
-        <h1 className="min-w-0 flex-1 text-[1.4375rem] font-semibold leading-[1.45] md:text-[1.8125rem]">{title}</h1>
+        <h1 className="min-w-0 flex-1 text-[1.875rem] font-black leading-[1.2] tracking-[-.02em] md:text-[2.5rem]">{title}</h1>
         {actions}
       </header>
       {sub && <p className="-mt-3 mb-6 text-muted">{sub}</p>}
@@ -49,7 +49,7 @@ function Crumbs({ items }: { items: Crumb[] }) {
       {items.map((c, i) => (
         <span key={i} className="flex items-center gap-2">
           {i > 0 && <span className="opacity-50" aria-hidden>›</span>}
-          {c.href ? <Link href={c.href} className="hover:text-accent-ink">{c.label}</Link> : <span>{c.label}</span>}
+          {c.href ? <Link href={c.href} className="hover:text-ink">{c.label}</Link> : <span>{c.label}</span>}
         </span>
       ))}
     </nav>

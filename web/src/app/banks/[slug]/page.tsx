@@ -4,7 +4,7 @@ import { ActivityCharts } from "@/components/history/ActivityCharts";
 import { HistoryFigures } from "@/components/history/HistoryFigures";
 import { MasteryTable, type MasteryRow } from "@/components/history/MasteryTable";
 import { ExamRuler } from "@/components/home/ExamRuler";
-import { estimateSentence } from "@/components/home/Headline";
+import { gapSentence } from "@/components/home/text";
 import { Segmented } from "@/components/Segmented";
 import { getBank, getMyActivity, getMyOverview, getMyProgress, getMyTagStats, summarizeQuestions } from "@/lib/api";
 import { orNotFound } from "@/lib/bankPage";
@@ -48,7 +48,7 @@ export default async function HistoryPage({ params, searchParams }: {
       <header className="page-head">
         <div>
           <h1>{t("title")}</h1>
-          <p>{estimateSentence(home, estimate, passGrade, { b: (c) => c, br: () => null })}</p>
+          <p>{estimate.rate != null && home(passGrade ? "expected" : "expectedNoLine", { rate: estimate.rate })}{gapSentence(home, estimate, passGrade)}</p>
         </div>
         {started && <Segmented page={false} label={t("range")} items={RANGES.map((r) => ({ href: here({ range: r }), label: t(`range_${r}`), current: r === range }))} />}
       </header>

@@ -30,6 +30,11 @@ export const SIDE_NAV: NavItem[] = [ITEMS.home, ITEMS.practice, ITEMS.history, I
 /** 手机底栏放得下四个；用语集与书签从「我的」进。 */
 export const TAB_NAV: NavItem[] = [ITEMS.home, ITEMS.practice, ITEMS.history, ITEMS.mine];
 export const MINE: NavItem = ITEMS.mine;
+/** 手机标签栏旁边那个圆按钮去的地方。 */
+export const GLOSSARY: NavItem = ITEMS.glossary;
+
+/** 这个路径属于哪一项；哪一项都不是时没有。 */
+export const currentNav = (path: string) => Object.values(ITEMS).find((item) => item.current(path));
 
 /** 做题页自带顶栏与底部操作条，不显示侧栏与底部标签栏。 */
 export const isQuizPath = (path: string) => /^\/banks\/[^/]+\/drill$/.test(path);

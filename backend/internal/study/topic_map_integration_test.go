@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +26,10 @@ func TestTopicMapIntegration(t *testing.T) {
 		"topicFamilies": [{"name": {"zh": "甲类", "ja": "甲"}, "topics": ["大", "碎一", "碎二"]}],
 		"topicShortNames": {"大": "D"}
 	}`)
+	// 题号倒过来：点阵的次序照题号，⛔ 不是照入库的先后
+	if _, err := db.Exec(`UPDATE question SET external_no = 1000 - external_no WHERE bank_id = ?`, b.bankID); err != nil {
+		t.Fatal(err)
+	}
 	other := mapFixture(t, db, 3, `{}`)
 	tagged := func(typ, value, i18n string, qs ...int64) int64 {
 		t.Helper()
@@ -72,6 +77,25 @@ func TestTopicMapIntegration(t *testing.T) {
 		}
 		if got := (topicmap.Tally{Questions: sum.Total, Seen: sum.Answered, Correct: sum.Correct}); got != c.Tally {
 			t.Fatalf("标签 %v：点进去是 %+v，地图上写 %+v", ids, got, c.Tally)
+		}
+		// 点阵里第几个点，就是题目列表里的第几题
+		set, err := questions.ListStatuses(ctx, b.bankID, question.ListFilter{AccountID: me, AnyTagIDs: ids})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var marks strings.Builder
+		for _, it := range set.Items {
+			switch {
+			case it.LastCorrect == nil:
+				marks.WriteByte('-')
+			case *it.LastCorrect:
+				marks.WriteByte('y')
+			default:
+				marks.WriteByte('x')
+			}
+		}
+		if marks.String() != c.Marks {
+			t.Fatalf("标签 %v：题目列表是 %s，点阵是 %s", ids, marks.String(), c.Marks)
 		}
 	}
 	if len(m.Domains) != 1 || m.Domains[0].Tag.Names["zh"] != "第一域" || m.Domains[0].Questions != 200 || m.Domains[0].Seen != 3 {

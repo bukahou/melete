@@ -5,7 +5,7 @@ import type { Tag } from "@/lib/claims";
 export function TagChip({ tag, slug }: { tag: Tag; slug: string }) {
   return (
     <Link href={`/banks/${slug}/drill?tag=${tag.id}`}
-          className="inline-flex min-h-11 items-center rounded-md bg-sel px-3 text-[0.84rem] transition-colors hover:bg-cell hover:text-accent-ink md:min-h-8">
+          className="inline-flex min-h-11 items-center rounded-md bg-sel px-3 text-[0.84rem] transition-colors hover:bg-cell md:min-h-8">
       {tag.name}
     </Link>
   );

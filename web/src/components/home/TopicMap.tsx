@@ -1,45 +1,50 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import type { TopicMap as TopicMapData, TopicMapTopic } from "@/lib/claims";
-import { setHref } from "@/lib/drillSpec";
-import { emWidth, twoLineWidth } from "@/lib/labelWidth";
+import { PLAIN_COVER } from "@/lib/cover/paintCover";
+import { topicHref } from "@/lib/drillSpec";
 import { FITS, layoutTopicMap, type PlacedMap } from "@/lib/topicMapLayout";
 import type { Box } from "@/lib/treemap";
-import type { HomeT } from "./Headline";
-import { MapTip } from "./MapTip";
+import { MapDots } from "./MapDots";
+import { nameLang, type HomeT } from "./text";
 
 /**
- * 知识地图：一格一个考点，越大题越多，越深越拿稳。点一格去练那个考点。
+ * 知识地图：一格一个考点，一个点一道题。点一格去那个考点。
  *
- * 分组、次序、档位、哪些并成一格都是接口定的，这里只管摆（lib/topicMapLayout）。
- * 全部位置在服务端算好写进样式，浏览器里没有脚本参与排版。
+ * 分组、次序、每道题上次对还是错、哪些并成一格都是接口定的，这里只管摆（lib/topicMapLayout）。
+ * 格子的位置在服务端算好写进样式，没有脚本也在、也点得到；点由 MapDots 画上去。
  */
-export function TopicMap({ t, slug, map }: { t: HomeT; slug: string; map: TopicMapData }) {
+export function TopicMap({ t, slug, map, locale, bankLocale }: { t: HomeT; slug: string; map: TopicMapData; locale: string; bankLocale: string }) {
   const labelled = map.groups.some((g) => g.name);
   const fits = FITS.map((fit) => ({ fit, placed: layoutTopicMap(map.groups, fit, { labelled }) }));
   const at = (box: (m: PlacedMap) => Box) =>
     Object.fromEntries(fits.map(({ fit, placed }) => [`--${fit.name}`, inset(box(placed), fit.width, placed.height)])) as CSSProperties;
   const heights = Object.fromEntries(fits.map(({ fit, placed }) => [`--height-${fit.name}`, `${Math.round(placed.height)}px`])) as CSSProperties;
 
-  // 名次只在「凭错题挑出来」时标：按题数挑的那三块，格子大小已经说明了
-  const ranks = new Map(map.weakest.basis === "mistakes" ? map.weakest.topics.map((x, i) => [x.tagIds.join(), i + 1]) : []);
-
   return (
-    <div className="topic-map" data-topic-map>
-      <div className="map-area" style={heights}>
-        {map.groups.map((g, gi) => (
-          <div key={gi} role="group" aria-label={g.name}>
-            {g.name && <div className="map-group" style={at((m) => m.groups[gi].label)} aria-hidden>{g.name}</div>}
-            {g.topics.map((topic, ti) => (
-              <Tile key={ti} t={t} topic={topic} rank={ranks.get(topic.tagIds.join())}
-                    href={setHref(slug, { mode: "domain", tagIds: topic.tagIds }, "home")}
-                    position={at((m) => m.groups[gi].tiles[ti])} />
-            ))}
-          </div>
-        ))}
+    <section className="home-section">
+      <div className="section-head">
+        <h2>{t("map")}</h2><small>{t("mapNote")}</small>
+        <div className="section-side map-legend"><i className="right" />{t("legendRight")}<i className="wrong" />{t("legendWrong")}<i />{t("legendUnseen")}</div>
       </div>
-      <MapTip />
-    </div>
+      {/* 地图有几十个链接：用键盘的人可以一步跳过去 */}
+      <a href="#after-map" className="sr-only focus:not-sr-only focus:mb-2 focus:inline-block">{t("skipMap")}</a>
+      <div className="topic-map">
+        <div className="map-area" style={heights}>
+          <MapDots />
+          {map.groups.map((g, gi) => (
+            <div key={gi} role="group" aria-label={g.name}>
+              {g.name && <div className="map-group" style={at((m) => m.groups[gi].label)} aria-hidden>{g.name}</div>}
+              {g.topics.map((topic, ti) => (
+                <Tile key={ti} t={t} topic={topic} href={topicHref(slug, topic.tagIds, "home")} lang={nameLang(topic.localized, locale, bankLocale)}
+                      position={{ ...at((m) => m.groups[gi].tiles[ti]), "--hue": topic.cover?.hue ?? PLAIN_COVER.hue } as CSSProperties} />
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      <span id="after-map" tabIndex={-1} />
+    </section>
   );
 }
 
@@ -49,35 +54,14 @@ function inset(b: Box, width: number, height: number): string {
   return `${Math.round(b.y)}px ${pct(width - b.x - b.w)} ${Math.round(height - b.y - b.h)}px ${pct(b.x)}`;
 }
 
-/** 没有这种写法：多宽的格子都放不下。 */
-const NEVER = 999;
-
-function Tile({ t, topic, rank, href, position }: {
-  t: HomeT; topic: TopicMapTopic; rank?: number; href: string; position: CSSProperties;
-}) {
-  const { name, shortName, questionCount: count, seenCount: seen, wrongCount: wrong, level } = topic;
-  const detail = seen > 0 ? t("tipSeen", { count, seen, wrong }) : t("tipUnseen", { count });
-  const ems = { "--full": emWidth(name), "--short": shortName ? emWidth(shortName) : NEVER, "--wrap": twoLineWidth(name) ?? NEVER };
+function Tile({ t, topic, href, lang, position }: { t: HomeT; topic: TopicMapTopic; href: string; lang: string; position: CSSProperties }) {
+  const { name, shortName, questionCount: count, seenCount: seen, wrongCount: wrong, rate, marks } = topic;
+  const detail = seen > 0 && rate != null ? t("tipSeen", { rate, count, seen, wrong }) : t("tipUnseen", { count });
+  const spoken = `${name}${t("comma")}${detail}`;
   return (
     // ⛔ 不预取：几十格同时在屏幕上，预取就是几十个请求
-    <Link href={href} prefetch={false} className={`map-tile level-${level}`} style={{ ...position, ...ems } as CSSProperties}
-          aria-label={`${name}${t("comma")}${detail}${rank ? `${t("comma")}${t("rank", { rank })}` : ""}`} data-tip={`${name}\n${detail}`}>
-      <span className="map-name">{name}</span>
-      {shortName && <span className="map-short">{shortName}</span>}
-      <span className="map-wrap">{name}</span>
-      <span className="map-count">{t("questions", { n: count })}</span>
-      {rank && <span className="rank">{rank}</span>}
+    <Link href={href} prefetch={false} className="map-tile" style={position} aria-label={spoken} title={spoken} data-marks={marks}>
+      <span className="map-head"><b lang={lang}>{shortName ?? name}</b>{rate != null && seen > 0 && <small className="num">{rate}%</small>}</span>
     </Link>
-  );
-}
-
-/** 颜色的意思。 */
-export function MapLegend({ t }: { t: HomeT }) {
-  return (
-    <div className="map-legend" role="img" aria-label={t("legend")}>
-      <i className="level-0" />{t("legendUnseen")}
-      <span className="w-2" />{t("legendWeak")}
-      {[1, 2, 3, 4, 5].map((l) => <i key={l} className={`level-${l}`} />)}{t("legendStrong")}
-    </div>
   );
 }

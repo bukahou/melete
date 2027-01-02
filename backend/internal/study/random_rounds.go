@@ -23,7 +23,7 @@ type RandomRound struct {
 }
 
 // Rate 是对的占做了的百分之几。有一轮就至少做过一题。
-func (r RandomRound) Rate() int { return percentRate(r.Correct, r.Answered) }
+func (r RandomRound) Rate() int { return PercentRate(r.Correct, r.Answered) }
 
 // randomAttemptLimit 往回看多少条随机作答。一轮通常几十题，够看最近二十来轮。
 const randomAttemptLimit = 2000

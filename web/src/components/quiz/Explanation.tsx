@@ -17,7 +17,7 @@ export function Explanation({ slug, explanation, rationales, tags }: {
     <>
       {explanation && (
         <section>
-          <h2 className="section-title mb-1.5">{t("explanation")}</h2>
+          <h2 className="section-title mb-2">{t("explanation")}</h2>
           {!explanation.localized && <p className="mb-2 text-[0.84rem] text-muted">{t("explanationFallback")}</p>}
           <Markdown>{explanation.body}</Markdown>
         </section>

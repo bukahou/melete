@@ -91,6 +91,8 @@ type Service interface {
 	LoadRecentSessions(ctx context.Context, accountID userid.UserID, scope access.Scope, limit int) ([]Session, error)
 	// LoadRandomRounds 最近几轮随机：见 random_rounds.go。
 	LoadRandomRounds(ctx context.Context, accountID userid.UserID, slug string, limit int) ([]RandomRound, error)
+	// LoadPracticedSets 最近练过的几批题：见 practiced_sets.go。
+	LoadPracticedSets(ctx context.Context, accountID userid.UserID, slug string, limit int) ([]PracticedSet, error)
 	LoadDueSummary(ctx context.Context, accountID userid.UserID) ([]DueSummary, error)
 	// 当前题库（P9）：首页显示哪一个，跟着账号走。见 current_bank.go。
 	LoadCurrentBank(ctx context.Context, accountID userid.UserID, scope access.Scope) (*CurrentBank, error)

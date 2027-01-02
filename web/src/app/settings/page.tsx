@@ -1,7 +1,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { Check, Languages, Library, Palette } from "lucide-react";
 import { cookies } from "next/headers";
-import { DEFAULT_THEME, THEMES, THEME_COOKIE, isTheme } from "@/lib/theme";
+import { THEMES, THEME_COOKIE, themeFromCookie } from "@/lib/theme";
 import { getMyBank, listBanks, type Bank, type CurrentBank } from "@/lib/api";
 import { getLocale, getTranslations } from "next-intl/server";
 import { LOCALES, LOCALE_LABEL } from "@/i18n/locales";
@@ -75,8 +75,7 @@ export default async function SettingsPage({
   const sp = await searchParams;
   const [t, locale] = await Promise.all([getTranslations("settings"), getLocale()]);
   const notice = sp.n ? NOTICE[sp.n] : undefined;
-  const themeCookie = (await cookies()).get(THEME_COOKIE)?.value;
-  const theme = isTheme(themeCookie) ? themeCookie : DEFAULT_THEME;
+  const theme = themeFromCookie((await cookies()).get(THEME_COOKIE)?.value);
 
   // 题库切换（P9 #1）：取不到也不让整页 500 —— 其余设置照常可用。
   // ⛔ 先放行 Next 的内部信号（redirect / notFound）—— 否则 api.ts 在 401 时发起的续期会被 catch 吞掉。

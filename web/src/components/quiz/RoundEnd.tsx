@@ -29,8 +29,8 @@ export async function RoundSummary({ slug, context, via, label, tags }: { slug: 
   return (
     <main className="quiz-end">
       <p className="text-muted">{t("endOf", { label })}</p>
-      <p className="quiz-score">{round.correct}<small> / {t("endTotal", { n: round.total })}</small></p>
-      <h1 className="text-[1.4375rem] font-semibold leading-[1.45] md:text-[1.8125rem]">
+      <p className="quiz-score display num">{round.correct}<small> / {t("endTotal", { n: round.total })}</small></p>
+      <h1 className="text-[1.5rem] font-black leading-[1.4] md:text-[1.875rem]">
         {round.cells ? wrong.length > 0 ? t("endWrong", { n: wrong.length }) : t(round.answered === round.total ? "endAllRight" : "endNoWrong") : t("endDone")}
       </h1>
       <p className="mt-1.5 text-[0.84rem] text-muted">{t("endNote", { total: round.total, answered: round.answered })}</p>

@@ -968,6 +968,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 首页要的那几组内容（大图上轮换的考点、接着做、先补、还没开始的、知识地图）
+         * @description 挑哪几个、按什么次序、每个按钮从哪批题开始，都由后端定；客户端照着画，⛔ 不自己再挑一遍。
+         *     门槛与档位和 /me/topic-map 是同一套；`map` 就是它的响应，两处同一份。
+         */
+        get: operations["getMyHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/overview": {
         parameters: {
             query?: never;
@@ -1489,6 +1510,78 @@ export interface components {
             /** @description 我是否收藏了这题 */
             bookmarked: boolean;
         };
+        Home: {
+            bankSlug: string;
+            /**
+             * @description 大图上轮换的几项，照次序给。有做到一半的，第一项就是最近那一组（reason 为 resume）；其余是考点，不重复。
+             *     题库里一个考点都没有时是空数组。
+             */
+            highlights: components["schemas"]["HomeHighlight"][];
+            /** @description 做到一半的几组题，最近做的在前。做完了的不列；没有记录时是空数组 */
+            openSets: components["schemas"]["OpenSet"][];
+            reinforce: components["schemas"]["HomeReinforce"];
+            /** @description 一道都没做过的考点，题多的在前。已经列在 reinforce 里的不重复列 */
+            unstarted: components["schemas"]["TopicMapTopic"][];
+            map: components["schemas"]["TopicMap"];
+        };
+        /** @description 先补这几个。次序与 TopicMap.weakest 相同，只是列得更多 */
+        HomeReinforce: {
+            /**
+             * @description 含义同 TopicMapWeakest.basis。没见过的取值当作 size
+             * @enum {string}
+             */
+            basis: "mistakes" | "size";
+            topics: components["schemas"]["TopicMapTopic"][];
+        };
+        HomeHighlight: {
+            /**
+             * @description 为什么是它。resume = 接着做；weak = 先补这一块；almost = 快拿稳了；new = 还没开始；
+             *     size = 前几种都没有了，给题最多的。没见过的取值当作 size
+             * @enum {string}
+             */
+            reason: "resume" | "weak" | "almost" | "new" | "size";
+            set?: components["schemas"]["OpenSet"];
+            topic?: components["schemas"]["TopicMapTopic"];
+            /** @description topic 所属大类的名字（已按请求语言挑好）；不属于任何大类时缺省 */
+            groupName?: string;
+            context: components["schemas"]["DrillContext"];
+            /** @description 主按钮从 context 那批题的第几题开始（0 起） */
+            offset: number;
+        };
+        /** @description 做到一半的一组题 */
+        OpenSet: {
+            context: components["schemas"]["DrillContext"];
+            /**
+             * Format: date-time
+             * @description 这一组里最近一次作答
+             */
+            lastAt: string;
+            /** @description 接着做的位置（0 起）。会缩短的集合（做对就离开的）恒为 0，这时只看 total 还剩几题 */
+            offset: number;
+            /** @description 这一组现在有几题 */
+            total: number;
+            /** @description context 里提到的考纲域与考点，次序同 context；已经不在题库里的不列 */
+            tags: components["schemas"]["Tag"][];
+            /** @description 按术语练时那个术语的名字（已按请求语言挑好） */
+            termName?: string;
+            /** @description 只练一个考点的，是它的封面；其余用最近做的那道题的主要考点的 */
+            cover?: components["schemas"]["TopicCover"];
+        };
+        /**
+         * @description 考点的封面。画是客户端的事：同一组取值在同一个客户端上永远画出同一张。
+         *     哪个考点用哪种画法、什么颜色是题库配置里的数据，⛔ 客户端不按考点的名字另定。
+         */
+        TopicCover: {
+            /** @description 画法的名字，按几何样子起。不认识的用通用画法 */
+            motif: string;
+            /** @description 颜色（oklch 的色相）。同一个大类是同一个 */
+            hue: number;
+            /**
+             * Format: int64
+             * @description 定画面里的随机部分
+             */
+            seed: number;
+        };
         TopicMap: {
             bankSlug: string;
             /** @description 大类，题多的在前；零碎的考点并成的那一类在最后。题库没有大类时只有一项，且没有 name */
@@ -1502,6 +1595,16 @@ export interface components {
             name?: string;
             /** @description name 是否为请求的语言 */
             localized: boolean;
+            /** @description 这一类里题最多的那个考点的封面 */
+            cover?: components["schemas"]["TopicCover"];
+            /** @description 这一类的全部考点，去练整类时原样交给 anyTag */
+            tagIds?: number[];
+            /** @description 有几个考点（并成一格的各算各的） */
+            topicCount?: number;
+            /** @description 这一类的题数（同一道题只数一次） */
+            questionCount?: number;
+            /** @description 其中做过的题数 */
+            seenCount?: number;
             /** @description 题多的在前，零碎的并成的那一格在最后 */
             topics: components["schemas"]["TopicMapTopic"][];
         };
@@ -1528,6 +1631,16 @@ export interface components {
              *     做过的题太少时最高只到 3：一两道题的对错说明不了拿稳没有。本来就没几道题、又全做过的不受此限。
              */
             level: number;
+            /** @description 正确率（0–100），「最近一次答对的 / 做过的」四舍五入。一道都没做过时缺省 */
+            rate?: number;
+            /** @description 封面。题库没给时缺省，客户端用通用画法。并成一格的用里面题最多的那个考点的 */
+            cover?: components["schemas"]["TopicCover"];
+            /**
+             * @description 这一格每道题上次做得怎样，一道题一个字符：y = 最近一次答对，x = 最近一次答错，- = 没做过。
+             *     长度等于 questionCount；次序与题目列表相同（卷子、题号）。只在 groups 里给，别处缺省。
+             *     同一道题属于几个考点时，在那几格里各出现一次，所以各格的长度加起来会多于题库的题数。
+             */
+            marks?: string;
         };
         TopicMapWeakest: {
             /**
@@ -2426,6 +2539,11 @@ export interface components {
             };
             /** @description 挂在该标签下的题数 */
             questionCount?: number;
+            /**
+             * @description 考点的封面。只有考点有，题库没给时缺省。
+             *     只在 /banks/{slug}/tags、题目详情、/me/home 的 openSets 里给，别处的标签不带。
+             */
+            cover?: components["schemas"]["TopicCover"];
         };
         Choice: {
             /** @example A */
@@ -3734,6 +3852,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopicMap"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMyHome: {
+        parameters: {
+            query?: {
+                /** @description 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库） */
+                bank?: components["parameters"]["BankQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Home"];
                 };
             };
             404: components["responses"]["NotFound"];

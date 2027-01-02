@@ -112,7 +112,7 @@ function Row({ label, value, badge, action }: {
       {action && (
         // 日文的几个按钮都叫「変更」：读屏要连同这一行的名字一起念，才分得出改的是哪一项
         <button type="button" ref={action.ref} onClick={action.onClick} aria-expanded={action.expanded} id={`${id}-action`} aria-labelledby={`${id}-label ${id}-action`}
-                className="shrink-0 rounded-[7px] border border-line bg-tile px-3 py-1.5 text-[0.82rem] text-accent-ink hover:bg-sel">
+                className="shrink-0 rounded-[7px] border border-line bg-tile px-3 py-1.5 text-[0.82rem] hover:bg-sel">
           {action.label}
         </button>
       )}
