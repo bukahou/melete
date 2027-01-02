@@ -1,0 +1,89 @@
+/* 填写的部件（输入框、密码的规则、分段的切换），与「我的」「用户管理」两页。 */
+
+/* 输入框：外面那一层画框，里面的输入框与「显示」按钮没有自己的边 */
+.field-box { display: flex; align-items: center; min-height: 50px; border: 1px solid var(--color-rule); border-radius: 14px; background: var(--color-glass); backdrop-filter: blur(12px); }
+.field-box:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
+.field-box[data-bad] { border-color: var(--color-warn); }
+.field-box[data-bad]:focus-within { box-shadow: 0 0 0 1px var(--color-warn); }
+.field-box input { flex: 1; min-width: 0; padding: 10px 16px; border-radius: 14px; background: none; font-size: 15px; color: var(--color-ink); outline: none; }
+.field-box input[data-look="digits"] { font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: .35em; }
+.field-box button { flex: none; align-self: stretch; padding: 0 16px; border-radius: 14px; font-size: 13px; font-weight: 600; color: var(--color-mid); }
+.field-box button:hover { color: var(--color-ink); }
+
+/* 密码的规则：一条一行，位数那条边打边变 */
+.rule-list { display: grid; gap: 1px; font-size: 13px; line-height: 1.6; color: var(--color-muted); }
+.rule-list li { display: flex; align-items: center; gap: 8px; }
+.rule-list li::before { content: ""; flex: none; width: 4px; height: 4px; margin-inline: 5px; border-radius: 50%; background: currentColor; }
+.rule-list li[data-state="met"]::before { content: none; }
+.rule-list b { font-weight: 600; }
+.rule-list [data-state="met"] { color: var(--color-ok); }
+.rule-list [data-state="unmet"] b { color: var(--color-accent-ink); }
+
+/* 分段的切换：几个里选一个，点了当场换 */
+.segments { position: relative; display: inline-flex; padding: 3px; border-radius: 99px; background: var(--color-sel); }
+.segments button { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 38px; min-height: 30px; padding-inline: 11px; border-radius: 99px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--color-muted); }
+.segments button:hover { color: var(--color-ink); }
+.segments button[aria-pressed="true"] { background: var(--color-paper); color: var(--color-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .2); }
+.segments[aria-busy="true"] { opacity: .6; }
+.segments small { position: absolute; top: calc(100% + 5px); right: 0; width: max-content; max-width: 70vw; font-size: 12.5px; color: var(--color-warn); }
+
+@media (width < 861px) {
+  .field-box input { font-size: 16px; } /* 再小的话 iOS 的浏览器一点进输入框就把整页放大 */
+  .segments button { min-height: 38px; padding-inline: 15px; }
+}
+
+/* ── 一个人的页头 ── */
+.user-head { display: flex; align-items: center; gap: 22px; }
+.user-head h1 { font-size: clamp(30px, 3.4vw, 48px); line-height: 1.2; }
+.user-head p { margin-top: 6px; font-size: 14px; color: var(--color-mid); overflow-wrap: anywhere; }
+
+/* ── 「我的」：组名在左、内容在右，组与组之间一条细线 ── */
+.setting-list { max-width: 940px; margin-top: 22px; }
+.setting-group { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 36px; padding-block: 26px; scroll-margin-top: calc(var(--top) + 8px); }
+.setting-group + .setting-group { border-top: 1px solid var(--color-line); }
+.setting-group > h2 { padding-top: 13px; font-size: 18px; font-weight: 900; line-height: 1.4; }
+.setting-group > h2 small { margin-left: 9px; font-size: 13px; font-weight: 500; color: var(--color-muted); }
+.setting-row { display: flex; align-items: center; gap: 16px; min-height: 58px; padding-block: 10px; }
+.setting-row + .setting-row { border-top: 1px solid var(--color-line); }
+.setting-label { flex: none; min-width: 104px; font-size: 14px; color: var(--color-muted); }
+.setting-value { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.setting-value small { display: block; font-size: 13px; font-weight: 400; color: var(--color-muted); }
+.setting-note { padding-top: 8px; font-size: 13px; line-height: 1.7; color: var(--color-muted); }
+
+/* ── 用户管理：电脑上一人一行，手机上一人一张卡 ── */
+.user-row { display: grid; grid-template-columns: 40px minmax(0, 1.25fr) minmax(0, 1fr) 84px 148px; align-items: center; gap: 0 18px; min-height: 68px; padding-block: 12px; }
+.user-row + .user-row { border-top: 1px solid var(--color-line); }
+.user-row > * { min-width: 0; }
+.user-row > .tag { justify-self: start; }
+.user-row > form { justify-self: end; }
+.user-row small { display: block; font-size: 13px; color: var(--color-muted); overflow-wrap: anywhere; }
+.user-name > :first-child { display: inline-block; max-width: 100%; font-weight: 600; overflow-wrap: anywhere; }
+.user-name > a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.user-facts { font-size: 14px; }
+.tier-notes { display: grid; gap: 7px; margin-top: 24px; font-size: 13px; color: var(--color-muted); }
+.tier-notes > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: baseline; }
+
+/* 小标签：状态与档位，只描边 */
+.tag { display: inline-block; flex: none; padding: 1px 10px; border: 1px solid var(--color-rule); border-radius: 99px; font-size: 12px; font-weight: 600; line-height: 1.7; letter-spacing: 0; white-space: nowrap; color: var(--color-mid); }
+.tag[data-tone="strong"] { border-color: var(--color-ink); color: var(--color-ink); }
+.tag[data-tone="caution"] { border-color: var(--color-accent); color: var(--color-accent-ink); }
+
+@media (width < 861px) {
+  .user-head { align-items: flex-start; gap: 15px; }
+  .user-head h1 { font-size: 30px; }
+  .user-list { display: grid; gap: 10px; }
+  .user-row { display: flex; flex-wrap: wrap; gap: 12px 13px; padding: 15px; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-paper); }
+  /* 第一行头像、名字、档位，第二行用什么登录与按钮 */
+  .user-name { flex: 1 0 calc(100% - 130px); }
+  .user-row > .tag { align-self: flex-start; }
+  .user-row > .user-facts { order: 1; flex: 1 1 140px; }
+  .user-row > form { order: 2; }
+  .user-row .btn-small { min-height: 44px; }
+  .setting-group { grid-template-columns: minmax(0, 1fr); padding-block: 20px; }
+  .setting-group > h2 { padding: 0 0 4px; }
+  .setting-row { flex-wrap: wrap; gap: 4px 12px; }
+  .setting-row .btn-small { min-height: 44px; }
+  /* 分段的切换占一整行：日文的几项并排放不进标签右边 */
+  .setting-row:has(.segments) > * { flex-basis: 100%; }
+  .setting-row .segments svg { display: none; }
+}

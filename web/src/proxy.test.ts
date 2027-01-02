@@ -36,7 +36,7 @@ describe("proxy", () => {
 
   describe("挡跨站提交", () => {
     const WRITES = ["/auth/password", "/auth/register/code", "/auth/recovery/complete", "/auth/setup/complete", "/auth/account/email", "/me/sessions", "/admin/tier",
-      "/settings/bank", "/settings/language", "/settings/theme-form", "/api/attempts", "/some/route/added/later"];
+      "/settings/bank", "/settings/language", "/me/sessions", "/api/attempts", "/some/route/added/later"];
 
     it.each(WRITES)("%s：别的网站提交的一律 403，登录着也一样；本站的照常", async (path) => {
       const access = accessFor(600);
@@ -87,7 +87,7 @@ describe("proxy", () => {
   });
 
   describe("只给没登录的人看的页面", () => {
-    const PAGES = ["/auth/login", "/auth/login/password", "/auth/register"];
+    const PAGES = ["/auth/login", "/auth/register"];
 
     it.each(PAGES)("%s：登录着的直接送走，回到要去的地方；外站的地址丢掉", async (path) => {
       expect(to(await visit(`${path}?return=%2Fme`, { access: accessFor(600) }))).toBe("/me");

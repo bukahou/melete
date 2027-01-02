@@ -1,12 +1,6 @@
 {
   "common": {
-    "home": "ホーム",
-    "settings": "設定",
-    "logout": "ログアウト",
-    "retry": "再試行",
-    "questions": "{n} 問",
-    "back": "戻る",
-    "unknown": "—",
+    "languageFailed": "切り替わりませんでした。もう一度押してください",
     "notFoundTitle": "ページが見つかりません",
     "notFoundBody": "存在しないか、このアカウントでは閲覧できないページです。"
   },
@@ -27,8 +21,6 @@
     "backHome": "ホームへ"
   },
   "brand": {
-    "tagline": "練習と修習",
-    "creed": "受け身の読書では身につかない。思い出す行為が学習をつくる",
     "metaTitle": "Melete — 練習と修習",
     "metaDescription": "問題集ベースの学習プラットフォーム。問題が主役で、答えは出典つきの複数の主張です。"
   },
@@ -358,8 +350,6 @@
     "emptyLastHint": "この範囲は最後まで進みました。"
   },
   "login": {
-    "tagline": "Μελέτη — 練習と修習",
-    "creed": "受け身の読書では身につかない。<em>思い出す行為</em>が学習をつくる。各問題は問題集の正解・コミュニティ投票・AI の判定を並べて保存します —— 見解の割れ自体が学習材料です。",
     "thirdParty": "Google アカウントでログイン",
     "copyright": "問題集の内容は著作権に関わるため、アカウント保持者のみ閲覧できます。",
     "oidcCancelled": "外部アカウントでのログインをキャンセルしました",
@@ -367,11 +357,12 @@
     "oidcUpstream": "外部アカウントでのログインが一時的に利用できません。しばらくしてから再度お試しください",
     "oidcBanned": "このアカウントは停止されているため、ログインできません",
     "oidcApplication": "ログイン時に問題が発生しました。もう一度お試しください",
-    "modalTitle": "ログイン／新規登録",
     "autoRegister": "初回ログイン時に、Melete のアカウントが自動で作成されます。",
-    "withPasswordOrRegister": "パスワードでログイン・登録",
-    "withPassword": "パスワードでログイン",
-    "oidcBrowser": "このブラウザから始めたログインではないか、時間がたちすぎました。ここでもう一度ログインしてください"
+    "oidcBrowser": "このブラウザから始めたログインではないか、時間がたちすぎました。ここでもう一度ログインしてください",
+    "title": "ログイン",
+    "sub": "前回の続きから始めましょう。",
+    "orEmail": "またはメールアドレスで",
+    "emailUnavailable": "メールアドレスでのログインは一時的に利用できません。しばらくしてからお試しください。"
   },
   "account": {
     "email": "メールアドレス",
@@ -384,7 +375,15 @@
     "hide": "隠す",
     "showPassword": "パスワードを表示",
     "cancel": "キャンセル",
-    "passwordTip": "{min} 文字以上。",
+    "rules": {
+      "length": "{min} 文字以上、{max} 文字以内",
+      "missing": "あと {n} 文字",
+      "over": "{n} 文字多い",
+      "enough": "OK",
+      "common": "よく使われるパスワードは不可",
+      "same_as_identifier": "名前やメールアドレスと同じものは不可",
+      "breached": "他で漏えいしたことのあるものは不可"
+    },
     "codeStillGood": "確認コードはそのまま使えます。",
     "sendCode": "確認コードを送る",
     "sentTo": "<b>{email}</b> に送りました",
@@ -394,8 +393,6 @@
     "resend": "もう一度送る",
     "sentAgain": "もう一度送りました。いちばん新しい確認コードを使ってください。",
     "signIn": "ログイン",
-    "signInTitle": "パスワードでログイン",
-    "otherWays": "ほかのログイン方法",
     "backToSignIn": "ログイン",
     "goSignIn": "ログインへ",
     "forgot": "パスワードを忘れた",
@@ -558,32 +555,8 @@
     },
     "newPasswordAgain": "新しいパスワード（もう一度）",
     "passwordAgain": "パスワード（もう一度）",
-    "nameTip": "表示用の名前です。{max} 文字まで。いつでも変更でき、ほかの人と同じでもかまいません。"
-  },
-  "settings": {
-    "title": "設定",
-    "langTitle": "言語",
-    "langHint": "画面と問題文",
-    "langNote": "⚠️ 問題文の訳は 1 問ずつ追加しています。訳のない問題は原文を表示し、その旨を明記します —— ⛔ 黙って戻したりはしません。",
-    "langSubmit": "言語を保存",
-    "noticeLangOk": "言語を保存しました。",
-    "noticeRate": "操作が頻繁すぎます。しばらくしてからお試しください。",
-    "noticeFail": "操作に失敗しました。もう一度お試しください。",
-    "bankTitle": "問題集",
-    "bankHint": "ホームに表示する問題集",
-    "bankCurrent": "選択中",
-    "bankUse": "これに切り替え",
-    "bankNote": "切り替えても記録は消えません。問題集ごとに解答が保存され、戻ればそのまま続けられます。",
-    "bankRecentNote": "まだ選んでいません。現在ホームには最近解答した {name} を表示しています。",
-    "bankFailed": "問題集の一覧を取得できませんでした",
-    "themeTitle": "表示",
-    "themeHint": "ライト / ダーク",
-    "theme_light": "ライト",
-    "theme_dark": "ダーク",
-    "theme_system": "システムに合わせる",
-    "themeSubmit": "保存",
-    "noticeThemeOk": "表示を更新しました",
-    "mine": "マイページ"
+    "nameTip": "表示用の名前です。{max} 文字まで。いつでも変更でき、ほかの人と同じでもかまいません。",
+    "language": "言語"
   },
   "error": {
     "title": "ページでエラーが発生しました",
@@ -777,7 +750,6 @@
   },
   "me": {
     "title": "マイページ",
-    "home": "ホーム",
     "joined": "{when}に登録",
     "lastLogin": "{when}にログイン",
     "neverLogin": "ログイン記録なし",
@@ -785,7 +757,7 @@
     "tier_basic": "一般",
     "tier_advanced": "上級",
     "tier_admin": "admin",
-    "banksTitle": "マイ問題集",
+    "banksTitle": "問題集",
     "private": "非公開",
     "devTitle": "ログイン端末",
     "devCount": "{n} 台",
@@ -797,8 +769,23 @@
     "noticeSessOk": "他の端末をログアウトしました。",
     "noticeFail": "操作に失敗しました。もう一度お試しください",
     "admin": "ユーザー管理",
-    "settings": "設定",
     "logout": "ログアウト",
-    "language": "言語"
+    "language": "言語",
+    "bankCurrent": "選択中",
+    "bankUse": "これに切り替え",
+    "bankNote": "切り替えても記録は消えません。問題集ごとに解答が保存され、戻ればそのまま続けられます。",
+    "bankRecentNote": "まだ選んでいません。現在ホームには最近解答した {name} を表示しています。",
+    "bankFailed": "問題集の一覧を取得できませんでした",
+    "themeTitle": "表示",
+    "theme_light": "ライト",
+    "theme_dark": "ダーク",
+    "theme_system": "システムに合わせる",
+    "lookTitle": "表示と言語",
+    "langNote": "問題文の訳は 1 問ずつ追加しています。訳のない問題は原文を表示し、その旨を明記します。",
+    "manage": "管理",
+    "adminNote": "管理者にだけ表示されます",
+    "open": "開く",
+    "shelf": "ブックマークと用語集",
+    "bankNone": "利用できる問題集がまだありません"
   }
 }

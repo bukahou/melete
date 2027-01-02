@@ -1,0 +1,33 @@
+/* 登录、注册、找回、设密码：背后一面斜着的封面墙，字在墙淡出去的那一边。 */
+
+.gate { position: relative; isolation: isolate; display: grid; align-items: center; min-height: 100dvh; padding: 40px var(--gate-side); --gate-side: clamp(24px, 7vw, 120px); --gate-width: 384px; }
+.gate-column { width: min(var(--gate-width), 100%); }
+
+/* 墙不随内容滚动：表单比一屏高时，字底下一直是同一片底 */
+.gate-wall { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.gate-wall > div { position: absolute; inset: -22% -12% -22% 24%; display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: max-content; align-content: center; gap: 18px; transform: rotate(-9deg); }
+.gate-wall .poster { border-radius: 14px; }
+/* 淡出的起点跟着表单的宽度走，⛔ 不按窗口的百分比：窄的窗口里字会压到墙上 */
+.gate-wall::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--color-surface) calc(var(--gate-side) + var(--gate-width) * .96),
+                    color-mix(in srgb, var(--color-surface) 78%, transparent) calc(var(--gate-side) + var(--gate-width) * 1.45), color-mix(in srgb, var(--color-surface) 18%, transparent) 88%); }
+
+.gate-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.gate-top .brand { padding: 0; }
+.gate-card { margin-top: 26px; }
+.gate-card h1 { text-wrap: balance; font-size: clamp(34px, 3.2vw, 46px); font-weight: 900; line-height: 1.15; letter-spacing: -.03em; word-break: auto-phrase; }
+.gate-sub { margin-top: 8px; color: var(--color-mid); }
+.gate-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 24px; }
+.gate-or { display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--color-muted); }
+.gate-or::before, .gate-or::after { content: ""; flex: 1; height: 1px; background: var(--color-rule); }
+
+/* 手机：墙在上面、往下淡出，字从它下面开始；墙跟着页面一起滚走 */
+@media (width < 861px) {
+  .gate { align-items: start; padding: clamp(104px, 25dvh, 220px) 22px 40px; }
+  .gate-column { margin-inline: auto; }
+  .gate-wall { position: absolute; inset: 0 0 auto; height: clamp(190px, 42dvh, 380px); }
+  .gate-wall > div { inset: -16% -30% auto; grid-template-columns: repeat(5, 1fr); gap: 11px; align-content: start; }
+  .gate-wall::after { background: linear-gradient(0deg, var(--color-surface) 34%, color-mix(in srgb, var(--color-surface) 12%, transparent)); }
+  .gate-card { margin-top: 14px; }
+  .gate-card h1 { font-size: 36px; }
+  .gate-body { margin-top: 18px; }
+}

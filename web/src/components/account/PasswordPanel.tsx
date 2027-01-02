@@ -52,13 +52,13 @@ export function PasswordPanel({ email, options, onCancel }: { email: string; opt
           <CodeField errors={errorsOf("code")} />
           <ResendHint left={left} busy={busy} onResend={resend} />
           <NewPasswordFields of={form} label={t("newPassword")} again={t("newPasswordAgain")}
-                             tip={codeKept && errorsOf("password") ? t("codeStillGood") : t("passwordTip", { min: options.password.minLength })} />
-          <p className="text-[0.78rem] leading-relaxed text-muted">{t("passwordPanel.note")}</p>
+                             rules={options.password} codeKept={codeKept} />
+          <p className="text-[0.8125rem] leading-relaxed text-muted">{t("passwordPanel.note")}</p>
           <SubmitOrCancel busy={busy} submit={t("passwordPanel.submit")} onCancel={onCancel} />
         </AccountForm>
       ) : (
         <AccountForm key="send" of={form} onSubmit={askForCode}>
-          <p className="text-[0.85rem] leading-relaxed [overflow-wrap:anywhere]">{t.rich("passwordPanel.send", { email, b: (c) => <b className="font-semibold">{c}</b> })}</p>
+          <p className="leading-relaxed [overflow-wrap:anywhere]">{t.rich("passwordPanel.send", { email, b: (c) => <b className="font-semibold">{c}</b> })}</p>
           <SubmitOrCancel busy={busy} submit={t("sendCode")} onCancel={onCancel} />
         </AccountForm>
       )}

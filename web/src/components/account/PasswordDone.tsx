@@ -38,8 +38,8 @@ export function PasswordDone({ registered = false, outcome, returnTo }: { regist
         </>
       ) : (
         <>
-          <p className="text-[0.88rem] leading-relaxed">{t("done.notSignedIn")}</p>
-          <ButtonLink href={authPages.password(returnTo)}>{t("goSignIn")}</ButtonLink>
+          <p className="leading-relaxed">{t("done.notSignedIn")}</p>
+          <ButtonLink href={authPages.signIn(returnTo)}>{t("goSignIn")}</ButtonLink>
         </>
       )}
     </AuthCard>

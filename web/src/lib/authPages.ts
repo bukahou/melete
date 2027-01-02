@@ -2,8 +2,7 @@
 const withReturn = (path: string) => (returnTo: string) => (returnTo === "/" ? path : `${path}?return=${encodeURIComponent(returnTo)}`);
 
 export const authPages = {
-  chooser: withReturn("/auth/login"),
-  password: withReturn("/auth/login/password"),
+  signIn: withReturn("/auth/login"),
   register: withReturn("/auth/register"),
   recovery: withReturn("/auth/recovery"),
 };

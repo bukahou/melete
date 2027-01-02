@@ -1,4 +1,5 @@
 import type { AccountFlow } from "@/lib/accountFailure";
+import { authPages } from "@/lib/authPages";
 
 /**
  * 送去登录页时要说的一句话，用一次就没了。
@@ -27,7 +28,7 @@ export function leaveForSignIn(message: SignInMessage, returnTo: string): void {
   } catch {
     // 存不了（浏览器禁用了）就不说这一句，照样去登录
   }
-  window.location.assign(`/auth/login/password?return=${encodeURIComponent(returnTo)}`);
+  window.location.assign(authPages.signIn(returnTo));
 }
 
 export function takeSignInMessage(): SignInMessage | null {

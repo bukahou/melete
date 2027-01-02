@@ -98,7 +98,7 @@ describe("用密码登录", () => {
   ])("没成功（%i %o）：回登录页带原因码，⛔ 不带接口的文字与填过的东西；脚本交的拿到原因码", async (status, body, query) => {
     answer(status, { message: "接口的文字", ...body });
     const res = await submit();
-    expect([res.status, res.headers.get("location")]).toEqual([303, `${SITE}/auth/login/password?return=%2Fbanks&${query}`]);
+    expect([res.status, res.headers.get("location")]).toEqual([303, `${SITE}/auth/login?return=%2Fbanks&${query}`]);
     expect(res.headers.getSetCookie()).toEqual([]);
     const scripted = await send();
     expect([scripted.status, await scripted.json()]).toEqual([status, body]);

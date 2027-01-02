@@ -13,7 +13,7 @@ import { takeSignInMessage, type SignInMessage } from "./signInMessage";
 import { useAccountForm } from "./useAccountForm";
 
 /**
- * 用密码登录。脚本没跑起来时照样能用：浏览器直接提交表单，没成的带着原因回到这一页（failure）。
+ * 用邮箱与密码登录，登录页下面那一半。脚本没跑起来时照样能用：浏览器直接提交表单，没成的带着原因回到这一页（failure）。
  */
 export function PasswordSignInForm({ returnTo, failure, registrationOpen }: {
   returnTo: string; failure: FailureFacts | null; registrationOpen: boolean;
@@ -31,17 +31,16 @@ export function PasswordSignInForm({ returnTo, failure, registrationOpen }: {
     window.location.replace(returnTo);
     return true;
   });
-  const links = "font-medium text-mid hover:text-ink hover:underline";
   return (
     <AccountForm of={form} action="/auth/password" onSubmit={signIn}>
       <input type="hidden" name="return" value={returnTo} />
       {message && !form.alert && <SignInNotice message={message} />}
       <TextField name="email" type="email" label={t("email")} autoComplete="username" autoCapitalize="none" spellCheck={false} errors={errorsOf("email")} />
       <PasswordField name="password" label={t("password")} kind="current" errors={errorsOf("password")} />
-      <Button type="submit" disabled={busy}>{t("signIn")}</Button>
-      <p className="flex justify-between gap-4 text-[0.85rem]">
-        <Link href={authPages.recovery(returnTo)} className={links}>{t("forgot")}</Link>
-        {registrationOpen && <Link href={authPages.register(returnTo)} className={links}>{t("registerLink")}</Link>}
+      <Button type="submit" kind="outline" disabled={busy}>{t("signIn")}</Button>
+      <p className="flex flex-wrap justify-between gap-x-4">
+        {registrationOpen && <Link href={authPages.register(returnTo)} className="text-link">{t("registerLink")}</Link>}
+        <Link href={authPages.recovery(returnTo)} className="text-link">{t("forgot")}</Link>
       </p>
     </AccountForm>
   );

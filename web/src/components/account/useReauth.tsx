@@ -31,7 +31,16 @@ interface Options {
 export function useReauth(options: Options) {
   const [asking, setAsking] = useState<{ method: ReauthMethod; resolve: (confirmed: boolean) => void } | null>(null);
   const ask = (method: ReauthMethod) => new Promise<boolean>((resolve) => setAsking({ method, resolve }));
+  // 取消之后焦点回到原来点的那个。等那件事收场、按钮重新能用了才放得回去，所以每次画完都看一眼
+  const goBackTo = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const opener = goBackTo.current;
+    if (!opener || asking || opener.matches(":disabled")) return;
+    goBackTo.current = null;
+    opener.focus();
+  });
   const guard = async (work: () => Promise<unknown>): Promise<boolean> => {
+    const opener = document.activeElement as HTMLElement | null;
     for (;;) {
       try {
         await work();
@@ -40,7 +49,10 @@ export function useReauth(options: Options) {
         const facts = error instanceof AccountRequestError ? error.facts : {};
         const method = readReauthMethod(facts.reauthMethod);
         if (facts.reason !== "reauth_required" || !method) throw error; // 不会的那种照没做成说
-        if (!(await ask(method))) return false;
+        if (!(await ask(method))) {
+          goBackTo.current = opener;
+          return false;
+        }
       }
     }
   };
@@ -69,11 +81,11 @@ function ReauthDialog({ method, email, windowSeconds, toDo, returnTo = "/me", on
   const minutes = Math.round(windowSeconds / 60);
   return (
     <dialog ref={dialog} aria-labelledby="reauth-title" onCancel={(e) => { e.preventDefault(); if (!busy) onClose(false); }}
-            className="m-auto w-[calc(100%-2rem)] max-w-[400px] rounded-2xl bg-raise p-6 text-ink shadow-[0_24px_60px_-20px_rgba(0,0,0,0.35)] backdrop:bg-black/35">
-      <h2 id="reauth-title" className="text-[1.1rem] font-semibold">{t("reauth.title")}</h2>
+            className="m-auto w-[calc(100%-2rem)] max-w-[400px] rounded-2xl border border-line bg-paper p-6 text-ink shadow-lift backdrop:bg-black/50">
+      <h2 id="reauth-title" className="section-title">{t("reauth.title")}</h2>
       {method === "third_party" ? (
         <>
-          <p className="mt-3 text-[0.88rem] leading-relaxed">{t("reauth.googleBody", { minutes })}</p>
+          <p className="mt-3 leading-relaxed">{t("reauth.googleBody", { minutes })}</p>
           <div className="mt-4 grid gap-2.5">
             {/* 整页打开：这个地址会跳到别的网站 */}
             <ButtonLink hard href={`/auth/akasha?confirm=1&return=${encodeURIComponent(returnTo)}`}><GoogleMark />{t("reauth.google")}</ButtonLink>
@@ -82,7 +94,7 @@ function ReauthDialog({ method, email, windowSeconds, toDo, returnTo = "/me", on
         </>
       ) : (
         <>
-          <p className="mt-3 text-[0.88rem] leading-relaxed">{t(toDo === "manage" ? "reauth.manageBody" : "reauth.body", { minutes })}</p>
+          <p className="mt-3 leading-relaxed">{t(toDo === "manage" ? "reauth.manageBody" : "reauth.body", { minutes })}</p>
           <div className="mt-3.5">
             <AccountForm of={form} onSubmit={confirm}>
               <AccountHint email={email} />

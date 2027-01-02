@@ -70,7 +70,7 @@ export function RegisterFlow({ options, returnTo }: { options: AccountOptions; r
 
   if (outcome) return <PasswordDone registered outcome={outcome} returnTo={returnTo} />;
 
-  const back = { href: authPages.password(returnTo), label: t("backToSignIn") };
+  const back = { href: authPages.signIn(returnTo), label: t("backToSignIn") };
   if (step === "identity" || !applicant) {
     return (
       <AuthCard title={t("register.title")} back={back}>
@@ -93,7 +93,7 @@ export function RegisterFlow({ options, returnTo }: { options: AccountOptions; r
         <CodeField errors={errorsOf("code")} />
         <ResendHint left={left} busy={busy} onResend={resend} />
         <NewPasswordFields of={form} label={t("choosePassword")} again={t("passwordAgain")}
-                           tip={codeKept && errorsOf("password") ? t("codeStillGood") : t("passwordTip", { min: options.password.minLength })} />
+                           rules={options.password} codeKept={codeKept} />
         <Button type="submit" disabled={busy}>{t("register.submit")}</Button>
       </AccountForm>
     </AuthCard>

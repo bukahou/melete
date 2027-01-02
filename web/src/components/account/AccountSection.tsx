@@ -2,12 +2,12 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { AccountOptions } from "@/lib/accountOptions";
 import { readSignInMethod } from "@/lib/accountValues";
+import { changeAddress } from "@/lib/changeAddress";
 import type { AccountOverview } from "@/lib/claims";
-import { Section } from "@/components/Page";
+import { SettingGroup, SettingRow } from "@/components/SettingList";
 import { EmailPanel } from "./EmailPanel";
 import { GoogleMark } from "./GoogleMark";
 import { NamePanel } from "./NamePanel";
@@ -40,7 +40,7 @@ export function AccountSection({ account, thirdPartyEmail, options, initialPanel
 
   // 地址里的「打开就展开」用过就去掉：刷新、登录回来时不再展开
   useEffect(() => {
-    if (initialPanel) window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (initialPanel) changeAddress(window.location.pathname);
   }, [initialPanel]);
   // 收起之后，光标回到打开它的那个按钮
   useEffect(() => {
@@ -59,12 +59,12 @@ export function AccountSection({ account, thirdPartyEmail, options, initialPanel
     // 上游的名字由接口给；没给的（不对外的内部名字）说「第三方账号」
     const provider = account.providerName;
     return (
-      <Section icon={<KeyRound size={15} />} title={t("mine.title")}>
+      <SettingGroup id="account" title={t("mine.title")}>
         <ul>
           <Row label={provider ? <span className="inline-flex items-center gap-1.5">{provider === "Google" && <GoogleMark />}{provider}</span> : t(method ? "mine.thirdParty" : "mine.otherMethod")} value={thirdPartyEmail} />
         </ul>
-        {method && <p className="px-4 pt-3 text-[0.74rem] leading-relaxed text-muted">{provider ? t("mine.providerNote", { provider }) : t("mine.thirdPartyNote")}</p>}
-      </Section>
+        {method && <p className="setting-note">{provider ? t("mine.providerNote", { provider }) : t("mine.thirdPartyNote")}</p>}
+      </SettingGroup>
     );
   }
 
@@ -76,15 +76,15 @@ export function AccountSection({ account, thirdPartyEmail, options, initialPanel
   // 改不了密码与邮箱时说为什么；邮箱没验证的，去验证的按钮就在上面一行
   const blocked = !options.mailAvailable ? "mine.noMail" : !account.canChangePassword ? (email ? "mine.verifyFirst" : "mine.addFirst") : null;
   return (
-    <Section icon={<KeyRound size={15} />} title={t("mine.title")}>
+    <SettingGroup id="account" title={t("mine.title")}>
       <ul>
         <Row label={t("name")} value={account.name} action={action("name", account.canRename, t("mine.rename"))} />
         <Row label={t("email")} value={email || t("mine.noEmail")} badge={email && !account.emailVerified ? t("mine.unverified") : undefined}
              action={action("email", account.canChangeEmail, t(emailAction))} />
         <Row label={t("password")} value={<span aria-hidden>••••••••</span>} action={action("password", account.canChangePassword, t("mine.changePassword"))} />
       </ul>
-      {blocked && <p className="px-4 pt-3 text-[0.74rem] leading-relaxed text-muted">{t(blocked)}</p>}
-      <div className="px-2 pt-3 empty:hidden">
+      {blocked && <p className="setting-note">{t(blocked)}</p>}
+      <div className="pt-3 empty:hidden">
         {done && <Notice tone="done" title={done} />}
         {open === "name" && <NamePanel name={account.name} maxLength={options.nameMaxLength} onCancel={hide} onDone={() => finish(t("mine.renamed"))} />}
         {open === "email" && (
@@ -93,7 +93,7 @@ export function AccountSection({ account, thirdPartyEmail, options, initialPanel
         )}
         {open === "password" && <PasswordPanel email={email} options={options} onCancel={hide} />}
       </div>
-    </Section>
+    </SettingGroup>
   );
 }
 
@@ -103,19 +103,14 @@ function Row({ label, value, badge, action }: {
 }) {
   const id = useId();
   return (
-    <li className="mx-2 flex min-h-12 items-center gap-3 border-b border-line-2 py-2 pl-3 pr-1 text-[0.88rem]">
-      <span id={`${id}-label`} className="min-w-[4.5rem] shrink-0">{label}</span>
-      <span className="min-w-0 flex-1 text-muted [overflow-wrap:anywhere]">
-        {value}
-        {badge && <span className="ml-2 inline-block rounded-full border border-caution px-2 py-px text-[0.7rem] text-caution">{badge}</span>}
-      </span>
+    <SettingRow label={label} labelId={`${id}-label`} value={<>{value}{badge && <> <span className="tag" data-tone="caution">{badge}</span></>}</>}>
       {action && (
         // 日文的几个按钮都叫「変更」：读屏要连同这一行的名字一起念，才分得出改的是哪一项
         <button type="button" ref={action.ref} onClick={action.onClick} aria-expanded={action.expanded} id={`${id}-action`} aria-labelledby={`${id}-label ${id}-action`}
-                className="shrink-0 rounded-[7px] border border-line bg-tile px-3 py-1.5 text-[0.82rem] hover:bg-sel">
+                className="btn-quiet btn-small">
           {action.label}
         </button>
       )}
-    </li>
+    </SettingRow>
   );
 }

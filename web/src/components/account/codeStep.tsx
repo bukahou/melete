@@ -10,7 +10,7 @@ import type { AccountFormState } from "./useAccountForm";
 export function SentTo({ email, onChange }: { email: string; onChange?: () => void }) {
   const t = useTranslations("account");
   return (
-    <div className="flex items-start justify-between gap-3 rounded-[9px] bg-sel px-3.5 py-2.5 text-[0.85rem]">
+    <div className="flex items-start justify-between gap-3 note">
       <span className="min-w-0 [overflow-wrap:anywhere]">{t.rich("sentTo", { email, b: (c) => <b className="font-semibold">{c}</b> })}</span>
       {onChange && <TextButton onClick={onChange}>{t("useAnother")}</TextButton>}
     </div>
@@ -28,7 +28,7 @@ export function ResendHint({ left, busy, onResend }: { left: number; busy: boole
   const [sentAgain, setSentAgain] = useState(false);
   const again = async () => setSentAgain(await onResend());
   return (
-    <div className="text-[0.78rem] leading-relaxed text-muted">
+    <div className="text-[0.8125rem] leading-relaxed text-muted">
       {left > 0 ? <p>{t("resendIn", { seconds: left })}</p> : (
         <p>{t("notReceived")} <TextButton onClick={() => void again()} disabled={busy}>{t("resend")}</TextButton></p>
       )}

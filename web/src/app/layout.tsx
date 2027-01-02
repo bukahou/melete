@@ -4,8 +4,11 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
+import { Suspense } from "react";
 import { AppFrame } from "@/components/frame/AppFrame";
-import { GuestShell } from "@/components/GuestShell";
+import { Gate } from "@/components/gate/Gate";
+import { PageProgress } from "@/components/PageProgress";
+import type { Locale } from "@/i18n/locales";
 import { getMyProfile, listBanks, resolveStudyBank } from "@/lib/api";
 import { readAccessToken } from "@/lib/session";
 import { THEME_COOKIE, themeFromCookie } from "@/lib/theme";
@@ -38,7 +41,7 @@ async function loadFrame() {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // 登录这一族页面（/auth/）一律画成弹窗，不管登录着没有：登录着的人也会打开找回、设定密码，
+  // 登录这一族页面（/auth/）一律用登录的外框，不管登录着没有：登录着的人也会打开找回、设定密码，
   // 而且那时手里的登录可能已经失效 —— ⛔ 不能为了画外框去取资料，一失效就把人从这一页带走。
   const path = (await headers()).get("x-pathname") ?? "";
   const signedIn = !path.startsWith("/auth/") && Boolean(await readAccessToken());
@@ -48,16 +51,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} data-theme={theme} className={`${geist.variable} ${bricolage.variable} ${geistMono.variable}`}>
       <body className="min-h-screen overflow-x-clip">
+        <Suspense><PageProgress /></Suspense>
         <NextIntlClientProvider>
           {signedIn ? (
             <AppFrame theme={theme} {...await loadFrame()}>{children}</AppFrame>
           ) : (
-            // 未登录：背后垫一张应用外壳（只是画，inert），登录页作为弹窗叠在上面
-            <div className="relative min-h-screen">
-              <div className="fixed inset-0 overflow-hidden"><GuestShell /></div>
-              <div className="fixed inset-0 bg-black/35 backdrop-blur-[1.5px]" />
-              <main className="relative z-10 flex min-h-screen items-start justify-center px-4 py-10 md:items-center md:py-12">{children}</main>
-            </div>
+            <Gate locale={locale as Locale} returnTo={path}>{children}</Gate>
           )}
         </NextIntlClientProvider>
       </body>

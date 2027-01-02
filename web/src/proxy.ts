@@ -69,7 +69,7 @@ export async function proxy(req: NextRequest) {
 }
 
 /** 只给没登录的人看的：登录着的直接送走。找回、设定密码两页不在内 —— 登录着的人可能是替别的账号来的。 */
-const GUEST_PAGES = new Set(["/auth/login", "/auth/login/password", "/auth/register"]);
+const GUEST_PAGES = new Set(["/auth/login", "/auth/register"]);
 
 /**
  * 墙外的地址（/auth/ 之外）。登录页本身要能换语言（看不懂中文的人正是在那一页被挡住的），
