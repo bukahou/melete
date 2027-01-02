@@ -77,13 +77,17 @@ const dueExpr = `EXISTS (SELECT 1 FROM card c
 const dueOrderExpr = `(SELECT c.due FROM card c
 	WHERE c.user_id = ? AND c.question_id = q.id)`
 
+// canonicalTag 一个标签现在算哪个：并进别的考点的（另一个叫法）指到那一个，其余是它自己。
+const canonicalTag = "COALESCE(t0.merged_into, t0.id)"
+
 // buildFilter 拼出 WHERE 子句与参数。
-// 多个标签取**交集**（同时命中全部标签）：在子查询里按题目分组计数。
+// 多个标签取**交集**（同时命中全部标签）：一个标签一个 EXISTS。
 //
-// ⚠️ 交集 ⛔ 不得改回「外层 JOIN question_tag + GROUP BY q.id HAVING」：外层一旦 GROUP BY，
+// ⚠️ 交集 ⛔ 不得改成「外层 JOIN question_tag + GROUP BY q.id HAVING」：外层一旦 GROUP BY，
 // SELECT 里每一列都要能由 q.id 推出。TiDB 推不过 LEFT JOIN question_i18n（qi.stem），
-// only_full_group_by 下整条查询报错（2026-10-21：点题目底部的标签 → 页面 500）。
-// 分组关进子查询，外层就没有 GROUP BY，列表 / 计数 / id 集合三条查询共用同一个 WHERE。
+// only_full_group_by 下整条查询报错。列表 / 计数 / id 集合三条查询共用同一个 WHERE，都不带分组。
+//
+// 标签 id 可能是并进别的考点之前的那个（旧地址、客户端存着的出处），都先换成现在的（canonicalTag）。
 func buildFilter(bankID int64, f ListFilter) (where string, args []any) {
 	conds := []string{"q.bank_id = ?"}
 	args = append(args, bankID)
@@ -91,12 +95,9 @@ func buildFilter(bankID int64, f ListFilter) (where string, args []any) {
 		conds = append(conds, currency.Counted("q"))
 	}
 
-	if len(f.TagIDs) > 0 {
-		conds = append(conds, "q.id IN (SELECT qt.question_id FROM question_tag qt WHERE qt.tag_id IN (?"+
-			strings.Repeat(",?", len(f.TagIDs)-1)+fmt.Sprintf(") GROUP BY qt.question_id HAVING COUNT(DISTINCT qt.tag_id) = %d)", len(f.TagIDs)))
-		for _, id := range f.TagIDs {
-			args = append(args, id)
-		}
+	for _, id := range f.TagIDs {
+		conds = append(conds, "EXISTS (SELECT 1 FROM question_tag qt WHERE qt.question_id = q.id AND qt.tag_id IN (SELECT "+canonicalTag+" FROM tag t0 WHERE t0.id = ?))")
+		args = append(args, id)
 	}
 	if f.OnlyContested {
 		conds = append(conds, contestedExpr)
@@ -121,8 +122,8 @@ func buildFilter(bankID int64, f ListFilter) (where string, args []any) {
 			continue
 		}
 		// 并集用 EXISTS 而不是 JOIN：JOIN 会让命中两个标签的题出现两次，分页与计数都会错。
-		conds = append(conds, "EXISTS (SELECT 1 FROM question_tag qa WHERE qa.question_id = q.id AND qa.tag_id IN (?"+
-			strings.Repeat(",?", len(anyOf)-1)+"))")
+		conds = append(conds, "EXISTS (SELECT 1 FROM question_tag qa WHERE qa.question_id = q.id AND qa.tag_id IN (SELECT "+canonicalTag+" FROM tag t0 WHERE t0.id IN (?"+
+			strings.Repeat(",?", len(anyOf)-1)+")))")
 		for _, id := range anyOf {
 			args = append(args, id)
 		}

@@ -92,7 +92,14 @@ type TagRef struct {
 	Type  string         `db:"type"`
 	Value string         `db:"value"`
 	I18n  sql.NullString `db:"i18n"`
+	// MergedInto 并进了哪个标签（同一样东西的另一个叫法）；没有并时为空。只有取全部标签的地方才读
+	MergedInto sql.NullInt64 `db:"merged_into"`
 }
+
+// currentTag 按 id 找标签；已经并进别的考点的，找到的是那一个。
+const currentTag = `
+	SELECT t.id, t.type, t.value, t.i18n FROM tag t
+	WHERE t.id = (SELECT COALESCE(merged_into, id) FROM tag WHERE id = ?)`
 
 // drillContext 与 API 契约 DrillContext 同形；这里解码 attempt.context 列。
 type drillContext struct {
@@ -307,7 +314,7 @@ func (s *service) fillFocusSize(ctx context.Context, accountID userid.UserID, ba
 			return nil
 		}
 		var t TagRef
-		if err := s.db.GetContext(ctx, &t, `SELECT id, type, value, i18n FROM tag WHERE id = ?`, *f.TagID); err != nil {
+		if err := s.db.GetContext(ctx, &t, currentTag, *f.TagID); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil // 标签已被重跑富化清掉：专项仍显示，但没有名字与规模
 			}
@@ -319,7 +326,7 @@ func (s *service) fillFocusSize(ctx context.Context, accountID userid.UserID, ba
 			SELECT COUNT(*),
 			       SUM(EXISTS (SELECT 1 FROM attempt a WHERE a.user_id = ? AND a.question_id = q.id))
 			FROM question_tag qt JOIN question q ON q.id = qt.question_id
-			WHERE qt.tag_id = ? AND q.bank_id = ? AND `+currency.Counted("q"), accountID, *f.TagID, bankID).Scan(&f.Total, &done)
+			WHERE qt.tag_id = ? AND q.bank_id = ? AND `+currency.Counted("q"), accountID, t.ID, bankID).Scan(&f.Total, &done)
 		if err != nil {
 			return fmt.Errorf("统计专项规模: %w", err)
 		}

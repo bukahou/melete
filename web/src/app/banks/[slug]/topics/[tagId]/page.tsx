@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Play } from "lucide-react";
 import { HeroFrame } from "@/components/cover/HeroFrame";
@@ -37,6 +37,7 @@ export default async function TopicPage({ params, searchParams }: {
   const [t, practice, locale, bank, data] = await Promise.all([
     getTranslations("topic"), getTranslations("practice"), getLocale(), orNotFound(getBank(slug)), orNotFound(getTopic(slug, tagId)),
   ]);
+  if (!data.topic.tagIds.includes(Number(tagId))) redirect(topicHref(slug, data.topic)); // 并进别的考点了：换成现在的地址
   const { topic, summary, groupName, next, wrong, siblings } = data;
   // 要练的那批题：全部的，或只有精选 —— 接口给的 next 是哪一种，格子与题目就是哪一种
   const featuredOnly = next.context.featuredOnly ?? false;

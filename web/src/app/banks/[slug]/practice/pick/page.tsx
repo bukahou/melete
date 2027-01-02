@@ -43,7 +43,7 @@ export default async function PickPage({ params, searchParams }: {
     <PracticePage bank={bank} way="pick" pool={pool}>
       <PickBrowser slug={slug} featuredOnly={pool.featuredOnly} initial={initial.toString()} statuses={STATUSES.map((s) => ({ value: s, label: dash(`status_${s}`) }))}
                    facets={{
-                     topics: { title: topic, any: t("pickTopic", { topic }), options: topicTags.map((x) => ({ value: String(x.id), label: x.name, count: count(x) })) },
+                     topics: { title: topic, any: t("pickTopic", { topic }), options: topicTags.map((x) => ({ value: String(x.id), label: x.name, count: count(x), aliases: x.aliases })) },
                      domains: { title: domain, any: t("pickDomain", { domain }), options: domains },
                      range: { title: t("pickRangeTitle"), any: t("pickRange"), options: ranges },
                    }} />

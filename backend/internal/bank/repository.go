@@ -100,5 +100,22 @@ func (r *mysqlRepository) ListTags(ctx context.Context, bankID int64, tagType st
 	if err := r.db.SelectContext(ctx, &tags, query, args...); err != nil {
 		return nil, fmt.Errorf("查询题库 %d 的标签: %w", bankID, err)
 	}
+	var aliases []struct {
+		Of   int64  `db:"merged_into"`
+		Name string `db:"value"`
+	}
+	if err := r.db.SelectContext(ctx, &aliases, `
+		SELECT merged_into, value FROM tag WHERE bank_id = ? AND merged_into IS NOT NULL ORDER BY value`, bankID); err != nil {
+		return nil, fmt.Errorf("查询题库 %d 标签的别名: %w", bankID, err)
+	}
+	at := make(map[int64]int, len(tags))
+	for i, t := range tags {
+		at[t.ID] = i
+	}
+	for _, a := range aliases {
+		if i, ok := at[a.Of]; ok {
+			tags[i].Aliases = append(tags[i].Aliases, a.Name)
+		}
+	}
 	return tags, nil
 }

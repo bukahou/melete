@@ -362,6 +362,82 @@ func TestTopicPageFollowsThePool(t *testing.T) {
 	}
 }
 
+// 两个叫法并成一个考点：拿旧的 id 来，取题、考点页、首页接着做都落到现在那一个；标签列表里只有规范名，带着别的叫法。
+func TestMergedTopicIsFoundByItsOldID(t *testing.T) {
+	db := openTestDB(t)
+	srv := newIntegrationServer(db)
+	b := newCurrencyBank(t, db, "merged-topic")
+	ctx := httplocale.WithLocale(contextAs(t, b.me), "zh")
+	res, err := db.Exec(`INSERT INTO tag (bank_id, type, value, merged_into) SELECT bank_id, 'topic', '乙的旧名', id FROM tag WHERE id = ?`, b.tags["乙"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := b.tags["乙"]
+	numbers := func(p api.ListQuestionsParams) string {
+		t.Helper()
+		resp, err := srv.ListQuestions(ctx, api.ListQuestionsRequestObject{Slug: b.slug, Params: p})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []int
+		for _, q := range resp.(api.ListQuestions200JSONResponse).Items {
+			out = append(out, q.ExternalNo)
+		}
+		return fmt.Sprint(out)
+	}
+	want := numbers(api.ListQuestionsParams{AnyTag: &[]int64{now}})
+	if want != "[3 5 6 7 8 9 10 11 12]" {
+		t.Fatalf("对照：考点乙的题是 %s", want)
+	}
+	for name, p := range map[string]api.ListQuestionsParams{
+		"并集": {AnyTag: &[]int64{old}}, "交集": {Tag: &[]int64{old}}, "两个 id 都给": {Tag: &[]int64{old, now}}, "限定在": {WithinTag: &[]int64{old}},
+	} {
+		if got := numbers(p); got != want {
+			t.Errorf("%s：得到 %s，期望 %s", name, got, want)
+		}
+	}
+	if got := numbers(api.ListQuestionsParams{Tag: &[]int64{now, 1 << 60}}); got != "[]" {
+		t.Errorf("不存在的标签与谁都没有交集：%s", got)
+	}
+
+	// 旧出处里是旧 id，新旧两批是同一批
+	b.attempt(t, db, 5, true, 30, fmt.Sprintf(`{"mode":"domain","tagIds":[%d]}`, old))
+	b.attempt(t, db, 3, true, 60, fmt.Sprintf(`{"mode":"domain","tagIds":[%d]}`, now))
+	page, err := srv.GetTopic(ctx, api.GetTopicRequestObject{Slug: b.slug, TagId: old})
+	if err != nil {
+		t.Fatal(err)
+	}
+	topic, ok := page.(api.GetTopic200JSONResponse)
+	if !ok || topic.Topic.TagIds[0] != now || topic.Next.Offset != 2 {
+		t.Errorf("旧 id 的考点页应是现在那个考点、接着第 3 题：%T %s", page, jsonOf(t, page))
+	}
+	home, err := srv.GetMyHome(ctx, api.GetMyHomeRequestObject{Params: api.GetMyHomeParams{Bank: &b.slug}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sets := home.(api.GetMyHome200JSONResponse).OpenSets
+	if len(sets) != 1 || len(sets[0].Tags) != 1 || sets[0].Tags[0].Name != "乙" || sets[0].Offset != 2 {
+		t.Errorf("首页只该有一批「乙」，接着第 3 题：%s", jsonOf(t, sets))
+	}
+	tags, err := srv.ListBankTags(ctx, api.ListBankTagsRequestObject{Slug: b.slug})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, x := range tags.(api.ListBankTags200JSONResponse) {
+		if x.Type == api.TagTypeTopic {
+			names = append(names, fmt.Sprint(x.Name, deref(x.Aliases)))
+		}
+	}
+	if got := fmt.Sprint(names); !strings.Contains(got, "乙[乙的旧名]") || strings.Count(got, "旧名") != 1 {
+		t.Errorf("标签列表：%s", got)
+	}
+}
+
 // 本人的收藏与上次对错单独取；说了不要的，题目详情里就没有。
 func TestQuestionStateIsServedApart(t *testing.T) {
 	db := openTestDB(t)

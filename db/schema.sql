@@ -161,6 +161,9 @@ CREATE TABLE IF NOT EXISTS tag (
   type    VARCHAR(16)  NOT NULL,      -- domain | topic | concept（角色；显示名在 bank.meta.tagTypes）
   value   VARCHAR(128) NOT NULL,      -- 'domain-3' | 'S3' | 'cache-cdn'
   i18n    JSON,                       -- {"zh":"高性能架构","ja":"高パフォーマンス設計"}
+  -- 同一样东西的另一个叫法：指着规范名的那个标签（同题库）。题只挂在规范名上；
+  -- 这一行留着，旧地址与旧的作答出处靠它找到现在的考点，检索也认得。NULL = 就是规范名
+  merged_into BIGINT,
   PRIMARY KEY (id),
   UNIQUE KEY uk_tag (bank_id, type, value),
   KEY idx_tag_type (type)

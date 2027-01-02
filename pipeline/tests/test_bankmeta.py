@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core"))
 
-from bankmeta import SUMMARY_LOCALES, bank_meta, cover_seed, spec_topics  # noqa: E402
+from bankmeta import SUMMARY_LOCALES, bank_meta, cover_seed, spec_topics, topic_aliases, use_canonical_topics  # noqa: E402
 
 
 class BankMetaTest(unittest.TestCase):
@@ -55,10 +55,6 @@ class BankMetaTest(unittest.TestCase):
             "B": {"motif": "fan", "hue": 48, "seed": 9},
         })
 
-    def test_another_name_for_the_same_thing_shares_the_cover(self):
-        covers = bank_meta(self.covers({"A": "drum", "B": {"same_as": "A"}}), self.spec_dir)["topicCovers"]
-        self.assertEqual(covers["B"], covers["A"])
-
     def test_topic_without_cover_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "没有封面.*B"):
             bank_meta(self.covers({"A": "drum"}), self.spec_dir)
@@ -66,11 +62,6 @@ class BankMetaTest(unittest.TestCase):
     def test_cover_of_unknown_topic_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "没有的考点.*Bb"):
             bank_meta(self.covers({"A": "drum", "B": "fan", "Bb": "city"}), self.spec_dir)
-
-    def test_same_as_must_point_to_a_drawn_cover(self):
-        for target in ("C", "B"):
-            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "same_as"):
-                bank_meta(self.covers({"A": "drum", "B": {"same_as": target}}), self.spec_dir)
 
     def test_seed_depends_only_on_the_name(self):
         self.assertEqual(cover_seed("A"), 7 * 31 + ord("A"))
@@ -80,11 +71,21 @@ class BankMetaTest(unittest.TestCase):
         (self.spec_dir / "summaries.json").write_text(json.dumps({"topics": texts}), encoding="utf-8")
         return {**self.families({"families": [{"name": {"zh": "甲"}, "topics": ["A", "B"]}]}), "topic_summaries": "summaries.json"}
 
-    def test_summary_of_the_same_thing_under_another_name(self):
+    def test_summaries_are_passed_through(self):
         text = {"zh": "一句话", "ja": "ひとこと"}
-        meta = bank_meta(self.summaries({"A": text, "B": {"same_as": "A"}}), self.spec_dir)
-        self.assertEqual(meta["topicSummaries"], {"A": text, "B": text})
+        self.assertEqual(bank_meta(self.summaries({"A": text, "B": text}), self.spec_dir)["topicSummaries"], {"A": text, "B": text})
         self.assertIsNone(bank_meta({}, self.spec_dir)["topicSummaries"])
+
+    def aliases(self, names: dict) -> dict:
+        (self.spec_dir / "aliases.json").write_text(json.dumps({"aliases": names}), encoding="utf-8")
+        return {**self.families({"families": [{"name": {"zh": "甲"}, "topics": ["A", "B"]}]}), "topic_aliases": "aliases.json"}
+
+    def test_aliases_point_to_declared_topics(self):
+        self.assertEqual(topic_aliases(self.aliases({"Aa": "A"}), self.spec_dir), {"Aa": "A"})
+        self.assertEqual(topic_aliases({}, self.spec_dir), {})
+        for reason, names in {"没有声明过.*C": {"Aa": "C"}, "既是别名又是考点.*B": {"B": "A"}}.items():
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                topic_aliases(self.aliases(names), self.spec_dir)
 
     def test_incomplete_summaries_are_rejected(self):
         text = {"zh": "一句话", "ja": "ひとこと"}
@@ -92,10 +93,19 @@ class BankMetaTest(unittest.TestCase):
             "没有说明.*B": {"A": text},
             "没有的考点.*Bb": {"A": text, "B": text, "Bb": text},
             "缺.*ja.*B": {"A": text, "B": {"zh": "一句话", "ja": " "}},
-            "same_as.*B": {"A": text, "B": {"same_as": "C"}},
         }.items():
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                 bank_meta(self.summaries(texts), self.spec_dir)
+
+
+class CanonicalTopicsTest(unittest.TestCase):
+    """题上考点的别名换成规范名。"""
+
+    def test_replaced_in_place_without_repeats(self):
+        qs = [{"no": 1, "enrichment": {"services": ["丙", "甲的别名", "甲", "乙"]}}, {"no": 2, "enrichment": {"services": ["甲的别名"]}},
+              {"no": 3, "enrichment": {"services": ["乙"]}}, {"no": 4}]
+        self.assertEqual(use_canonical_topics(qs, {"甲的别名": "甲", "没人用的": "乙"}, "services"), {"甲的别名": 2})
+        self.assertEqual([(q.get("enrichment") or {}).get("services") for q in qs], [["丙", "甲", "乙"], ["甲"], ["乙"], None])
 
 
 class RealSpecsTest(unittest.TestCase):
@@ -108,6 +118,7 @@ class RealSpecsTest(unittest.TestCase):
             with self.subTest(bank=path.parent.name):
                 meta = bank_meta(json.loads(path.read_text(encoding="utf-8")), path.parent)
                 self.assertTrue(meta["shortName"])
+                topic_aliases(json.loads(path.read_text(encoding="utf-8")), path.parent)  # 别名都指着声明过的考点
                 self.assertTrue(meta["topicFamilies"] or meta["topicTree"])
                 for lang in ("zh", "ja"):
                     self.assertTrue(meta["tagTypes"]["domain"]["label"].get(lang), lang)

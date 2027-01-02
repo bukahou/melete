@@ -2935,6 +2935,9 @@ type StudySession struct {
 // localized 为 false 表示 name 不是请求的语言，界面要标出来。
 // 没有多语言名字的标签（服务名等）name 就是 value，localized 为 true。
 type Tag struct {
+	// Aliases 同一样东西的别的叫法，按名字检索时也要认。只在题库的标签列表里给，没有就缺省
+	Aliases *[]string `json:"aliases,omitempty"`
+
 	// Cover 考点的封面。只有考点有，题库没给时缺省。
 	// 只在 /banks/{slug}/tags、题目详情、/me/home 的 openSets 里给，别处的标签不带。
 	Cover *TopicCover `json:"cover,omitempty"`

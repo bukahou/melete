@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-export type FilterOption = { value: string; label: string; count?: number; children?: FilterOption[] };
+export type FilterOption = { value: string; label: string; count?: number; /** 别的叫法，检索时也认 */ aliases?: string[]; children?: FilterOption[] };
 
 /** 选项多过这么多就给一个检索框。 */
 const SEARCH_FROM = 16;
@@ -23,7 +23,7 @@ export function FilterDialog({ title, summary, options, selected, multiple, onTo
   useEffect(() => dialog.current?.showModal(), []);
 
   const needle = find.trim().toLowerCase();
-  const shown = needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
+  const shown = needle ? options.filter((o) => [o.label, ...(o.aliases ?? [])].some((name) => name.toLowerCase().includes(needle))) : options;
   const row = (o: FilterOption, nested: boolean) => (
     <label key={o.value} className={nested ? "nested" : undefined}>
       <input type={multiple ? "checkbox" : "radio"} name="filter" className="sr-only" checked={selected.includes(o.value)} onChange={() => onToggle(o.value)} />

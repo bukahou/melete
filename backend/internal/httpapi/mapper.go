@@ -162,6 +162,9 @@ func toAPIBankTag(t bank.Tag, locale string) api.Tag {
 	count := t.QuestionCount
 	out := toAPITag(t.ID, t.Type, t.Value, t.I18n, locale)
 	out.QuestionCount = &count
+	if len(t.Aliases) > 0 {
+		out.Aliases = &t.Aliases
+	}
 	return out
 }
 

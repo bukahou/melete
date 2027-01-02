@@ -209,6 +209,10 @@ describe("考点页", () => {
     api.listQuestions.mockResolvedValue({ total: 20, items: [{ id: 1, externalNo: 31, stem: "题干", tagIds: [5], lastCorrect: true, bookmarked: false }] });
   });
 
+  it("并进别的考点之前的旧地址：换成现在那个考点的", async () => {
+    await expect(page({}, "99")).rejects.toThrow("去 /banks/demo/topics/5");
+  });
+
   it("只练精选：格子与题目只有精选的那几道，位置是精选里的；大图上做得怎样仍按全部", async () => {
     api.getTopic.mockResolvedValue(data({ featuredCount: 3, practiceMarks: "yx-", next: { kind: "resume", context: { ...own, featuredOnly: true }, offset: 2 } }));
     const { text, html, links } = await page();

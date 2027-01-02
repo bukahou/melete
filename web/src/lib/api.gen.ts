@@ -2964,6 +2964,8 @@ export interface components {
             };
             /** @description 挂在该标签下的题数 */
             questionCount?: number;
+            /** @description 同一样东西的别的叫法，按名字检索时也要认。只在题库的标签列表里给，没有就缺省 */
+            aliases?: string[];
             /**
              * @description 考点的封面。只有考点有，题库没给时缺省。
              *     只在 /banks/{slug}/tags、题目详情、/me/home 的 openSets 里给，别处的标签不带。

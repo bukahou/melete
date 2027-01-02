@@ -1,0 +1,25 @@
+{
+  "_doc": "同一样东西的另一个叫法 → 规范名。两个 AWS 题库共用。load.py 导入时把题上的别名换成规范名（同一题两个都有的只留一个）；别名留在标签表里指着规范名，旧地址、旧的作答出处和检索都认得。⛔ 只写真是同一个东西的：名字像的（Application Auto Scaling 与 Auto Scaling，VPN 与 Site-to-Site VPN，Directory Service 与 Managed Microsoft AD）不算。大类、封面、说明里只写规范名。",
+  "aliases": {
+    "Certificate Manager": "ACM",
+    "Application Load Balancer": "ALB",
+    "MQ": "Amazon MQ",
+    "EC2 Auto Scaling": "Auto Scaling",
+    "AWS Backup": "Backup",
+    "AWS Batch": "Batch",
+    "AWS Budgets": "Budgets",
+    "Amazon Connect": "Connect",
+    "Database Migration Service": "DMS",
+    "Elastic Load Balancing": "ELB",
+    "GWLB": "Gateway Load Balancer",
+    "SSO": "IAM Identity Center",
+    "Data Firehose": "Kinesis Data Firehose",
+    "NAT": "NAT Gateway",
+    "Network Load Balancer": "NLB",
+    "OpenSearch": "OpenSearch Service",
+    "AWS Private CA": "Private CA",
+    "RAM": "Resource Access Manager",
+    "SCT": "Schema Conversion Tool",
+    "S3 Storage Lens": "Storage Lens"
+  }
+}

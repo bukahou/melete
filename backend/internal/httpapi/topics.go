@@ -13,6 +13,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/glossary"
 	"github.com/bukahou/melete/backend/internal/httplocale"
 	"github.com/bukahou/melete/backend/internal/localize"
+	"github.com/bukahou/melete/backend/internal/study"
 	"github.com/bukahou/melete/backend/internal/topicmap"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
@@ -80,7 +81,8 @@ func (s *Server) GetTopic(ctx context.Context, req api.GetTopicRequestObject) (a
 	if err != nil {
 		return nil, s.fail("GetTopic.map", err)
 	}
-	cell, section, ok := m.Topic(req.TagId)
+	tagID := m.CurrentTag(req.TagId)
+	cell, section, ok := m.Topic(tagID)
 	if !ok {
 		return api.GetTopic404JSONResponse{NotFoundJSONResponse: notFound("考点不存在")}, nil
 	}
@@ -88,7 +90,7 @@ func (s *Server) GetTopic(ctx context.Context, req api.GetTopicRequestObject) (a
 	if err != nil {
 		return nil, s.fail("GetTopic.pool", err)
 	}
-	next, err := s.nextInTopic(ctx, accountID, b, cell, pool)
+	next, err := s.nextInTopic(ctx, accountID, b, m, cell, pool)
 	if err != nil {
 		return nil, s.fail("GetTopic.next", err)
 	}
@@ -99,7 +101,7 @@ func (s *Server) GetTopic(ctx context.Context, req api.GetTopicRequestObject) (a
 	locale, rest := httplocale.RequestLocale(ctx), restTopics.in(ctx)
 	narrowed, marks := pool.forTopic(cell)
 	subset := func(mark rune, status api.DrillContextStatus) api.TopicSet {
-		c, _ := narrowed.apply(topicSubset(req.TagId, status))
+		c, _ := narrowed.apply(topicSubset(tagID, status))
 		return api.TopicSet{Count: strings.Count(marks, string(mark)), Context: c}
 	}
 	out := api.TopicPage{
@@ -109,7 +111,7 @@ func (s *Server) GetTopic(ctx context.Context, req api.GetTopicRequestObject) (a
 		Next:         next,
 		Wrong:        subset(topicmap.MarkWrong, api.DrillContextStatusWrong),
 		Unseen:       subset(topicmap.MarkUnseen, api.DrillContextStatusUnseen),
-		Siblings:     toAPICells(m.Siblings(req.TagId), rest, locale),
+		Siblings:     toAPICells(m.Siblings(tagID), rest, locale),
 		Terms:        toAPITopicTerms(terms, locale),
 		TermCount:    len(terms),
 	}
@@ -135,7 +137,7 @@ func (s *Server) GetTopic(ctx context.Context, req api.GetTopicRequestObject) (a
 // 没按考点练过、或者上次已经走到最后一题的，从第一道没做过的开始；全做过了就从头再来。
 //
 // 只练精选时，位置按这个考点的精选算；之前在全部的题里练的那一批，接着做时也换成精选里的位置。
-func (s *Server) nextInTopic(ctx context.Context, accountID userid.UserID, b *bank.Bank, cell topicmap.Cell, pool practicePool) (api.TopicNext, error) {
+func (s *Server) nextInTopic(ctx context.Context, accountID userid.UserID, b *bank.Bank, m *study.TopicMap, cell topicmap.Cell, pool practicePool) (api.TopicNext, error) {
 	pool, marks := pool.forTopic(cell)
 	whole, _ := pool.apply(wholeTopic(cell.Tags[0].ID))
 	if strings.Count(marks, string(topicmap.MarkUnseen)) == len(marks) {
@@ -151,11 +153,7 @@ func (s *Server) nextInTopic(ctx context.Context, accountID userid.UserID, b *ba
 		return api.TopicNext{}, err
 	}
 	for _, r := range recent {
-		var c api.DrillContext
-		if json.Unmarshal([]byte(r.Context), &c) != nil {
-			continue
-		}
-		c, ok := pool.apply(c)
+		c, ok := currentContext(r.Context, m, pool)
 		if !ok {
 			continue
 		}

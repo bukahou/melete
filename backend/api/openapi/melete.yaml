@@ -1122,6 +1122,7 @@ paths:
     get:
       tags: [study]
       summary: 一个考点的页面要的全部内容
+      # 考点并过的：拿旧 id 来照样给，topic.tagIds 是现在的那个，客户端据此换成新地址
       description: |
         名字、说明、封面、做得怎样、每道题上次对错、从哪里接着做、同类的其他考点、这里的术语，一次给齐。
         不是这个题库的考点、或名下一道题都没有：404。
@@ -3417,6 +3418,10 @@ components:
           description: 各语言的名字（原始数据）。显示请用 name
           additionalProperties: { type: string }
         questionCount: { type: integer, description: 挂在该标签下的题数 }
+        aliases:
+          type: array
+          items: { type: string }
+          description: 同一样东西的别的叫法，按名字检索时也要认。只在题库的标签列表里给，没有就缺省
         cover:
           allOf: [{ $ref: "#/components/schemas/TopicCover" }]
           description: |

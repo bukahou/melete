@@ -25,7 +25,7 @@ try:
 except ImportError:
     sys.exit("✗ 需要 mysql-connector-python：pip install mysql-connector-python")
 
-from bankmeta import bank_meta
+from bankmeta import bank_meta, topic_aliases, topic_field_of, use_canonical_topics
 from currency import Currency, CurrencyError, load_currency
 from lessons import Lessons, LessonsError, load_lessons
 from paths import REPO, bank_dir, rel  # 路径解析的唯一归属地, 见该模块 docstring
@@ -333,7 +333,7 @@ class Loader:
     # ---- tag ----
     def upsert_tags(self, bank_id: int, qs: list, spec: dict) -> dict:
         """domain / service 是题库私有（bank_id=本题库），concept 全局共享（bank_id=0）。"""
-        topic_field = spec.get("tag_types", {}).get("topic", {}).get("enrichment_field", "topics")
+        topic_field = topic_field_of(spec)
         wanted: set[tuple[int, str, str]] = set()
         for q in qs:
             e = q.get("enrichment")
@@ -367,6 +367,23 @@ class Loader:
 
         self.cur.execute("SELECT bank_id, type, value, id FROM tag WHERE bank_id IN (0,%s)", (bank_id,))
         return {(b, t, v): i for b, t, v, i in self.cur.fetchall()}
+
+    def sync_topic_aliases(self, bank_id: int, aliases: dict[str, str]) -> int:
+        """
+        别的叫法留在标签表里，merged_into 指着规范名的那个标签：旧地址、旧的作答出处靠它找到现在的考点，检索也认得。
+        规范名在这个题库里没有题的不留。返回留了几个。
+        """
+        self.cur.execute("SELECT value, id FROM tag WHERE bank_id = %s AND type = 'topic'", (bank_id,))
+        ids = dict(self.cur.fetchall())
+        rows = [(bank_id, "topic", alias, ids[name]) for alias, name in sorted(aliases.items()) if name in ids]
+        self._exec("""INSERT INTO tag (bank_id, type, value, merged_into) VALUES (%s,%s,%s,%s)
+                      ON DUPLICATE KEY UPDATE merged_into=VALUES(merged_into)""", rows)
+        # 不再是别名的改回普通标签
+        kept = [r[2] for r in rows]
+        self.cur.execute("UPDATE tag SET merged_into = NULL WHERE bank_id = %s AND merged_into IS NOT NULL"
+                         + (f" AND value NOT IN ({','.join(['%s'] * len(kept))})" if kept else ""), (bank_id, *kept))
+        self.conn.commit()
+        return len(rows)
 
     def link_question_tags(self, bank_id: int, qmap: dict, qs: list, tmap: dict, topic_field: str) -> int:
         """标签关联先删后插 —— 重跑富化时标签可能变少，纯 upsert 无法清理旧关联。"""
@@ -620,6 +637,10 @@ def main() -> None:
 
     doc = json.loads(src.read_text(encoding="utf-8"))
     qs = doc["questions"]
+    aliases = topic_aliases(spec, spec_path.parent)
+    renamed_topics = use_canonical_topics(qs, aliases, topic_field_of(spec))
+    if renamed_topics:
+        print(f"✓ 考点合并  {len(renamed_topics)} 个别名并进规范名：" + "，".join(f"{a} → {aliases[a]}（{n} 题）" for a, n in sorted(renamed_topics.items())))
     # 点评译文的指纹按素材原文算（与 notes_i18n 一致），所以要在题面整理改动 qs 之前取
     raw_fp = {q["no"]: fingerprint(q) for q in qs}
 
@@ -770,7 +791,8 @@ def main() -> None:
         n_i18n[tr_locale] = (a, b, c, tr_doc.get("complete", True))
 
     tmap = ld.upsert_tags(bank_id, qs, spec)
-    topic_field = spec.get("tag_types", {}).get("topic", {}).get("enrichment_field", "topics")
+    n_aliases = ld.sync_topic_aliases(bank_id, aliases)
+    topic_field = topic_field_of(spec)
     n_qt = ld.link_question_tags(bank_id, qmap, qs, tmap, topic_field)
     n_marks = ld.sync_currency(bank_id, qmap, currency)
     n_lesson_questions = ld.sync_lessons(bank_id, qmap, lessons)

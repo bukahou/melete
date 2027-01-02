@@ -18,8 +18,18 @@ import (
 type TopicMap struct {
 	BankSlug string
 	topicmap.Map
-	// Tags 是题库的全部考点与考纲域标签
+	// Tags 是题库的全部考点与考纲域标签，含并进别的考点的
 	Tags []TagRef
+}
+
+// CurrentTag 是一个标签现在算哪个：并进别的考点的给那一个，其余（含不认得的）原样。
+func (m *TopicMap) CurrentTag(id int64) int64 {
+	for _, t := range m.Tags {
+		if t.ID == id && t.MergedInto.Valid {
+			return t.MergedInto.Int64
+		}
+	}
+	return id
 }
 
 // LoadTopicMap 取一个题库的全部题目（上次对错与挂着的标签），交给 topicmap 整理。
@@ -60,7 +70,7 @@ func (s *service) LoadTopicMap(ctx context.Context, accountID userid.UserID, slu
 func (s *service) loadMapTags(ctx context.Context, bankID int64) ([]TagRef, error) {
 	var rows []TagRef
 	err := s.db.SelectContext(ctx, &rows, `
-		SELECT id, type, value, i18n FROM tag
+		SELECT id, type, value, i18n, merged_into FROM tag
 		WHERE bank_id = ? AND type IN ('domain', 'topic') ORDER BY id`, bankID)
 	if err != nil {
 		return nil, fmt.Errorf("查询题库 %d 的标签: %w", bankID, err)
@@ -70,6 +80,9 @@ func (s *service) loadMapTags(ctx context.Context, bankID int64) ([]TagRef, erro
 
 func mapTags(rows []TagRef) (topics, domains []topicmap.Tag) {
 	for _, r := range rows {
+		if r.MergedInto.Valid { // 题都挂在规范名上
+			continue
+		}
 		tag := topicmap.Tag{ID: r.ID, Value: r.Value}
 		if r.I18n.Valid && json.Unmarshal([]byte(r.I18n.String), &tag.Names) != nil {
 			tag.Names = nil // 名字不是 {语言: 名字}：退回标签的 value，⛔ 不为一个名字让整张图出不来（与其他端点的标签名同一约定）

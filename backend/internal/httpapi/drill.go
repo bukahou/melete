@@ -7,6 +7,7 @@ import (
 	"github.com/bukahou/melete/backend/internal/api"
 	"github.com/bukahou/melete/backend/internal/httpauth"
 	"github.com/bukahou/melete/backend/internal/question"
+	"github.com/bukahou/melete/backend/internal/study"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -172,4 +173,22 @@ func accountOf(ctx context.Context) userid.UserID {
 		return userid.UserID(id)
 	}
 	return ""
+}
+
+// currentContext 把作答时记下的出处换成现在的说法：并过的考点换成现在那一个，再照练全部还是只练精选改。
+// 认不出、或现在用不了的为 false。
+func currentContext(raw string, m *study.TopicMap, pool practicePool) (api.DrillContext, bool) {
+	var c api.DrillContext
+	if json.Unmarshal([]byte(raw), &c) != nil {
+		return c, false
+	}
+	if c.TagId != nil {
+		c.TagId = new(m.CurrentTag(*c.TagId))
+	}
+	for _, ids := range []*[]int64{c.TagIds, c.WithinTagIds} {
+		for i := range deref(ids) {
+			(*ids)[i] = m.CurrentTag((*ids)[i])
+		}
+	}
+	return pool.apply(c)
 }

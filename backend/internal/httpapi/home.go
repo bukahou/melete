@@ -48,7 +48,7 @@ func (s *Server) GetMyHome(ctx context.Context, req api.GetMyHomeRequestObject) 
 	if err != nil {
 		return nil, s.fail("GetMyHome.pool", err)
 	}
-	sets, err := s.loadOpenSets(ctx, accountID, slug, pool)
+	sets, err := s.loadOpenSets(ctx, accountID, m, pool)
 	if err != nil {
 		return nil, s.fail("GetMyHome.sets", err)
 	}
@@ -70,12 +70,12 @@ type openSet struct {
 // loadOpenSets 从最近练过的几批题里找出还没做完的。重建不出集合的出处跳过，规则同 loadCursor。
 //
 // 出处按现在练全部还是只练精选改过，位置与题数跟着改过的算：同一批题换个范围接着做，⛔ 不是两批。
-func (s *Server) loadOpenSets(ctx context.Context, accountID userid.UserID, slug string, pool practicePool) ([]openSet, error) {
-	recent, err := s.studies.LoadPracticedSets(ctx, accountID, slug, homeSetScan)
+func (s *Server) loadOpenSets(ctx context.Context, accountID userid.UserID, m *study.TopicMap, pool practicePool) ([]openSet, error) {
+	recent, err := s.studies.LoadPracticedSets(ctx, accountID, m.BankSlug, homeSetScan)
 	if err != nil || len(recent) == 0 {
 		return nil, err
 	}
-	b, err := s.banks.FindBank(ctx, slug)
+	b, err := s.banks.FindBank(ctx, m.BankSlug)
 	if err != nil {
 		return nil, err
 	}
@@ -85,11 +85,7 @@ func (s *Server) loadOpenSets(ctx context.Context, accountID userid.UserID, slug
 		if len(out) == homeOpenSets {
 			break
 		}
-		var c api.DrillContext
-		if json.Unmarshal([]byte(r.Context), &c) != nil {
-			continue
-		}
-		c, ok := pool.apply(c)
+		c, ok := currentContext(r.Context, m, pool)
 		if !ok {
 			continue
 		}
@@ -125,7 +121,7 @@ func (s *Server) loadOpenSets(ctx context.Context, accountID userid.UserID, slug
 			set.topicID = d.AnyTag[0]
 		}
 		if d.Term != 0 {
-			if set.termName, err = s.termName(ctx, slug, d.Term); err != nil {
+			if set.termName, err = s.termName(ctx, m.BankSlug, d.Term); err != nil {
 				return nil, err
 			}
 		}

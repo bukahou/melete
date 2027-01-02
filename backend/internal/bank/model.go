@@ -46,4 +46,6 @@ type Tag struct {
 	Value         string  `db:"value"`
 	I18n          *string `db:"i18n"`
 	QuestionCount int     `db:"question_count"`
+	// Aliases 同一样东西的别的叫法，检索时也认
+	Aliases []string `db:"-"`
 }
