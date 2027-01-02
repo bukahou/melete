@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DrillContext } from "./claims";
-import { allTopicsHref, backHref, contextFromSearch, drillHref, isShrinking, listParams, parseVia, pickHref, retiredHref, setBackHref, setHref, topicHref } from "./drillSpec";
+import { allTopicsHref, backHref, contextFromSearch, drillHref, inPool, isShrinking, listParams, parseVia, pickHref, randomStartHref, retiredHref, setBackHref, setHref, topicHref } from "./drillSpec";
 import { pickContextFromForm } from "./pickForm";
 
 /** drillHref 产出的 URL 再解析回来 —— 首页「继续」就是走这一圈。 */
@@ -169,4 +169,44 @@ describe("停用速查里的「就练这些」", () => {
     expect(retiredHref("x")).toBe("/banks/x/practice/retired");
   });
   it("地址里写得不像样的当没写", () => expect(contextFromSearch({ m: "pick", ret: "a/../b" }).retiredItem).toBeUndefined());
+});
+
+describe("按课练与只练精选", () => {
+  const lesson: DrillContext = { mode: "domain", tagIds: [3], lesson: "s3-encryption" };
+  const search = (href: string) => Object.fromEntries(new URL(href, "http://x").searchParams);
+
+  it("写进地址再读回来是同一批题", () => {
+    for (const c of [
+      lesson, { ...lesson, featuredOnly: true },
+      { mode: "year", session: "", noFrom: 1, noTo: 100, featuredOnly: true },
+      { mode: "domain", tagIds: [1, 2], featuredOnly: true },
+      { mode: "random", seed: 7, count: 10, featuredOnly: true },
+      { mode: "pick", status: "wrong", tagIds: [4], featuredOnly: true },
+    ] as DrillContext[]) expect(contextFromSearch(search(drillHref("b", c)))).toEqual(c);
+  });
+
+  it("按课取题时不再用标签；精选与其余条件一起用", () => {
+    expect(listParams(lesson)).toEqual({ lesson: "s3-encryption" });
+    expect(listParams({ ...lesson, featuredOnly: true })).toEqual({ lesson: "s3-encryption", featured: true });
+    expect(listParams({ mode: "pick", status: "wrong", featuredOnly: true })).toMatchObject({ mode: "wrong", featured: true });
+    expect(listParams({ mode: "random", seed: 7, count: 10, featuredOnly: true })).toEqual({ seed: 7, take: 10, featured: true });
+    expect(listParams({ mode: "domain", tagIds: [1] })).not.toHaveProperty("featured");
+  });
+
+  it("术语与停用速查的那几批题是定死的，地址里写了精选也不理", () => {
+    expect(contextFromSearch({ m: "domain", term: "5", f: "1" })).toEqual({ mode: "domain", tagIds: [], termId: 5 });
+    expect(contextFromSearch({ m: "pick", ret: "tape", f: "1" })).toEqual({ mode: "pick", retiredItem: "tape" });
+  });
+
+  it("课的标识认不出就当没有", () => {
+    expect(contextFromSearch({ m: "domain", l: "../x" })).toEqual({ mode: "all" });
+  });
+
+  it("从课里退出来回到那一课；练题页照现在的选择给出处", () => {
+    expect(backHref("b", lesson)).toBe("/banks/b/practice/lesson#s3-encryption");
+    expect(inPool({ mode: "year", noFrom: 1, noTo: 100 }, { featuredOnly: true })).toEqual({ mode: "year", noFrom: 1, noTo: 100, featuredOnly: true });
+    expect(inPool({ mode: "year", noFrom: 1, noTo: 100 }, { featuredOnly: false })).toEqual({ mode: "year", noFrom: 1, noTo: 100 });
+    expect(randomStartHref("b", 10, true)).toBe("/banks/b/practice/random/start?n=10&f=1");
+    expect(randomStartHref("b", 10)).toBe("/banks/b/practice/random/start?n=10");
+  });
 });

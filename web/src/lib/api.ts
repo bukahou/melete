@@ -23,7 +23,7 @@ export type {
 export { voteDistribution, hasDisagreement, DRILL_MODES, parseDrillMode } from "./claims";
 
 import type {
-  BankCurrency,
+  BankCurrency, BankLessons, MyQuestionState, PracticePool,
   Bank, BankDetail, Tag, QuestionDetail, QuestionPage, AttemptResult, DrillMode,
   Progress, TagStat, DrillContext, Home, Overview, Activity, ActivityRange, QuestionStatusSet, TopicCatalog, TopicPage,
   SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUserPage, AdminUserDetail, Lockouts, MailReport, CurrentBank, SetSummary, TermSummary, TermDetail, RandomRound,
@@ -104,7 +104,10 @@ async function get<T>(path: string, revalidate = 60, personalized = false): Prom
 
 export const listBanks = () => get<Bank[]>("/banks");
 export const getBank = (slug: string) => get<BankDetail>(`/banks/${slug}`);
-export const getQuestion = (id: number) => get<QuestionDetail>(`/questions/${id}`, 300);
+/** 题目本身，缓存几分钟。⛔ 不要本人的东西（mine=false）：收藏一点就变，混在缓存里就会显示几分钟前的样子。 */
+export const getQuestion = (id: number) => get<QuestionDetail>(`/questions/${id}?mine=false`, 300);
+/** 这道题我收藏了没有、上次对错。每次现取。 */
+export const getMyQuestionState = (id: number) => get<MyQuestionState>(`/me/questions/${id}`, 0, true);
 /** 用语集目录：内容侧、与用户无关 —— 可以缓存（术语只在重导时变）。 */
 export const listTerms = (slug: string) => get<TermSummary[]>(`/banks/${slug}/terms`, 300);
 export const getTerm = (id: number) => get<TermDetail>(`/terms/${id}`, 300);
@@ -147,13 +150,16 @@ export function listQuestionStatuses(slug: string, opts: ListParams, { withRetir
   return get<QuestionStatusSet>(`/banks/${slug}/questions/status?${q}`, 0, true);
 }
 
+/** 课：考纲域 → 任务 → 课，带着做得怎样与练这一课的出处。没有课的题库是空的。 */
+export const getBankLessons = (slug: string) => get<BankLessons>(`/banks/${slug}/lessons`, 0, true);
+
 /** 停用速查：题库里用到的、已经停用或改了名字的东西。 */
 export const getBankCurrency = (slug: string) => get<BankCurrency>(`/banks/${slug}/currency`, 0, true);
 
 /** 全部考点，按大类分好；各有几个没做过、要补、拿稳。 */
 export const listTopics = (slug: string) => get<TopicCatalog>(`/banks/${slug}/topics`, 0, true);
 /** 一个考点：说明、做得怎样、从哪接着做、同类的其他考点。不认识的考点是 404。 */
-export const getTopic = (slug: string, tagId: string) => get<TopicPage>(`/banks/${slug}/topics/${encodeURIComponent(tagId)}`, 0, true);
+export const getTopic = (slug: string, tagId: string) => get<TopicPage>(`/banks/${slug}/topics/${encodeURIComponent(tagId)}?practicePool=true`, 0, true);
 
 /** ListParams → 查询串。⚠️ 标签参数有三个：tag 要全都命中（旧入口），anyTag 命中一个就行，withinTag 再从中留下命中它的。 */
 function drillQuery(o: ListParams): URLSearchParams {
@@ -171,6 +177,8 @@ function drillQuery(o: ListParams): URLSearchParams {
   if (o.seed != null) q.set("seed", String(o.seed));
   if (o.take) q.set("take", String(o.take));
   if (o.retiredItem) q.set("retiredItem", o.retiredItem);
+  if (o.lesson) q.set("lesson", o.lesson);
+  if (o.featured) q.set("featured", "true");
   return q;
 }
 
@@ -198,16 +206,18 @@ export async function recordAttempt(
 // ---- 个人统计（都是 no-store：因人而异，绝不进共享缓存）----
 
 const bankQuery = (bank?: string) => (bank ? `?bank=${encodeURIComponent(bank)}` : "");
+/** 告诉接口我们认得精选：给的出处按账号现在练全部还是只练精选来。 */
+const poolQuery = (bank?: string) => `${bankQuery(bank)}${bank ? "&" : "?"}practicePool=true`;
 export const getMyProgress = (bank?: string) => get<Progress>(`/me/progress${bankQuery(bank)}`, 0, true);
 /** 首页的一份内容：大图轮换的几项、做到一半的、先补的、知识地图、还没开始的。 */
-export const getMyHome = (bank?: string) => get<Home>(`/me/home${bankQuery(bank)}`, 0, true);
+export const getMyHome = (bank?: string) => get<Home>(`/me/home${poolQuery(bank)}`, 0, true);
 /** 每个标签做得怎样，弱的在前。minAttempts 为 0 时连一道没做过的也在内，排在最后。 */
 export const getMyTagStats = (type: Tag["type"], minAttempts: number, bank?: string) =>
   get<TagStat[]>(`/me/tag-stats?type=${type}&minAttempts=${minAttempts}${bank ? `&bank=${encodeURIComponent(bank)}` : ""}`, 0, true);
 export const getMyActivity = (range: ActivityRange, bank?: string) =>
   get<Activity>(`/me/activity?range=${range}${bank ? `&bank=${encodeURIComponent(bank)}` : ""}`, 0, true);
 /** 最近几轮随机，从新到旧。 */
-export const getMyRandomRounds = (bank: string, limit = 5) => get<RandomRound[]>(`/me/random-rounds${bankQuery(bank)}&limit=${limit}`, 0, true);
+export const getMyRandomRounds = (bank: string, limit = 5) => get<RandomRound[]>(`/me/random-rounds${poolQuery(bank)}&limit=${limit}`, 0, true);
 export const getMyOverview = () => get<Overview>("/me/overview", 0, true);
 
 /** 服务端调用：收藏 / 取消收藏（P9 #20）。两个方向都幂等。 */
@@ -215,6 +225,19 @@ export async function setBookmark(questionId: number, on: boolean): Promise<{ ok
   const res = await fetch(`${BASE}/me/bookmarks/${questionId}`, {
     method: on ? "PUT" : "DELETE",
     headers: await authHeaders(),
+  });
+  return { ok: res.ok, status: res.status };
+}
+
+/** 在这个题库里练全部的题还是只练精选；跟着账号走。 */
+export const getMyPracticePool = (bank: string) => get<PracticePool>(`/me/practice-pool${bankQuery(bank)}`, 0, true);
+
+/** 服务端调用：切换练全部还是只练精选。 */
+export async function chooseMyPracticePool(featuredOnly: boolean): Promise<{ ok: boolean; status: number }> {
+  const res = await fetch(`${BASE}/me/practice-pool`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", ...(await authHeaders()) },
+    body: JSON.stringify({ featuredOnly }),
   });
   return { ok: res.ok, status: res.status };
 }

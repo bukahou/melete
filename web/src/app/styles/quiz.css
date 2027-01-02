@@ -94,6 +94,13 @@ button.option:hover { border-color: var(--color-muted); }
 .dock-skip { display: flex; flex: none; align-items: center; height: 44px; padding: 0 12px; border-radius: 99px; color: var(--color-mid); white-space: nowrap; }
 .quiz-dock .btn { flex: none; }
 
+/* ── 这题属于哪一课：主的一行，沾到的小一号跟在下面 ── */
+.question-lessons { margin-top: 22px; font-size: 14.5px; line-height: 1.7; color: var(--color-muted); }
+.question-lessons a { margin-right: 14px; font-weight: 600; color: var(--color-ink); text-decoration: underline; text-decoration-color: var(--color-rule); text-underline-offset: 4px; }
+.question-lessons a:hover { text-decoration-color: currentColor; }
+.question-lessons p + p { font-size: 13px; }
+.question-lessons p + p a { font-weight: 400; color: var(--color-mid); }
+
 /* 小结与空集合 */
 .quiz-end { max-width: 980px; margin: 0 auto; padding: 40px 37px 80px; }
 .quiz-score { margin: 8px 0 14px; font-size: 104px; line-height: 1; letter-spacing: -.05em; }

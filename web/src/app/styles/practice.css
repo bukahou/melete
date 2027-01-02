@@ -11,6 +11,23 @@
 .topic-card[data-level="4"] .cover-art { opacity: .88; }
 .topic-card[data-level]:is(:hover, :focus-visible) .cover-art { filter: none; opacity: 1; }
 
+/* ── 练精选还是全部 ── */
+.pool-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 24px; }
+.pool-switch + .home-panels { margin-top: 20px; }
+.pool-switch p { font-size: 14px; color: var(--color-muted); }
+
+/* ── 按课练：一个任务一段，一课一行 ── */
+.lesson-task + .lesson-task { margin-top: 30px; }
+.lesson-task h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 4px; font-size: 16px; font-weight: 700; color: var(--color-mid); }
+.lesson-task h3 small { font-size: 13px; font-weight: 400; color: var(--color-muted); }
+.lesson-rows > li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 4px 28px; align-items: center; margin-inline: -12px; padding: 13px 12px; border-radius: 12px; scroll-margin-top: calc(var(--top) + 12px); }
+.lesson-rows > li + li { box-shadow: 0 -1px 0 var(--color-line); }
+.lesson-rows > li:has(a:hover), .lesson-rows > li:target { background: var(--color-sel); }
+.lesson-rows a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.lesson-rows strong { display: block; font-size: 15.5px; font-weight: 600; line-height: 1.45; word-break: auto-phrase; }
+.lesson-rows strong + span { display: block; margin-top: 2px; font-size: 13px; line-height: 1.55; color: var(--color-muted); }
+.lesson-rows small { display: flex; flex-direction: column; font-size: 13.5px; line-height: 1.55; color: var(--color-muted); text-align: right; }
+
 /* ── 停用速查：一样东西一条，左边名字与状态，右边是什么、现在用什么、涉及的题 ── */
 .retired-entry { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--color-line); font-size: 14px; color: var(--color-muted); }
 .retired-entry .text-link { display: inline-flex; align-items: center; gap: 2px; margin-block: 0; }
@@ -147,6 +164,10 @@
   .pick-result { position: static; }
 }
 @media (width < 861px) {
+  .lesson-rows > li { grid-template-columns: minmax(0, 1fr); }
+  .lesson-rows small { flex-direction: row; column-gap: 12px; text-align: left; }
+  .pool-switch .pill { flex: 1 1 auto; justify-content: center; }
+  .pool-switch .pills { width: 100%; }
   .topic-wall { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 11px; }
   .topic-wall .topic-card > small { word-break: auto-phrase; margin-top: 7px; font-size: 12px; }
   .domain-cards { grid-template-columns: minmax(0, 1fr); gap: 13px; margin-top: 20px; }

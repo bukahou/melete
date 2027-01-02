@@ -4,10 +4,10 @@ import { RenamedQuestionNotice, RetiredQuestionNotice } from "@/components/curre
 import { Page } from "@/components/Page";
 import { Explanation } from "@/components/quiz/Explanation";
 import { OptionReview } from "@/components/quiz/Options";
-import { QuestionTerms, TopicChips } from "@/components/quiz/QuestionMentions";
+import { QuestionLessons, QuestionTerms, TopicChips } from "@/components/quiz/QuestionMentions";
 import { Rationale } from "@/components/quiz/Rationale";
 import { SayTable } from "@/components/quiz/SayTable";
-import { getQuestion } from "@/lib/api";
+import { getMyQuestionState, getQuestion } from "@/lib/api";
 import { idFromPath, orNotFound } from "@/lib/bankPage";
 import { topicHref } from "@/lib/drillSpec";
 import { splitRationales } from "@/lib/quiz/claims";
@@ -19,7 +19,8 @@ export const revalidate = 0;
 export default async function QuestionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [t, locale] = await Promise.all([getTranslations("quiz"), getLocale()]);
-  const q = await orNotFound(getQuestion(idFromPath(id)));
+  const no = idFromPath(id);
+  const [q, mine] = await orNotFound(Promise.all([getQuestion(no), getMyQuestionState(no)]));
   const lang = q.localized ? locale : q.sourceLocale;
   const { dispute, others } = splitRationales(q.claims);
   const topics = q.tags.filter((x) => x.type === "topic").map((x) => ({ id: x.id, name: x.name, href: topicHref(q.bankSlug, { tagIds: [x.id] }), cover: x.cover }));
@@ -27,7 +28,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ id: s
   return (
     // ⛔ 没有返回箭头：从哪儿都能进来，写死一个去处会把人带到他没来过的地方
     <Page title={t("externalNo", { no: q.externalNo })}
-          actions={<BookmarkToggle questionId={q.id} initial={q.bookmarked ?? false} look="button" />}>
+          actions={<BookmarkToggle questionId={q.id} initial={mine.bookmarked} look="button" />}>
       {(q.dataIssue || (q.warnings?.length ?? 0) > 0) && (
         <div className="note note-warn mb-6">
           <b className="block font-semibold text-ink">{t("dataIssue")}</b>
@@ -42,6 +43,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ id: s
           <p className={`verdict ${q.pickCount > 1 ? "multi" : ""}`}>{q.pickCount > 1 ? t("multi", { n: q.pickCount }) : t("single")}</p>
           <p className="stem" lang={lang}>{q.stem}</p>
           <OptionReview choices={q.choices} lang={lang} answer={q.reference?.answer} />
+          <QuestionLessons slug={q.bankSlug} lessons={q.lessons ?? []} />
           <RenamedQuestionNotice items={q.currency?.renamed ?? []} />
           {(q.explanation || others.length > 0) && (
             <div className="explanation"><Explanation slug={q.bankSlug} explanation={q.explanation} rationales={others} tags={q.tags} /></div>

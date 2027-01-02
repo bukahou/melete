@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { oidc } from "@/lib/auth";
-import { drillHref } from "@/lib/drillSpec";
+import { drillHref, inPool } from "@/lib/drillSpec";
 
 /**
  * 4.4 随机：生成一个新种子，重定向到刷题页（P9 #19）。
@@ -12,8 +12,9 @@ import { drillHref } from "@/lib/drillSpec";
  */
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const n = Number(new URL(req.url).searchParams.get("n"));
+  const q = new URL(req.url).searchParams;
+  const n = Number(q.get("n"));
   const count = Number.isInteger(n) && n >= 1 && n <= 200 ? n : 10;
   const seed = randomInt(0, 2 ** 31 - 1);
-  return NextResponse.redirect(new URL(drillHref(slug, { mode: "random", seed, count }), oidc.origin), 303);
+  return NextResponse.redirect(new URL(drillHref(slug, inPool({ mode: "random", seed, count }, { featuredOnly: q.get("f") === "1" })), oidc.origin), 303);
 }

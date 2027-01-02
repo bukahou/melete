@@ -12,7 +12,7 @@ import { getBank, listAxisTags, listQuestions, listQuestionStatuses } from "@/li
 import { orNotFound } from "@/lib/bankPage";
 import { tagTypeLabel } from "@/lib/claims";
 import { describeContext } from "@/lib/drillLabel";
-import { contextFromSearch, drillHref, listParams, parseOrigin, setBackHref, setHref, topicHref } from "@/lib/drillSpec";
+import { contextFromSearch, drillHref, lessonHref, listParams, parseOrigin, setBackHref, setHref, topicHref } from "@/lib/drillSpec";
 import { GRID_PAGE, gridPageOf, gridPages } from "@/lib/gridPage";
 import { bandStats, bandsByDomain, cellsOfMarks, cellsOfSet, marksOf, topicLookup, toQuestionItem } from "@/lib/questionSet";
 import { hasSessions } from "@/lib/studyGroups";
@@ -33,6 +33,7 @@ export default async function SetPage({ params, searchParams }: {
   const origin = parseOrigin(sp.via);
   // 只有这两种入口有列表页；别的出处（随机、自选条件…）各有各的页，术语的在用语集里
   if ((ctx.mode !== "year" && ctx.mode !== "domain") || ctx.termId) notFound();
+  if (ctx.lesson) redirect(lessonHref(slug, ctx.lesson)); // 一课的题目就在「按课练」里
   const query = listParams(ctx);
   const [t, dash, modeT, locale, bank, tags, set] = await Promise.all([
     getTranslations("practice"), getTranslations("dash"), getTranslations("mode"), getLocale(),
@@ -42,6 +43,8 @@ export default async function SetPage({ params, searchParams }: {
   // 单个考点有自己的页面
   const only = ctx.mode === "domain" && ctx.tagIds?.length === 1 ? byId.get(ctx.tagIds[0]) : undefined;
   if (only?.type === "topic") redirect(topicHref(slug, { tagIds: [only.id] }));
+  // 这一批里一道精选都没有：照旧给全部的题
+  if (set.total === 0 && ctx.featuredOnly) redirect(setHref(slug, { ...ctx, featuredOnly: undefined }, origin));
   if (set.total === 0) notFound();
 
   const page = gridPageOf(sp.p, set.total, set.firstUnseenOffset);

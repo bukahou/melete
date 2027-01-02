@@ -106,7 +106,8 @@
     "status_bookmarked": "收藏",
     "status_contested": "有分歧",
     "randomLabel": "随机 {n} 题",
-    "retiredLabel": "停用的题"
+    "retiredLabel": "停用的题",
+    "featuredLabel": "精选"
   },
   "history": {
     "title": "学习履历",
@@ -234,7 +235,20 @@
     "retired": "停用",
     "retiredTitle": "停用速查",
     "retiredHint": "有 {n} 题要靠已经停用的服务才答得出，缺省不练，也不计数。",
-    "retiredOpen": "看停用速查"
+    "retiredOpen": "看停用速查",
+    "wayLesson": "课",
+    "pool": "练哪些题",
+    "poolFeatured": "精选 {n, number} 题",
+    "poolAll": "全部 {n, number} 题",
+    "poolFeaturedHint": "每一课只留几道有代表性的题，先做完这些。",
+    "poolAllHint": "同一件事会换着场景反复考，用来巩固。",
+    "poolFailed": "没切过去，再点一次",
+    "lessonOutline": "考纲域",
+    "lessonCounts": "{count, number} 题，精选 {featured, number}",
+    "lessonDone": "做过 {answered, number} 题，对 {rate}%",
+    "lessonNone": "还没有题",
+    "taskLessons": "{lessons} 课，{count, number} 题",
+    "featuredRound": "精选"
   },
   "topic": {
     "seenOf": "做过 {seen} / {count} 题",
@@ -352,7 +366,9 @@
     "emptyFilter": "没有符合条件的题",
     "emptyFilterHint": "换个组合试试。",
     "emptyLast": "后面没有题了",
-    "emptyLastHint": "这一批已经走到最后。"
+    "emptyLastHint": "这一批已经走到最后。",
+    "lessonOf": "这题属于：",
+    "lessonNear": "也沾到："
   },
   "login": {
     "thirdParty": "使用 Google 账号登录",

@@ -9,6 +9,7 @@ import { ScorePanel } from "@/components/home/ScorePanel";
 import { setLabel } from "@/components/home/setLabel";
 import { Shelf } from "@/components/home/Shelf";
 import { TopicMap } from "@/components/home/TopicMap";
+import { PoolSwitch } from "@/components/practice/PoolSwitch";
 import { SceneHead } from "@/components/SceneHead";
 import { TopicCard } from "@/components/topic/TopicCard";
 import { getBank, getMyActivity, getMyHome, getMyOverview, getMyProgress, listBanks, resolveStudyBank } from "@/lib/api";
@@ -52,6 +53,7 @@ export default async function HomePage() {
         </SceneHead>
       )}
 
+      <PoolSwitch pool={home.practicePool} hint />
       <div className="home-panels">
         <ScorePanel t={t} estimate={progress.estimate} passGrade={progress.passGrade} />
         <RecentPanel t={t} locale={locale} activity={activity} streakDays={overview.streakDays} />

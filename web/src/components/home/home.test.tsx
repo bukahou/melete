@@ -137,7 +137,7 @@ describe("首页 · 大图", () => {
     const unseenOnly: DrillContext = { mode: "pick", status: "unseen", tagIds: [7] };
     const fresh = topic({ tagIds: [9], name: "乙" });
     const all = slides(
-      { reason: "weak", topic: practised, context: wrongOnly, offset: 0 },
+      { reason: "weak", topic: practised, context: wrongOnly, practiceCount: 12, offset: 0 },
       { reason: "almost", topic: practised, context: unseenOnly, offset: 0 },
       { reason: "new", topic: fresh, context: { mode: "domain", tagIds: [9] }, offset: 0 },
     );
@@ -145,8 +145,13 @@ describe("首页 · 大图", () => {
     expect(all[2]).toMatchObject({ facts: ["50 题", "一题都还没做"], rate: undefined });
   });
 
+  it("只练精选：说的是要重做的那几道精选，⛔ 不是这个考点一共错几题", () => {
+    const [s] = slides({ reason: "weak", topic: practised, context: { ...wrongOnly, featuredOnly: true }, practiceCount: 2, offset: 0 });
+    expect(s.action).toEqual({ href: "/banks/demo/drill?m=pick&t=7&st=wrong&f=1&via=home", label: "重做错的 2 题" });
+  });
+
   it("画出来：第一项是标题，其余在小图里；封面读屏跳过", async () => {
-    const items = slides({ reason: "weak", topic: practised, context: wrongOnly, offset: 0 }, { reason: "new", topic: topic({ name: "乙" }), context: { mode: "domain", tagIds: [1] }, offset: 0 });
+    const items = slides({ reason: "weak", topic: practised, context: wrongOnly, practiceCount: 12, offset: 0 }, { reason: "new", topic: topic({ name: "乙" }), context: { mode: "domain", tagIds: [1] }, offset: 0 });
     const { html, links } = await show(<Hero slides={items} />);
     expect(/<h1[^>]*>(.*?)<\/h1>/.exec(html)?.[1]).toBe("Alpha");
     expect(links.map((l) => l.name)).toEqual(["重做错的 12 题", "看这个考点"]);

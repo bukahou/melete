@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { AnswerClaim, Choice, DrillContext, QuestionCurrency, QuestionTerm, Reference } from "@/lib/claims";
+import type { AnswerClaim, Choice, DrillContext, QuestionCurrency, QuestionLesson, QuestionTerm, Reference } from "@/lib/claims";
 import { hasDisagreement } from "@/lib/claims";
 import { isTyping } from "@/lib/keyboard";
 import { quizActions, type QuizNav } from "@/lib/quiz/actions";
@@ -11,7 +11,7 @@ import { keyRange, quizKey } from "@/lib/quiz/keys";
 import type { Round } from "@/lib/round";
 import { RenamedQuestionNotice, RetiredQuestionNotice } from "../currency/QuestionNotice";
 import { OptionPicker, OptionReview } from "./Options";
-import { QuestionTerms, TopicChips, type TopicLink } from "./QuestionMentions";
+import { QuestionLessons, QuestionTerms, TopicChips, type TopicLink } from "./QuestionMentions";
 import { QuizDock, type QuizProgress } from "./QuizDock";
 import { QuizFrame } from "./QuizFrame";
 import { RoundPanel } from "./RoundPanel";
@@ -30,7 +30,7 @@ export function Quiz({ slug, question, context, nav, exit, progress, round, book
   slug: string;
   question: {
     id: number; lang?: string; stem: string; choices: Choice[]; pickCount: number; claims: AnswerClaim[]; reference: Reference | null;
-    terms: QuestionTerm[]; topics: TopicLink[]; currency?: QuestionCurrency;
+    terms: QuestionTerm[]; topics: TopicLink[]; lessons?: QuestionLesson[]; currency?: QuestionCurrency;
   };
   /** 这道题是从哪个入口做的 —— 随作答记下来，首页的「继续上次」靠它 */
   context: DrillContext;
@@ -116,6 +116,7 @@ export function Quiz({ slug, question, context, nav, exit, progress, round, book
           {revealed
             ? <OptionReview choices={choices} lang={question.lang} answer={reference?.answer} picked={chosen} />
             : <OptionPicker choices={choices} lang={question.lang} picked={picked} onPick={pick} />}
+          {revealed && <QuestionLessons slug={slug} lessons={question.lessons ?? []} />}
           {revealed && <RenamedQuestionNotice items={question.currency?.renamed ?? []} />}
           {revealed && (explanation ? (
             <>

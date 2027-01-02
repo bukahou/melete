@@ -106,7 +106,8 @@
     "status_bookmarked": "ブックマーク",
     "status_contested": "回答割れ",
     "randomLabel": "ランダム {n} 問",
-    "retiredLabel": "提供終了の問題"
+    "retiredLabel": "提供終了の問題",
+    "featuredLabel": "厳選"
   },
   "history": {
     "title": "学習履歴",
@@ -234,7 +235,20 @@
     "retired": "提供終了",
     "retiredTitle": "提供終了サービス早見表",
     "retiredHint": "提供が終わったサービスを知らないと解けない問題が {n} 問あります。通常の演習には出ず、集計にも入りません。",
-    "retiredOpen": "早見表を見る"
+    "retiredOpen": "早見表を見る",
+    "wayLesson": "単元",
+    "pool": "出題範囲",
+    "poolFeatured": "厳選 {n, number} 問",
+    "poolAll": "すべて {n, number} 問",
+    "poolFeaturedHint": "単元ごとに代表的な数問だけ。まずはここから。",
+    "poolAllHint": "同じ内容が場面を変えて何度も出ます。定着に。",
+    "poolFailed": "切り替えられませんでした。もう一度押してください",
+    "lessonOutline": "試験分野",
+    "lessonCounts": "{count, number} 問、厳選 {featured, number}",
+    "lessonDone": "{answered, number} 問解答済み、正答率 {rate}%",
+    "lessonNone": "問題はまだありません",
+    "taskLessons": "{lessons} 単元、{count, number} 問",
+    "featuredRound": "厳選"
   },
   "topic": {
     "seenOf": "{seen} / {count} 問に解答",
@@ -352,7 +366,9 @@
     "emptyFilter": "条件に合う問題がありません",
     "emptyFilterHint": "条件を変えて試してください。",
     "emptyLast": "この先に問題はありません",
-    "emptyLastHint": "この範囲は最後まで進みました。"
+    "emptyLastHint": "この範囲は最後まで進みました。",
+    "lessonOf": "この問題の単元：",
+    "lessonNear": "関連する単元："
   },
   "login": {
     "thirdParty": "Google アカウントでログイン",

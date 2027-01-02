@@ -6,7 +6,7 @@ import { QuizFrame } from "@/components/quiz/QuizFrame";
 import { Rationale } from "@/components/quiz/Rationale";
 import { EmptySet, RoundSummary } from "@/components/quiz/RoundEnd";
 import { needsSourceNotice } from "@/i18n/locales";
-import { getBank, getBankCurrency, getQuestion, listAxisTags, listQuestions } from "@/lib/api";
+import { getBank, getBankCurrency, getBankLessons, getMyQuestionState, getQuestion, listAxisTags, listQuestions } from "@/lib/api";
 import { orNotFound } from "@/lib/bankPage";
 import { describeContext } from "@/lib/drillLabel";
 import { backHref, contextFromSearch, drillHref, isShrinking, listParams, parseVia, topicHref } from "@/lib/drillSpec";
@@ -34,12 +34,13 @@ export default async function DrillPage({ params, searchParams }: {
   const context = contextFromSearch(sp);
   const via = parseVia(sp.via);
 
-  const [page, bank, tags, term, retired] = await orNotFound(Promise.all([
+  const [page, bank, tags, term, retired, lesson] = await orNotFound(Promise.all([
     listQuestions(slug, { ...listParams(context), limit: 1, offset: index }), getBank(slug), listAxisTags(slug),
     context.termId ? loadTermName(context.termId, locale) : undefined,
     context.retiredItem ? getBankCurrency(slug).then((c) => c.retired.find((x) => x.key === context.retiredItem)?.name) : undefined,
+    context.lesson ? getBankLessons(slug).then(({ domains }) => domains.flatMap((d) => d.tasks).flatMap((x) => x.lessons).find((x) => x.key === context.lesson)?.title) : undefined,
   ]));
-  const label = describeContext(context, { meta: bank.meta, tags, locale, term, retired, t: (k, v) => dash(k as never, v as never), mode: modeT as never });
+  const label = describeContext(context, { meta: bank.meta, tags, locale, term, retired, lesson, t: (k, v) => dash(k as never, v as never), mode: modeT as never });
 
   // 做的是一个考点（或一类）时用它的封面；别的集合没有自己的样子
   const coverOf = (id?: number) => tags.find((x) => x.id === id)?.cover;
@@ -62,7 +63,7 @@ export default async function DrillPage({ params, searchParams }: {
     );
   }
 
-  const [q, round] = await Promise.all([getQuestion(page.items[0].id), loadRound(slug, context, page.total)]);
+  const [q, mine, round] = await Promise.all([getQuestion(page.items[0].id), getMyQuestionState(page.items[0].id), loadRound(slug, context, page.total)]);
   const nav: QuizNav = {
     prevHref: index > 0 ? linkTo(index - 1) : undefined,
     // 按顺序的集合在最后一题也往前走一步：那里是小结。会缩短的集合没有下一题就不给
@@ -85,9 +86,9 @@ export default async function DrillPage({ params, searchParams }: {
       key={`${q.id}-${index}-${done}`}
       slug={slug} context={context} nav={nav} exit={exit} externalNo={q.externalNo}
       progress={{ label, cover, at, of }}
-      bookmark={<BookmarkToggle questionId={q.id} initial={q.bookmarked ?? false} look="bar" />}
+      bookmark={<BookmarkToggle questionId={q.id} initial={mine.bookmarked} look="bar" />}
       question={{
-        id: q.id, lang: q.localized ? locale : q.sourceLocale, stem: q.stem, choices: q.choices, pickCount: q.pickCount, claims: q.claims, reference: q.reference ?? null, terms: q.terms, currency: q.currency,
+        id: q.id, lang: q.localized ? locale : q.sourceLocale, stem: q.stem, choices: q.choices, pickCount: q.pickCount, claims: q.claims, reference: q.reference ?? null, terms: q.terms, currency: q.currency, lessons: q.lessons ?? [],
         topics: q.tags.filter((x) => x.type === "topic").map((x) => ({ id: x.id, name: x.name, href: topicHref(slug, { tagIds: [x.id] }), cover: coverOf(x.id) })),
       }}
       round={{ state: round, index, done, left: page.total, refresh: round && `/banks/${slug}/drill/round?${query}&total=${page.total}` }}

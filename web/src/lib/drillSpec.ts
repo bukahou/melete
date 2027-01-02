@@ -34,11 +34,32 @@ const ids = (v: string | string[] | undefined) =>
 const STATUSES = ["all", "wrong", "unseen", "bookmarked", "contested"] as const;
 type Status = (typeof STATUSES)[number];
 
+/** 课的 key、停用速查的 key 都是这种写法。 */
+const keyOf = (v: string | string[] | undefined) => {
+  const raw = one(v);
+  return raw && /^[a-z\d-]+$/.test(raw) ? raw : undefined;
+};
+
 /**
- * URL → 出处。认不出的组合一律回到 `{mode:"all"}`（整个题库按题号），⛔ 不报错。
+ * 这几批题是定死的，不分「全部」还是「精选」：按术语练、停用速查里的一条。
+ * ⚠️ 抽好的一轮随机不在这里：它自己记着是从哪边抽的。
+ */
+const isFixed = (c: DrillContext) => c.termId != null || c.retiredItem != null;
+
+/** URL → 出处。f=1 是只要精选的，和别的条件一起用。 */
+export function contextFromSearch(sp: Search): DrillContext {
+  const c = conditionsFromSearch(sp);
+  return one(sp.f) === "1" && !isFixed(c) ? { ...c, featuredOnly: true } : c;
+}
+
+/** 练题页上的一批题，照账号现在的选择（练全部还是只练精选）给出处。 */
+export const inPool = (c: DrillContext, pool: { featuredOnly: boolean }): DrillContext => (pool.featuredOnly ? { ...c, featuredOnly: true } : c);
+
+/**
+ * 认不出的组合一律回到 `{mode:"all"}`（整个题库按题号），⛔ 不报错。
  * 旧链接（`mode=` / `tag=` / `contested=true`）照常解析 —— 学习台还在用它们。
  */
-export function contextFromSearch(sp: Search): DrillContext {
+function conditionsFromSearch(sp: Search): DrillContext {
   const m = one(sp.m);
   const session = one(sp.s);
   const noFrom = int(sp.from);
@@ -51,17 +72,18 @@ export function contextFromSearch(sp: Search): DrillContext {
   const tagIds = ids(sp.t);
   const termId = int(sp.term);
   const withinTagIds = ids(sp.d);
+  const lesson = keyOf(sp.l);
 
   switch (m) {
     case "year":
       if (Object.keys(range).length > 0) return { mode: "year", ...range };
       break;
     case "domain":
-      if (tagIds.length > 0 || termId) return { mode: "domain", tagIds, ...(termId ? { termId } : {}) };
+      if (tagIds.length > 0 || termId || lesson) return { mode: "domain", tagIds, ...(termId ? { termId } : lesson ? { lesson } : {}) };
       break;
     case "pick": {
-      const retiredItem = one(sp.ret);
-      if (retiredItem && /^[a-z\d-]+$/.test(retiredItem)) return { mode: "pick", retiredItem };
+      const retiredItem = keyOf(sp.ret);
+      if (retiredItem) return { mode: "pick", retiredItem };
       const st = one(sp.st);
       const status: Status = (STATUSES as readonly string[]).includes(st ?? "") ? (st as Status) : "all";
       const seed = Number(one(sp.seed));
@@ -101,6 +123,7 @@ function contextQuery(c: DrillContext): URLSearchParams {
       if (c.tagIds?.length) q.set("t", c.tagIds.join(","));
       if (c.withinTagIds?.length) q.set("d", c.withinTagIds.join(","));
       if (c.termId) q.set("term", String(c.termId));
+      if (c.lesson) q.set("l", c.lesson);
       if (c.mode === "pick" && c.status && c.status !== "all") q.set("st", c.status);
       if (c.bookmarkedOnly) q.set("bk", "1");
       if (c.retiredItem) q.set("ret", c.retiredItem);
@@ -118,6 +141,7 @@ function contextQuery(c: DrillContext): URLSearchParams {
     default:
       q.set("mode", c.mode);
   }
+  if (c.featuredOnly) q.set("f", "1");
   return q;
 }
 
@@ -192,9 +216,13 @@ export function parseVia(v: string | string[] | undefined): Via | undefined {
 }
 
 /** 练题的几种练法，也是分页的次序。 */
-export const WAYS = ["topic", "domain", "year", "random", "pick"] as const;
+export const WAYS = ["topic", "lesson", "domain", "year", "random", "pick"] as const;
 export type Way = (typeof WAYS)[number];
 export const practiceHref = (slug: string, way: Way) => `/banks/${slug}/practice/${way}`;
+/** 一课在「按课练」里的位置。 */
+export const lessonHref = (slug: string, key: string) => `${practiceHref(slug, "lesson")}#${key}`;
+/** 抽一轮随机。featuredOnly：从精选里抽。 */
+export const randomStartHref = (slug: string, count: number, featuredOnly = false) => `${practiceHref(slug, "random")}/start?n=${count}${featuredOnly ? "&f=1" : ""}`;
 
 function originHref(slug: string, origin: Origin, c: DrillContext): string {
   switch (origin) {
@@ -214,6 +242,7 @@ export function backHref(slug: string, c: DrillContext, via?: Via): string {
     case "year":
       return setHref(slug, c, listFrom);
     case "domain":
+      if (c.lesson) return lessonHref(slug, c.lesson);
       return c.termId ? termHref(slug, c.termId) : setHref(slug, c, listFrom);
     case "pick":
       if (c.retiredItem) return retiredHref(slug, c.retiredItem);
@@ -244,16 +273,24 @@ export type ListParams = {
   seed?: number;
   take?: number;
   retiredItem?: string;
+  lesson?: string;
+  featured?: boolean;
 };
 
 export function listParams(c: DrillContext): ListParams {
+  const params = conditionParams(c);
+  return c.featuredOnly ? { ...params, featured: true } : params;
+}
+
+function conditionParams(c: DrillContext): ListParams {
   const range = { session: c.session ?? undefined, noFrom: c.noFrom ?? undefined, noTo: c.noTo ?? undefined };
   switch (c.mode) {
     case "year":
       return range;
     case "domain":
-      // 按术语练：tagIds 是留给不认得 termId 的客户端的，⛔ 不一起用
-      return c.termId ? { term: c.termId } : { anyTag: c.tagIds ?? [] };
+      // 按术语练、按课练：tagIds 是留给不认得 termId、lesson 的客户端的，⛔ 不一起用
+      if (c.termId) return { term: c.termId };
+      return c.lesson ? { lesson: c.lesson } : { anyTag: c.tagIds ?? [] };
     case "pick": {
       if (c.retiredItem) return { retiredItem: c.retiredItem };
       const p: ListParams = { ...range, anyTag: c.tagIds?.length ? c.tagIds : undefined,
