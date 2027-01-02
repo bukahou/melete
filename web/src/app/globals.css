@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/frame.css" layer(components);
+@import "./styles/cover.css" layer(components);
 @import "./styles/home.css" layer(components);
 @import "./styles/quiz.css" layer(components);
 @import "./styles/practice.css" layer(components);
@@ -7,7 +8,7 @@
 @import "./styles/glossary.css" layer(components);
 
 /*
- * Melete 的设计变量与公用部件。各块画面自己的样式在 styles/ 下：frame 外框、home 首页、quiz 做题、
+ * Melete 的设计变量与公用部件。各块画面自己的样式在 styles/ 下：frame 外框、cover 封面、home 首页、quiz 做题、
  * practice 练题与题目列表、history 学习履历、glossary 用语集。
  *
  * 改任何页面前先对照：
