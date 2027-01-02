@@ -3,7 +3,7 @@
 /* ── 大图：铺满整行，顶到顶栏底下 ── */
 .hero { position: relative; isolation: isolate; display: flex; align-items: flex-end;
         height: clamp(540px, 68vh, 720px); margin: calc(-32px - var(--top)) calc(var(--gutter) * -1) 0; padding: 0 var(--gutter) 36px; }
-.hero-scene { position: absolute; inset: 0; z-index: -1; mask: linear-gradient(90deg, transparent 2%, rgb(0 0 0 / .16) 26%, #000 64%), linear-gradient(180deg, #000 55%, transparent 99%); mask-composite: intersect; }
+.hero-scene { position: absolute; inset: 0; z-index: -1; pointer-events: none; mask: linear-gradient(90deg, transparent 2%, rgb(0 0 0 / .16) 26%, #000 64%), linear-gradient(180deg, #000 55%, transparent 99%); mask-composite: intersect; }
 .hero-body { min-width: 0; max-width: 72%; }
 .hero-poster { display: none; }
 .eyebrow { display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 700; }

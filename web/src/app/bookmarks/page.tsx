@@ -36,14 +36,12 @@ export default async function BookmarksPage() {
           </div>
         )}
       </SceneHead>
-      {page.total > 0 ? (
-        <div className="mt-7"><BookmarkList slug={slug} context={CONTEXT} initial={page.items.map((q) => toQuestionItem(q, topicOf))} total={page.total} /></div>
-      ) : (
+      <BookmarkList slug={slug} context={CONTEXT} initial={page.items.map((q) => toQuestionItem(q, topicOf))} total={page.total}>
         <div className="empty-box">
           <b>{t("empty")}</b>{t("emptyHint")}
           <div className="mt-5"><Link href={practiceHref(slug, "topic")} className="btn">{t("go")}</Link></div>
         </div>
-      )}
+      </BookmarkList>
     </>
   );
 }
