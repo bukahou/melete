@@ -4,21 +4,22 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { glossaryHref, glossaryView, openSection, visibleTerms, type GlossarySection, type GlossaryTerm, type GlossaryView } from "@/lib/glossary";
+import { categoryCovers, glossaryHref, glossaryView, visibleTerms, type GlossarySection, type GlossaryTerm, type GlossaryView } from "@/lib/glossary";
 import { TERM_QUERY_ID } from "@/lib/keyboard";
 import type { TermSheetData } from "@/lib/termSheet";
-import { CategoryNav } from "./CategoryNav";
-import { TermList } from "./TermList";
+import { GlossaryFilters } from "./GlossaryFilters";
+import { TermCards } from "./TermCards";
+import { TermDrawer } from "./TermDrawer";
 import { TermSheet } from "./TermSheet";
 import { useTermSheet } from "./useTermSheet";
 
-/** 停手这么久才把检索词写进地址、去取第一条的详情。 */
+/** 停手这么久才把检索词写进地址。 */
 const SETTLE_MS = 250;
 
 /**
- * 用语集：大检索框，下面三栏 —— 分类、术语、选中的那一个。窄的时候分类收成一个下拉，选中的术语排到列表前面。
+ * 用语集：检索框，按大类、分类、字母挑，下面一张卡一个术语；点开一个，详情从边上出来。
  *
- * 现在看的是什么全从地址里来（useSearchParams），点一下就是改地址；没点过哪个术语时，右边给列表里的第一个。
+ * 现在看的是什么全从地址里来（useSearchParams），点一下就是改地址：后退会关上详情，链接发给别人打开就是它。
  */
 export function Glossary({ slug, terms, sections, initialSheet }: {
   slug: string; terms: GlossaryTerm[]; sections: GlossarySection[]; initialSheet?: TermSheetData;
@@ -34,7 +35,7 @@ export function Glossary({ slug, terms, sections, initialSheet }: {
   const written = useRef(view.q ?? "");
   useEffect(() => {
     if ((view.q ?? "") === written.current) return;
-    written.current = view.q ?? ""; // 地址从别处变了（后退、侧栏的检索）：输入框跟着
+    written.current = view.q ?? ""; // 地址从别处变了（后退、顶栏的检索）：输入框跟着
     setTyped(view.q ?? "");
   }, [view.q]);
   useEffect(() => {
@@ -46,52 +47,46 @@ export function Glossary({ slug, terms, sections, initialSheet }: {
 
   // 列表让位给打字：先把字显示出来，再画列表
   const query = useDeferredValue(typed);
+  const searching = typed.trim() !== "";
   const now = useMemo<GlossaryView>(() => (query.trim() ? { q: query, term: view.term } : { ...view, q: undefined }), [query, view]);
-  const { rows, onceFrom } = useMemo(() => visibleTerms(terms, sections, now), [terms, sections, now]);
-  const chosen = view.term ?? rows[0]?.id;
-  const { sheet, failed, retry } = useTermSheet(slug, chosen, initialSheet, view.term ? 0 : SETTLE_MS);
+  const { rows, letters, onceFrom } = useMemo(() => visibleTerms(terms, sections, now), [terms, sections, now]);
+  const covers = useMemo(() => categoryCovers(sections), [sections]);
+  const { sheet, failed, retry } = useTermSheet(slug, view.term, initialSheet);
 
-  // 窄的时候释义排在列表前面，点了下面的术语要回到它那里。第一次点时它还没摆出来，所以等地址换好、画完再滚
-  const sheetBox = useRef<HTMLDivElement>(null);
-  const jump = useRef(false);
-  const toSheet = () => {
-    const box = sheetBox.current;
-    if (jump.current && box && getComputedStyle(box).position === "static") box.scrollIntoView({ block: "start" });
-    jump.current = false;
-  };
-  useEffect(toSheet, [view.term]);
+  /** 详情下面那一页：检索词，或者挑的大类、分类、字母。 */
+  const under: GlossaryView = searching ? { q: typed.trim() } : { c: view.c, f: view.f, i: view.i };
+  const opened = useRef(false); // 详情是不是在这一页里点开的：是就退回一步，⛔ 不多留一条记录
   const select = (term: number) => {
-    jump.current = true;
-    if (term === view.term) return toSheet();
-    go({ ...(typed.trim() ? { q: typed.trim() } : { c: view.c, f: view.f }), term });
+    opened.current = true;
+    go({ ...under, term });
+  };
+  const close = () => {
+    if (opened.current) window.history.back();
+    else go(under, "replace");
+    opened.current = false;
   };
   const browse = (next: GlossaryView) => {
     setTyped("");
     written.current = "";
+    opened.current = false;
     go(next);
-    window.scrollTo(0, 0);
   };
-  // 没点过、也不是某个分类的主条目：窄的时候先不摆出来，免得把列表顶下去
-  const implied = !view.term && !(now.c && rows[0]?.lead);
 
   return (
     <>
       <div className="term-query">
-        <Search size={20} strokeWidth={1.7} aria-hidden />
+        <Search size={19} strokeWidth={1.8} aria-hidden />
         <input id={TERM_QUERY_ID} type="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t("searchPlaceholder")} aria-label={t("search")} autoComplete="off" />
         {typed && <button type="button" onClick={() => browse({})} aria-label={t("clear")}><X size={18} aria-hidden /></button>}
       </div>
-      <div className="lexicon">
-        <CategoryNav slug={slug} sections={sections} total={terms.length} view={typed.trim() ? {} : view} searching={typed.trim() !== ""} open={openSection(sections, view)} onBrowse={browse} />
-        <div ref={sheetBox} className={`term-sheet ${implied ? "implied" : ""}`}>
-          <TermSheet key={sheet?.id} slug={slug} sheet={sheet} stale={sheet?.id !== chosen} failed={failed} onRetry={retry}
-                     onCategory={(c) => browse({ c })} />
-        </div>
-        <div className="min-w-0">
-          {typed.trim() !== "" && <p role="status" className="mb-2 text-[0.84rem] text-muted">{t("hits", { n: rows.length })}</p>}
-          <TermList key={`${now.c ?? ""}|${now.f ?? ""}|${now.q ?? ""}`} slug={slug} rows={rows} onceFrom={onceFrom} view={now} chosen={chosen} onSelect={select} />
-        </div>
-      </div>
+      {searching
+        ? <p role="status" className="term-hits num">{t("hits", { n: rows.length })}</p>
+        : <GlossaryFilters slug={slug} sections={sections} total={terms.length} letters={letters} view={view} onBrowse={browse} />}
+      <TermCards key={`${now.c ?? ""}|${now.f ?? ""}|${now.i ?? ""}|${now.q ?? ""}`} slug={slug} rows={rows} onceFrom={onceFrom} covers={covers} view={now} onSelect={select} />
+      <TermDrawer open={view.term != null} label={sheet?.name} onClose={close}>
+        <TermSheet key={sheet?.id} slug={slug} sheet={sheet} cover={sheet && covers.get(sheet.category)} stale={view.term != null && sheet?.id !== view.term} failed={failed} onRetry={retry}
+                   onCategory={(c) => browse({ c })} />
+      </TermDrawer>
     </>
   );
 }

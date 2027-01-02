@@ -30,6 +30,8 @@
   },
   "topic_families": "../_shared/aws-service-families.json",
   "topic_covers": "../_shared/aws-topic-covers.json",
+  "topic_summaries": "../_shared/aws-topic-summaries.json",
+  "term_index_skip": ["Amazon ", "AWS "],
   "pass_score": 750,
   "exam_questions": 75,
   "group_size": 100,

@@ -12,6 +12,8 @@ export type HeroSlide = {
   resuming: boolean;
   facts: string[];
   rate?: string;
+  /** 这个考点是什么，一句 */
+  summary?: string;
   action: { href: string; label: string };
   topicHref?: string;
   cover?: TopicCover;
@@ -29,8 +31,9 @@ export function heroSlides(t: HomeT, bank: BankDetail, locale: string, highlight
       resuming: h.reason === "resume",
       rate: topic?.rate == null ? undefined : `${topic.rate}%`,
       facts: facts(t, h),
+      summary: h.summary,
       action: { href: drillHref(bank.slug, context, { i: offset, via: "home" }), label: actionLabel(t, h) },
-      topicHref: topic && topicHref(bank.slug, topic.tagIds, "home"),
+      topicHref: topic && topicHref(bank.slug, topic),
       cover: topic?.cover ?? set?.cover,
     };
   });

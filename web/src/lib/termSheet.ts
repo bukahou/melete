@@ -1,13 +1,13 @@
 import "server-only";
 
-import { getTerm, listQuestions } from "./api";
+import { getTerm, listBankTags, listQuestions } from "./api";
 import { optional } from "./bankPage";
 import { localized, type DrillContext } from "./claims";
 import { listParams } from "./drillSpec";
 import { otherNames, termSub } from "./glossary";
-import { toQuestionItem, type QuestionItem } from "./questionSet";
+import { topicLookup, toQuestionItem, type QuestionItem } from "./questionSet";
 
-/** 用语集右边那一张：一个术语的全部内容，已按语言挑好。 */
+/** 用语集里点开的那一张：一个术语的全部内容，已按语言挑好。 */
 export type TermSheetData = {
   id: number;
   name: string;
@@ -40,8 +40,11 @@ export async function loadTermSheet(slug: string, id: number, locale: string): P
 
 export async function loadTermQuestions(slug: string, id: number, offset: number): Promise<TermQuestions> {
   const limit = offset === 0 ? TERM_QUESTIONS_FIRST : TERM_QUESTIONS_MORE;
-  const page = await listQuestions(slug, { ...listParams({ mode: "domain", termId: id }), limit, offset, fresh: true });
-  return { total: page.total, items: page.items.map(toQuestionItem) };
+  const [page, topics] = await Promise.all([
+    listQuestions(slug, { ...listParams({ mode: "domain", termId: id }), limit, offset, fresh: true }), listBankTags(slug, "topic"),
+  ]);
+  const topicOf = topicLookup(topics);
+  return { total: page.total, items: page.items.map((q) => toQuestionItem(q, topicOf)) };
 }
 
 /** 只要名字。取不到就没有名字，⛔ 不为它让做题页打不开。 */

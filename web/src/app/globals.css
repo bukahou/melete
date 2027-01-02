@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./styles/frame.css" layer(components);
 @import "./styles/cover.css" layer(components);
+@import "./styles/sections.css" layer(components);
 @import "./styles/home.css" layer(components);
 @import "./styles/quiz.css" layer(components);
 @import "./styles/practice.css" layer(components);
@@ -8,7 +9,7 @@
 @import "./styles/glossary.css" layer(components);
 
 /*
- * Melete 的设计变量与公用部件。各块画面自己的样式在 styles/ 下：frame 外框、cover 封面、home 首页、quiz 做题、
+ * Melete 的设计变量与公用部件。各块画面自己的样式在 styles/ 下：frame 外框、cover 封面、sections 几页共用的版面、home 首页、quiz 做题、
  * practice 练题与题目列表、history 学习履历、glossary 用语集。
  *
  * 改任何页面前先对照：
@@ -43,15 +44,11 @@
 
   --color-ok: light-dark(#167a48, #3ddc8e);
   --color-warn: light-dark(#cf3038, #ff6b70);
-  --color-warn-wash: light-dark(rgb(207 48 56 / .09), rgb(255 107 112 / .13));
   --color-caution: var(--color-accent-ink); /* 差一点：介于 ok 与 warn 之间 */
 
   /* 数量由浅到深的灰阶（图表、方格），4 最常用 */
-  --color-level-3: light-dark(#8b91a0, #767d8d);
   --color-level-4: light-dark(#5f6678, #a9aeba);
-  --color-level-5: light-dark(#0d0f15, #f3f4f6);
   --color-on-level-4: light-dark(#ffffff, #0a0b0e);
-  --color-on-level-5: light-dark(#ffffff, #0a0b0e);
 
   /* 压在封面上的东西：名字后面的罩、悬浮的玻璃 */
   --color-veil: light-dark(rgb(250 250 252 / .94), rgb(6 7 10 / .86));

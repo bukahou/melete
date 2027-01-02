@@ -11,6 +11,9 @@ export type StudyGroup = { ctx: DrillContext; count?: number };
 const DEFAULT_SIZE = 100;
 export const groupSize = (bank: BankDetail) => bank.meta.groupSize ?? DEFAULT_SIZE;
 
+/** 有没有一份份的考卷。没有的是按题号分的组，⛔ 不叫「历年」。 */
+export const hasSessions = (bank: BankDetail) => (bank.stats.sessions ?? []).some((s) => s.session !== "");
+
 export function studyGroups(bank: BankDetail): StudyGroup[] {
   const sessions = bank.stats.sessions ?? [];
   const named = sessions.filter((s) => s.session !== "");

@@ -27,8 +27,9 @@ func homeBank(topics ...[3]int) *study.TopicMap {
 		}
 	}
 	m.Map = topicmap.Build(qs, tags, nil, topicmap.Outline{
-		Covers:   covers,
-		Sections: []topicmap.Section{{Label: topicmap.Label{Names: map[string]string{"zh": "甲类"}}, Topics: []string{"考点1", "考点2"}}},
+		Covers:    covers,
+		Summaries: map[string]map[string]string{"考点1": {"zh": "考点1是做什么的", "ja": "考点1とは"}},
+		Sections:  []topicmap.Section{{Label: topicmap.Label{Names: map[string]string{"zh": "甲类"}}, Topics: []string{"考点1", "考点2"}}},
 	})
 	return m
 }
@@ -85,6 +86,10 @@ func TestHomeHighlights(t *testing.T) {
 	h := toAPIHome(speaking(t, "zh"), m, []openSet{random, topicSet(1)})
 	if h.Highlights[1].GroupName == nil || *h.Highlights[1].GroupName != "甲类" || h.Highlights[4].GroupName != nil {
 		t.Fatalf("大类名：得到 %+v", h.Highlights)
+	}
+	// 说明按请求的语言给，题库没写的缺省
+	if deref(h.Highlights[1].Summary) != "考点1是做什么的" || h.Highlights[2].Summary != nil {
+		t.Fatalf("说明：得到 %+v", h.Highlights)
 	}
 	// 只练一个考点的用它的封面；随机这种用最近那道题的考点的
 	if h.OpenSets[0].Cover.Motif != "考点4" || h.OpenSets[1].Cover.Motif != "考点1" {

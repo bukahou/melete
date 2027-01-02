@@ -50,7 +50,8 @@ func (s *service) LoadTopicMap(ctx context.Context, accountID userid.UserID, slu
 		return nil, err
 	}
 	return &TopicMap{BankSlug: slug, Tags: tags, Map: topicmap.Build(questions, topics, domains, topicmap.Outline{
-		Sections: mapSections(outline, domains), ShortNames: outline.ShortNames, Covers: outline.Covers,
+		Sections: mapSections(outline, domains), ShortNames: outline.ShortNames, Covers: outline.Covers, Summaries: outline.Summaries,
+		ExamWeights: examWeights(outline, domains),
 	})}, nil
 }
 
@@ -90,9 +91,10 @@ func (s *service) loadMapQuestions(ctx context.Context, accountID userid.UserID,
 		QuestionID int64         `db:"question_id"`
 		TagID      sql.NullInt64 `db:"tag_id"`
 		Correct    sql.NullBool  `db:"correct"`
+		SeenAt     sql.NullTime  `db:"created_at"`
 	}
 	err := s.db.SelectContext(ctx, &rows, `
-		SELECT q.id AS question_id, tagged.tag_id, la.correct
+		SELECT q.id AS question_id, tagged.tag_id, la.correct, la.created_at
 		FROM question q
 		LEFT JOIN (
 		  SELECT qt.question_id, qt.tag_id
@@ -112,13 +114,23 @@ func (s *service) loadMapQuestions(ctx context.Context, accountID userid.UserID,
 		if !ok {
 			i = len(out)
 			at[r.QuestionID] = i
-			out = append(out, topicmap.Question{Seen: r.Correct.Valid, Correct: r.Correct.Bool})
+			out = append(out, topicmap.Question{Seen: r.Correct.Valid, Correct: r.Correct.Bool, SeenAt: r.SeenAt.Time})
 		}
 		if r.TagID.Valid {
 			out[i].TagIDs = append(out[i].TagIDs, r.TagID.Int64)
 		}
 	}
 	return out, nil
+}
+
+func examWeights(o bank.Outline, domains []topicmap.Tag) map[string]float64 {
+	out := map[string]float64{}
+	for _, d := range domains {
+		if weight, ok := o.ExamWeight(d.Value); ok {
+			out[d.Value] = weight
+		}
+	}
+	return out
 }
 
 // mapSections 决定地图按什么分大类：题库有自己的大类就用它；没有而考点挂在考纲域下的，按考纲域分；都没有就不分。

@@ -54,6 +54,7 @@ export function describeContext(c: DrillContext, k: LabelKit): string {
       return (c.termId && k.term) || tagSetLabel(c.tagIds ?? [], k);
     case "pick": {
       const parts = [k.t(`status_${c.status ?? "all"}`)];
+      if (c.bookmarkedOnly) parts.unshift(k.t("status_bookmarked"));
       if (c.tagIds?.length) parts.push(tagSetLabel(c.tagIds, k));
       if (c.withinTagIds?.length) parts.push(tagSetLabel(c.withinTagIds, k));
       const r = range();

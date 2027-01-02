@@ -3,13 +3,14 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { ActivityCharts } from "@/components/history/ActivityCharts";
 import { HistoryFigures } from "@/components/history/HistoryFigures";
 import { MasteryTable, type MasteryRow } from "@/components/history/MasteryTable";
-import { ExamRuler } from "@/components/home/ExamRuler";
 import { gapSentence } from "@/components/home/text";
-import { Segmented } from "@/components/Segmented";
+import { PillNav } from "@/components/PillNav";
+import { SceneHead } from "@/components/SceneHead";
 import { getBank, getMyActivity, getMyOverview, getMyProgress, getMyTagStats, summarizeQuestions } from "@/lib/api";
 import { orNotFound } from "@/lib/bankPage";
 import { tagTypeLabel, tagWeight, type ActivityRange, type BankDetail, type SetSummary, type TagStat } from "@/lib/claims";
-import { drillHref, listParams } from "@/lib/drillSpec";
+import { PLAIN_COVER } from "@/lib/cover/paintCover";
+import { allTopicsHref, drillHref, listParams, setHref, topicHref } from "@/lib/drillSpec";
 import { outlineGroups } from "@/lib/outline";
 import { studyGroups } from "@/lib/studyGroups";
 
@@ -45,15 +46,10 @@ export default async function HistoryPage({ params, searchParams }: {
 
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1>{t("title")}</h1>
-          <p>{estimate.rate != null && home(passGrade ? "expected" : "expectedNoLine", { rate: estimate.rate })}{gapSentence(home, estimate, passGrade)}</p>
-        </div>
-        {started && <Segmented page={false} label={t("range")} items={RANGES.map((r) => ({ href: here({ range: r }), label: t(`range_${r}`), current: r === range }))} />}
-      </header>
-      <ExamRuler t={home} rate={estimate.rate} line={passGrade && { pass: passGrade.passRate, safety: passGrade.safetyRate }} />
-
+      {/* 背后是最该补的那个考点的封面；一题都没做过时是题最多的 */}
+      <SceneHead cover={topics[0]?.cover} title={t("title")} sub={gapSentence(home, estimate, passGrade)}>
+        {started && <PillNav label={t("range")} items={RANGES.map((r) => ({ href: here({ range: r }), label: t(`range_${r}`), current: r === range }))} />}
+      </SceneHead>
       {!started ? (
         <div className="empty-box">
           <b>{t("empty")}</b>{t("emptyHint")}
@@ -70,7 +66,7 @@ export default async function HistoryPage({ params, searchParams }: {
 
       <MasteryTable title={t(started ? "domains" : "domainsUnseen", { n: domains.length, domain: tagTypeLabel(bank.meta, "domain", locale) })} note={t("masteryNote")} rows={domainRows} />
       {started && (
-        <MasteryTable title={t("topics", { topic: topicName })} note={t("weakHint")} rows={(showAll ? topics : topics.slice(0, TOPICS_FIRST)).map((x) => statRow(slug, x))}>
+        <MasteryTable title={t("topics", { topic: topicName })} note={t("weakHint")} more={{ href: allTopicsHref(slug), label: home("allTopics") }} rows={(showAll ? topics : topics.slice(0, TOPICS_FIRST)).map((x) => topicRow(slug, x))}>
           {topics.length > TOPICS_FIRST && (
             <Link href={here({ all: !showAll })} scroll={false} replace className="btn-quiet mt-4">{showAll ? t("collapse") : t("showMore", { n: topics.length - TOPICS_FIRST })}</Link>
           )}
@@ -80,18 +76,21 @@ export default async function HistoryPage({ params, searchParams }: {
   );
 }
 
-const practise = (slug: string, tagIds: number[]) => drillHref(slug, { mode: "domain", tagIds }, { via: "history" });
+/** 考纲域与它下面的分组去题目列表，从那里退回履历。 */
+const listHref = (slug: string, tagIds: number[]) => setHref(slug, { mode: "domain", tagIds }, "history");
 
-const statRow = (slug: string, s: TagStat): MasteryRow => ({
-  key: String(s.tagId), href: practise(slug, [s.tagId]), name: s.name, done: s.total, total: s.questionCount, rate: s.total > 0 ? Math.round(s.rate) : undefined,
+const statRow = (s: TagStat, href: string): MasteryRow => ({
+  key: String(s.tagId), href, name: s.name, done: s.total, total: s.questionCount, rate: s.total > 0 ? Math.round(s.rate) : undefined,
 });
+/** 考点去它自己的页面，带着封面。 */
+const topicRow = (slug: string, s: TagStat): MasteryRow => ({ ...statRow(s, topicHref(slug, { tagIds: [s.tagId] })), cover: s.cover ?? PLAIN_COVER });
 
 /** 一个考纲域；考纲再往下分的，把分组列在它下面。分组不是标签，没有现成的统计，逐个问小结。 */
 async function domainRow(bank: BankDetail, domain: TagStat, topics: TagStat[]): Promise<MasteryRow> {
   const parts = await Promise.all(outlineGroups(bank.meta, domain.value, topics, (x) => x.value).map(async (g) => {
     const tagIds = g.topics.map((x) => x.tagId);
     const sum: SetSummary = await summarizeQuestions(bank.slug, listParams({ mode: "domain", tagIds }));
-    return { key: g.name, href: practise(bank.slug, tagIds), name: g.name, done: sum.answered, total: sum.total, rate: sum.answered > 0 ? Math.round((sum.correct / sum.answered) * 100) : undefined };
+    return { key: g.name, href: listHref(bank.slug, tagIds), name: g.name, done: sum.answered, total: sum.total, rate: sum.answered > 0 ? Math.round((sum.correct / sum.answered) * 100) : undefined };
   }));
-  return { ...statRow(bank.slug, domain), weight: tagWeight(bank.meta, domain), parts };
+  return { ...statRow(domain, listHref(bank.slug, [domain.tagId])), weight: tagWeight(bank.meta, domain), parts };
 }

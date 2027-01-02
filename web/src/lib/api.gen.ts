@@ -968,6 +968,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/banks/{slug}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 全部考点，按大类分好，每个带我做得怎样
+         * @description 给「按考点练」的总览页用。与 /me/topic-map 同一份数据、同一套档位，区别是一个考点一项：零碎的 ⛔ 不并。
+         *     每项的 standing 就是筛选用的状态，counts 是各状态有几个考点；客户端照着筛，⛔ 不自己按正确率再分。
+         */
+        get: operations["listTopics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/banks/{slug}/topics/{tagId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 一个考点的页面要的全部内容
+         * @description 名字、说明、封面、做得怎样、每道题上次对错、从哪里接着做、同类的其他考点、这里的术语，一次给齐。
+         *     不是这个题库的考点、或名下一道题都没有：404。
+         */
+        get: operations["getTopic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/home": {
         parameters: {
             query?: never;
@@ -1415,6 +1457,8 @@ export interface components {
              */
             rate: number;
             grade?: components["schemas"]["Grade"];
+            /** @description 考点的封面。只有 type = topic 才有；题库没给时缺省 */
+            cover?: components["schemas"]["TopicCover"];
         };
         /**
          * @description 「继续学习」的两条轨道，全部从 attempt 推导：
@@ -1462,6 +1506,15 @@ export interface components {
             lead: boolean;
             /** @description 在多少道题里出现过 */
             questionCount: number;
+            /** @description 一两句的释义（已按请求语言挑好），目录的卡片用；没有时缺省 */
+            brief?: string;
+            /**
+             * @description 按字母找时归在哪一格：拉丁字母（大写）、五十音的行（あ か さ …），都不是的为 #。
+             *     题库可以指定名字开头的哪些词不算（不然厂商名开头的全挤在一格）。没有的当作 #
+             */
+            initial?: string;
+            /** @description 分类（category）那个考点的封面；题库没给时缺省 */
+            cover?: components["schemas"]["TopicCover"];
         };
         TermDetail: components["schemas"]["TermSummary"] & {
             bankSlug: string;
@@ -1542,6 +1595,8 @@ export interface components {
             reason: "resume" | "weak" | "almost" | "new" | "size";
             set?: components["schemas"]["OpenSet"];
             topic?: components["schemas"]["TopicMapTopic"];
+            /** @description topic 是干什么的，一句话（已按请求语言挑好）；题库没给时缺省 */
+            summary?: string;
             /** @description topic 所属大类的名字（已按请求语言挑好）；不属于任何大类时缺省 */
             groupName?: string;
             context: components["schemas"]["DrillContext"];
@@ -1591,6 +1646,8 @@ export interface components {
             domains: components["schemas"]["TopicMapDomain"][];
         };
         TopicMapGroup: {
+            /** @description 这一类在 `GET /banks/{slug}/topics` 里的 sectionId；里面的考点来自不止一个大类时缺省 */
+            sectionId?: string;
             /** @description 大类的名字（已按请求语言挑好）。题库没有大类时缺省 */
             name?: string;
             /** @description name 是否为请求的语言 */
@@ -1631,16 +1688,91 @@ export interface components {
              *     做过的题太少时最高只到 3：一两道题的对错说明不了拿稳没有。本来就没几道题、又全做过的不受此限。
              */
             level: number;
+            standing?: components["schemas"]["TopicStanding"];
+            /** @description 所属大类在 `GET /banks/{slug}/topics` 里的 sectionId；并成一格而来自不止一个大类时缺省 */
+            sectionId?: string;
             /** @description 正确率（0–100），「最近一次答对的 / 做过的」四舍五入。一道都没做过时缺省 */
             rate?: number;
             /** @description 封面。题库没给时缺省，客户端用通用画法。并成一格的用里面题最多的那个考点的 */
             cover?: components["schemas"]["TopicCover"];
             /**
              * @description 这一格每道题上次做得怎样，一道题一个字符：y = 最近一次答对，x = 最近一次答错，- = 没做过。
-             *     长度等于 questionCount；次序与题目列表相同（卷子、题号）。只在 groups 里给，别处缺省。
+             *     长度等于 questionCount；次序与题目列表相同（卷子、题号）。只在知识地图的 groups 与单个考点的页面里给，别处缺省。
              *     同一道题属于几个考点时，在那几格里各出现一次，所以各格的长度加起来会多于题库的题数。
              */
             marks?: string;
+        };
+        /**
+         * @description unseen = 一道都没做过；weak = 要补（做过的题够多，正确率还低）；steady = 拿稳了；
+         *     learning = 其余：做得还少、说不准，或者快拿稳了。没见过的取值当作 learning
+         * @enum {string}
+         */
+        TopicStanding: "unseen" | "learning" | "weak" | "steady";
+        TopicCatalog: {
+            /** @description 大类，题多的在前；不属于任何大类的那一批在最后。题库没有大类时只有一项，且没有 name。每一项都有 sectionId */
+            groups: components["schemas"]["TopicMapGroup"][];
+            counts: components["schemas"]["TopicCounts"];
+        };
+        /** @description 各状态有几个考点。含义见 TopicStanding */
+        TopicCounts: {
+            all: number;
+            unseen: number;
+            weak: number;
+            steady: number;
+        };
+        TopicPage: {
+            /** @description 这个考点，带 marks */
+            topic: components["schemas"]["TopicMapTopic"];
+            /** @description 它是干什么的，一句话（已按请求语言挑好）；题库没给时缺省 */
+            summary?: string;
+            /** @description 所属大类的名字（已按请求语言挑好）；不属于任何大类时缺省 */
+            groupName?: string;
+            /** @description 题库里百分之几的题考到它，留一位小数 */
+            sharePercent: number;
+            /**
+             * Format: date-time
+             * @description 最近一次做这里的题；没做过时缺省
+             */
+            lastAt?: string;
+            next: components["schemas"]["TopicNext"];
+            /** @description 最近一次答错的 */
+            wrong: components["schemas"]["TopicSet"];
+            /** @description 没做过的 */
+            unseen: components["schemas"]["TopicSet"];
+            /** @description 同一个大类里的其他考点，题多的在前 */
+            siblings: components["schemas"]["TopicMapTopic"][];
+            /** @description 用语集里归在这个考点名下的术语，考过的题多的在前 */
+            terms: components["schemas"]["TopicTerm"][];
+            /** @description 归在它名下的术语一共几条 */
+            termCount: number;
+            /** @description 这些术语在用语集里的 category；一条都没有时缺省 */
+            termCategory?: string;
+        };
+        /** @description 主按钮从哪里开始 */
+        TopicNext: {
+            /**
+             * @description start = 一道都没做过，从头开始；resume = 接着做；restart = 都做过了，再从头来一遍。没见过的取值当作 resume
+             * @enum {string}
+             */
+            kind: "start" | "resume" | "restart";
+            context: components["schemas"]["DrillContext"];
+            /** @description 从 context 那批题的第几题开始（0 起） */
+            offset: number;
+        };
+        /** @description 这个考点里的一部分题 */
+        TopicSet: {
+            count: number;
+            context: components["schemas"]["DrillContext"];
+        };
+        TopicTerm: {
+            /** Format: int64 */
+            id: number;
+            /** @description 显示名（已按请求语言挑好） */
+            name: string;
+            /** @description name 是否为请求的语言 */
+            localized: boolean;
+            /** @description 在多少道题里出现过 */
+            questionCount: number;
         };
         TopicMapWeakest: {
             /**
@@ -1662,6 +1794,15 @@ export interface components {
             questionCount: number;
             /** @description 做过的题数 */
             seenCount: number;
+            /** @description 最近一次答错的题数 */
+            wrongCount?: number;
+            /**
+             * Format: double
+             * @description 占考试的百分之几；考纲没给时缺省
+             */
+            examWeight?: number;
+            /** @description 最能代表这个考纲域的那个考点的封面，各域不重复；题库没给封面时缺省 */
+            cover?: components["schemas"]["TopicCover"];
         };
         Overview: {
             /** @description 今天的作答次数 */
@@ -1824,6 +1965,11 @@ export interface components {
              *     不认得这个字段的客户端得到的是 tagIds 那个更大的集合。
              */
             withinTagIds?: number[];
+            /**
+             * @description pick 除了 status 之外再要求收藏了：status=wrong + bookmarkedOnly = 收藏里上次做错的。
+             *     不认得这个字段的客户端得到的是 status 那个更大的集合。
+             */
+            bookmarkedOnly?: boolean;
             /**
              * Format: int64
              * @description 按术语练：集合就是这个术语出现过的题。mode 仍是 domain，这时 tagIds 不参与取题 ——
@@ -3811,7 +3957,8 @@ export interface operations {
                 type: "domain" | "topic" | "concept";
                 /**
                  * @description 至少做过几道才纳入（样本太小的标签正确率没有意义）。0 = 一道没做过的也列出来。
-                 *     次序：掌握得差的在前；一道没做过的排在最后，题多的在前。
+                 *     次序：掌握得差的在前；做过的题太少、正确率还说明不了什么的排在它们后面（界线与「先补这几块」同一个）；
+                 *     一道没做过的排在最后，题多的在前。
                  */
                 minAttempts?: number;
             };
@@ -3852,6 +3999,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopicMap"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listTopics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 题库 slug，如 aws-saa-c03 */
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicCatalog"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 题库 slug，如 aws-saa-c03 */
+                slug: components["parameters"]["Slug"];
+                tagId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicPage"];
                 };
             };
             404: components["responses"]["NotFound"];

@@ -1,24 +1,28 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { QuestionStatusSet, SetSummary } from "@/lib/claims";
-import { QuestionCells } from "./QuestionCells";
+import type { SetSummary, TopicMapDomain } from "@/lib/claims";
+import { CoverArt } from "../cover/CoverArt";
+import { doneSentence, type PracticeT } from "./doneSentence";
 
 export type DomainCounts = Pick<SetSummary, "total" | "answered" | "wrong">;
 export type DomainPart = { title: string; href: string; counts: DomainCounts; parts?: DomainPart[] };
 
-/** 一个考纲域：占考试几成、一题一格、做了多少。整块点进去是它的题目列表；考纲再往下分的，下面两层列在里面。 */
-export function DomainCard({ title, href, weight, set, parts = [] }: {
-  title: string; href: string; weight?: number; set: QuestionStatusSet; parts?: DomainPart[];
-}) {
+/** 一个考纲域：封面、占考试几成、做了多少。点进去是它的题目；考纲再往下分的，下面两层列在旁边。 */
+export function DomainCard({ href, domain, lang, parts = [] }: { href: string; domain: TopicMapDomain; lang: string; parts?: DomainPart[] }) {
   const t = useTranslations("practice");
+  const { questionCount, seenCount, wrongCount = 0, examWeight, cover } = domain;
   return (
-    <section className="domain-card">
-      <div className="domain-open">
-        <h2><Link href={href} prefetch={false}>{title}<ChevronRight size={17} strokeWidth={1.7} aria-hidden /></Link>{weight != null && <span>{t("weight", { w: weight })}</span>}</h2>
-        <QuestionCells set={set} tall />
-        <p className="text-[0.84rem] text-muted">{domainStat(t, set)}</p>
-      </div>
+    <section className={parts.length > 0 ? "domain-split" : undefined}>
+      <Link href={href} prefetch={false} className="wide-card domain-card">
+        <CoverArt cover={cover} framing="wide" />
+        <span>
+          <strong lang={lang}>{domain.name}</strong>
+          <small className="num">
+            {examWeight != null && <span>{t("weight", { w: examWeight })}</span>} <span>{partStat(t, { total: questionCount, answered: seenCount, wrong: wrongCount })}</span>
+          </small>
+          <span className="bar bar-progress"><span style={{ width: `${(seenCount / Math.max(1, questionCount)) * 100}%` }} /></span>
+        </span>
+      </Link>
       {parts.length > 0 && (
         <ul className="domain-parts">
           {parts.map((p) => (
@@ -38,12 +42,9 @@ function PartRow({ title, href, counts }: DomainPart) {
   return (
     <Link href={href} prefetch={false}>
       <span>{title}</span>
-      <small>{domainStat(t, counts)}</small>
+      <small className="num">{partStat(t, counts)}</small>
     </Link>
   );
 }
 
-type T = ReturnType<typeof useTranslations<"practice">>;
-
-const domainStat = (t: T, { total, answered, wrong }: DomainCounts) =>
-  answered === 0 ? t("doneNone", { total }) : t(wrong > 0 ? "doneOf" : "doneOfAllRight", { total, answered, wrong });
+const partStat = (t: PracticeT, c: DomainCounts) => (c.answered === 0 ? t("partNone", { total: c.total }) : doneSentence(t, c));

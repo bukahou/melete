@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core"))
 
-from bankmeta import bank_meta, cover_seed  # noqa: E402
+from bankmeta import SUMMARY_LOCALES, bank_meta, cover_seed, spec_topics  # noqa: E402
 
 
 class BankMetaTest(unittest.TestCase):
@@ -36,7 +36,7 @@ class BankMetaTest(unittest.TestCase):
     def test_absent_items_are_null(self):
         meta = bank_meta({"short_name": "X-1"}, self.spec_dir)
         self.assertEqual(meta["shortName"], "X-1")
-        for key in ("topicFamilies", "topicTree", "topicShortNames", "topicCovers", "passScore"):
+        for key in ("topicFamilies", "topicTree", "topicShortNames", "topicCovers", "topicSummaries", "passScore"):
             self.assertIsNone(meta[key], key)
 
     def test_enrichment_field_is_not_exposed(self):
@@ -76,6 +76,27 @@ class BankMetaTest(unittest.TestCase):
         self.assertEqual(cover_seed("A"), 7 * 31 + ord("A"))
         self.assertLess(cover_seed("長い名前" * 9), 2 ** 32)
 
+    def summaries(self, texts: dict) -> dict:
+        (self.spec_dir / "summaries.json").write_text(json.dumps({"topics": texts}), encoding="utf-8")
+        return {**self.families({"families": [{"name": {"zh": "甲"}, "topics": ["A", "B"]}]}), "topic_summaries": "summaries.json"}
+
+    def test_summary_of_the_same_thing_under_another_name(self):
+        text = {"zh": "一句话", "ja": "ひとこと"}
+        meta = bank_meta(self.summaries({"A": text, "B": {"same_as": "A"}}), self.spec_dir)
+        self.assertEqual(meta["topicSummaries"], {"A": text, "B": text})
+        self.assertIsNone(bank_meta({}, self.spec_dir)["topicSummaries"])
+
+    def test_incomplete_summaries_are_rejected(self):
+        text = {"zh": "一句话", "ja": "ひとこと"}
+        for reason, texts in {
+            "没有说明.*B": {"A": text},
+            "没有的考点.*Bb": {"A": text, "B": text, "Bb": text},
+            "缺.*ja.*B": {"A": text, "B": {"zh": "一句话", "ja": " "}},
+            "same_as.*B": {"A": text, "B": {"same_as": "C"}},
+        }.items():
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                bank_meta(self.summaries(texts), self.spec_dir)
+
 
 class RealSpecsTest(unittest.TestCase):
     """仓里每个题库的 spec 都组装得出来，而且侧栏、知识地图要用的几样都有。"""
@@ -90,10 +111,6 @@ class RealSpecsTest(unittest.TestCase):
                 self.assertTrue(meta["topicFamilies"] or meta["topicTree"])
                 for lang in ("zh", "ja"):
                     self.assertTrue(meta["tagTypes"]["domain"]["label"].get(lang), lang)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
     def test_every_topic_of_every_bank_has_a_cover(self):
         for path in sorted(ROOT.glob("banks/*/enrich_spec.json")):
@@ -116,3 +133,16 @@ if __name__ == "__main__":
                     self.assertEqual(len({c["hue"] for c in covers}), 1)
                     drawn = {(c["motif"], c["seed"]) for c in covers}
                     self.assertEqual(len({motif for motif, _ in drawn}), len(drawn))
+
+    def test_every_topic_of_every_bank_has_a_summary_in_both_languages(self):
+        for path in sorted(ROOT.glob("banks/*/enrich_spec.json")):
+            with self.subTest(bank=path.parent.name):
+                spec = json.loads(path.read_text(encoding="utf-8"))
+                summaries = bank_meta(spec, path.parent)["topicSummaries"]
+                self.assertEqual(summaries.keys(), spec_topics(spec, path.parent))
+                for lang in SUMMARY_LOCALES:
+                    self.assertEqual([t for t, text in summaries.items() if not text[lang].strip()], [], lang)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -46,26 +46,37 @@ func toAPITopicMap(ctx context.Context, m *study.TopicMap) api.TopicMap {
 		Domains:  make([]api.TopicMapDomain, 0, len(m.Domains)),
 	}
 	for _, g := range m.Groups {
-		tagIDs, topics, questions, seen := g.TagIDs(), g.TopicCount(), g.Questions, g.Seen
-		one := api.TopicMapGroup{
-			Localized: true, Topics: toAPICells(g.Cells, rest, locale), Cover: toAPICover(g.Cover),
-			TagIds: &tagIDs, TopicCount: &topics, QuestionCount: &questions, SeenCount: &seen,
-		}
+		one := toAPIGroup(g, rest, locale)
 		for i, c := range g.Cells {
 			one.Topics[i].Marks = &c.Marks
-		}
-		if g.Rest {
-			one.Name = &rest
-		} else if name, localized := pickLabel(g.Label, locale); name != "" {
-			one.Name, one.Localized = &name, localized
 		}
 		out.Groups = append(out.Groups, one)
 	}
 	for _, d := range m.Domains {
 		name, localized := localize.PickName(d.Tag.Names, d.Tag.Value, locale)
-		out.Domains = append(out.Domains, api.TopicMapDomain{
-			TagId: d.Tag.ID, Name: name, Localized: localized, QuestionCount: d.Questions, SeenCount: d.Seen,
-		})
+		wrong := d.Wrong()
+		one := api.TopicMapDomain{
+			TagId: d.Tag.ID, Name: name, Localized: localized, QuestionCount: d.Questions, SeenCount: d.Seen, WrongCount: &wrong, Cover: toAPICover(d.Cover),
+		}
+		if d.ExamWeight > 0 {
+			one.ExamWeight = &d.ExamWeight
+		}
+		out.Domains = append(out.Domains, one)
+	}
+	return out
+}
+
+// toAPIGroup 是一个大类和它的格子。点阵只有知识地图要，由它自己补。
+func toAPIGroup(g topicmap.Group, rest, locale string) api.TopicMapGroup {
+	tagIDs, topics, questions, seen := g.TagIDs(), g.TopicCount(), g.Questions, g.Seen
+	out := api.TopicMapGroup{
+		Localized: true, Topics: toAPICells(g.Cells, rest, locale), Cover: toAPICover(g.Cover), SectionId: nonEmpty(g.SectionID),
+		TagIds: &tagIDs, TopicCount: &topics, QuestionCount: &questions, SeenCount: &seen,
+	}
+	if g.Rest {
+		out.Name = &rest
+	} else if name, localized := pickLabel(g.Label, locale); name != "" {
+		out.Name, out.Localized = &name, localized
 	}
 	return out
 }
@@ -76,8 +87,10 @@ func toAPICells(cells []topicmap.Cell, rest, locale string) []api.TopicMapTopic 
 		one := api.TopicMapTopic{
 			TagIds: make([]int64, 0, len(c.Tags)), Merged: c.Merged,
 			QuestionCount: c.Questions, SeenCount: c.Seen, WrongCount: c.Wrong(), Level: c.Level(),
-			Cover: toAPICover(c.Cover),
+			Cover: toAPICover(c.Cover), SectionId: nonEmpty(c.SectionID),
 		}
+		standing := api.TopicStanding(c.Standing())
+		one.Standing = &standing
 		if c.Seen > 0 {
 			rate := study.PercentRate(c.Correct, c.Seen)
 			one.Rate = &rate
@@ -103,4 +116,18 @@ func toAPICells(cells []topicmap.Cell, rest, locale string) []api.TopicMapTopic 
 
 func pickLabel(l topicmap.Label, locale string) (string, bool) {
 	return localize.PickName(l.Names, l.Value, locale)
+}
+
+// pickSummary 挑考点的一句话说明。没有时为 nil。
+func pickSummary(c topicmap.Cell, locale string) *string {
+	text, _ := localize.PickName(c.Summary, "", locale)
+	return nonEmpty(text)
+}
+
+// nonEmpty 把空串变成「没有」：契约里这几项是缺省，⛔ 不是空字符串。
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

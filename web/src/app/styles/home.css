@@ -1,26 +1,4 @@
-/* 首页：大图、两块面板、几排横着翻的卡片、知识地图、按类别。封面本身的样式在 cover.css。 */
-
-/* ── 大图：铺满整行，顶到顶栏底下 ── */
-.hero { position: relative; isolation: isolate; display: flex; align-items: flex-end;
-        height: clamp(540px, 68vh, 720px); margin: calc(-32px - var(--top)) calc(var(--gutter) * -1) 0; padding: 0 var(--gutter) 36px; }
-.hero-scene { position: absolute; inset: 0; z-index: -1; mask: linear-gradient(90deg, transparent 2%, rgb(0 0 0 / .16) 26%, #000 64%), linear-gradient(180deg, #000 55%, transparent 99%); mask-composite: intersect; }
-.hero-body { min-width: 0; max-width: 72%; }
-.hero-poster { display: none; }
-.eyebrow { display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 700; }
-.eyebrow i { width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); }
-.hero-title { margin: 12px 0 18px; font-size: clamp(64px, 8.4vw, 132px); line-height: .95; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; }
-.hero-title.long { font-size: clamp(52px, 6vw, 92px); }
-.hero-title.longest { font-size: clamp(38px, 4vw, 64px); line-height: 1.05; }
-.hero-title.wide { line-height: 1.12; letter-spacing: -.02em; font-weight: 900; word-break: auto-phrase; }
-.hero-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-bottom: 24px; font-size: 15px; color: var(--color-mid); }
-.hero-facts > span + span::before { content: ""; display: inline-block; width: 3px; height: 3px; margin-right: 14px; border-radius: 50%; background: var(--color-muted); vertical-align: middle; }
-.hero-facts b { font-size: 18px; font-weight: 800; color: var(--color-ink); }
-.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.hero-thumbs { position: absolute; right: var(--gutter); bottom: 36px; display: flex; gap: 9px; }
-.hero-thumbs button { position: relative; width: 118px; height: 68px; overflow: hidden; border: 2px solid transparent; border-radius: 10px; opacity: .62; transition: .2s; }
-.hero-thumbs button:hover { opacity: 1; }
-.hero-thumbs button[aria-pressed="true"] { border-color: var(--color-ink); opacity: 1; transform: translateY(-6px); box-shadow: var(--shadow-lift); }
-.hero-thumbs span { position: absolute; left: 9px; bottom: 6px; max-width: 74px; max-height: 2.3em; overflow: hidden; font-size: 12px; font-weight: 700; line-height: 1.15; letter-spacing: 0; text-align: left; }
+/* 首页自己的：两块面板、知识地图、按类别。大图、横着翻的一排在 sections.css。 */
 
 /* ── 两块面板 ── */
 .home-panels { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 18px; }
@@ -43,38 +21,7 @@
 .day-bars i:last-child { background: var(--color-accent); opacity: 1; }
 .day-bars .none { background: var(--color-cell); opacity: 1; }
 
-/* ── 一节 ── */
-.home-section { margin-top: 52px; }
-.section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 18px; }
-.section-head h2 { font-size: 24px; font-weight: 900; line-height: 1.3; }
-.section-head > small { font-size: 13.5px; color: var(--color-muted); }
-.section-side { display: flex; align-items: center; gap: 16px; margin-left: auto; }
-.section-side .text-link { display: flex; align-items: center; gap: 3px; }
-
-/* ── 横着翻的一排：铺到屏幕边上，滑的时候对齐卡片 ── */
-.shelf { display: flex; gap: 18px; overflow-x: auto; margin: -10px calc(var(--gutter) * -1); padding: 10px var(--gutter); scroll-padding-inline: var(--gutter);
-         scroll-snap-type: x proximity; scroll-behavior: smooth; scrollbar-width: none; }
-.shelf > li { flex: none; scroll-snap-align: start; }
-.shelf-arrows { display: flex; gap: 8px; }
-.shelf-arrows button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--color-sel); }
-.shelf-arrows button:hover { background: var(--color-cell); }
-.shelf-arrows button:disabled { background: var(--color-sel); opacity: .35; }
-.shelf-wide { width: clamp(250px, 22.5vw, 370px); }
-.shelf-topic, .shelf-ranked .topic-card { width: clamp(128px, 11.6vw, 190px); }
-.topic-card { position: relative; display: block; }
-.topic-card > small { display: block; margin-top: 9px; font-size: 13px; color: var(--color-muted); }
-/* 名次：描边的大数字，半截藏在海报后面 */
-.shelf-ranked { display: flex; align-items: flex-end; }
-.shelf-ranked > b { min-width: .56em; margin-right: -8px; padding-bottom: 30px; font-size: clamp(120px, 12vw, 196px); line-height: .74; letter-spacing: -.02em; text-align: right;
-                    color: var(--color-surface); -webkit-text-stroke: 3px light-dark(rgb(16 18 27 / .3), rgb(255 255 255 / .34)); }
-.shelf-ranked:first-child > b { min-width: 0; }
-
 /* ── 知识地图 ── */
-.map-legend { gap: 5px; font-size: 13px; color: var(--color-muted); }
-.map-legend i { width: 9px; height: 9px; margin-left: 10px; border-radius: 50%; transform: scale(.55); background: var(--color-muted); opacity: .6; }
-.map-legend .right { transform: none; opacity: 1; background: var(--color-mid); }
-.map-legend .wrong { transform: none; opacity: 1; background: none; box-shadow: inset 0 0 0 1.4px var(--color-mid); }
-
 /*
  * 每个格子带着三套位置（--narrow / --medium / --wide，都是 inset 的写法），按地图自己的宽度取一套。
  * 界线 560、900 与 lib/topicMapLayout.ts 的 FITS 说的是同一件事，两边一起改。
@@ -108,39 +55,14 @@
 .group-card small { display: flex; flex-wrap: wrap; column-gap: 10px; }
 
 @media (width <= 1280px) {
-  .hero-thumbs button { width: 92px; height: 56px; }
   .group-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (width <= 1020px) {
-  .hero-thumbs { display: none; }
-  .hero-body { max-width: none; }
   .home-panels { grid-template-columns: minmax(0, 1fr); }
   .group-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-/* 手机：封面居中，背后是它自己糊开的颜色 */
 @media (width < 861px) {
-  .hero { display: block; height: auto; margin-top: calc(-18px - var(--top)); padding: calc(var(--top) + 18px) var(--gutter) 26px; overflow-x: clip; text-align: center; }
-  .hero-scene { filter: blur(34px) saturate(1.25); transform: scale(1.25); opacity: .72; mask: linear-gradient(180deg, #000 30%, transparent 84%); }
-  .hero-poster { display: block; width: min(56vw, 230px); margin: 0 auto 20px; border-radius: 16px; box-shadow: var(--shadow-lift); }
-  .eyebrow, .hero-facts, .hero-actions { justify-content: center; }
-  .hero-title, .hero-title.long { margin: 5px 0 9px; font-size: 44px; letter-spacing: -.035em; }
-  .hero-title.longest { margin: 5px 0 9px; font-size: 30px; letter-spacing: -.02em; }
-  .hero-facts { margin-bottom: 18px; }
-  .hero-actions .btn { flex: 1; max-width: 240px; }
-  .panel { padding: 18px; }
   .score b { font-size: 74px; }
-
-  .home-section { margin-top: 38px; }
-  .section-head { margin-bottom: 14px; }
-  .section-head h2 { font-size: 21px; }
-  .shelf-arrows { display: none; } /* 手指直接滑 */
-  .shelf { gap: 13px; }
-  .shelf-wide { width: 74vw; }
-  .shelf-topic { width: 37vw; }
-  .shelf-ranked .topic-card { width: 34vw; }
-  .shelf-ranked > b { margin-right: -14px; font-size: 120px; -webkit-text-stroke-width: 2.5px; }
-  .map-legend { margin-left: 0; }
-  .map-legend i:first-child { margin-left: 0; }
   .group-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
   .group-card { aspect-ratio: 3 / 2; }
   .group-card strong { font-size: 15px; }

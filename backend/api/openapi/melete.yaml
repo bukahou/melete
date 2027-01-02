@@ -1014,7 +1014,8 @@ paths:
           in: query
           description: |
             至少做过几道才纳入（样本太小的标签正确率没有意义）。0 = 一道没做过的也列出来。
-            次序：掌握得差的在前；一道没做过的排在最后，题多的在前。
+            次序：掌握得差的在前；做过的题太少、正确率还说明不了什么的排在它们后面（界线与「先补这几块」同一个）；
+            一道没做过的排在最后，题多的在前。
           schema: { type: integer, minimum: 0, default: 3 }
       responses:
         "200":
@@ -1045,6 +1046,46 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TopicMap" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /banks/{slug}/topics:
+    get:
+      tags: [study]
+      summary: 全部考点，按大类分好，每个带我做得怎样
+      description: |
+        给「按考点练」的总览页用。与 /me/topic-map 同一份数据、同一套档位，区别是一个考点一项：零碎的 ⛔ 不并。
+        每项的 standing 就是筛选用的状态，counts 是各状态有几个考点；客户端照着筛，⛔ 不自己按正确率再分。
+      operationId: listTopics
+      parameters:
+        - $ref: "#/components/parameters/Slug"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopicCatalog" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /banks/{slug}/topics/{tagId}:
+    get:
+      tags: [study]
+      summary: 一个考点的页面要的全部内容
+      description: |
+        名字、说明、封面、做得怎样、每道题上次对错、从哪里接着做、同类的其他考点、这里的术语，一次给齐。
+        不是这个题库的考点、或名下一道题都没有：404。
+      operationId: getTopic
+      parameters:
+        - $ref: "#/components/parameters/Slug"
+        - name: tagId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopicPage" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /me/home:
@@ -1661,6 +1702,9 @@ components:
         wrong:   { type: integer, description: 其中最近一次作答为错的 }
         rate:    { type: number, format: float, description: 正确率 0-100；一道没做过时为 0，要看 total 才分得清 }
         grade: { $ref: "#/components/schemas/Grade" }
+        cover:
+          allOf: [{ $ref: "#/components/schemas/TopicCover" }]
+          description: 考点的封面。只有 type = topic 才有；题库没给时缺省
 
     Resume:
       type: object
@@ -1706,6 +1750,15 @@ components:
         category:      { type: string, description: 分组 = 知识对象轴（AWS 服务 / IPA 中分類） }
         lead:          { type: boolean, description: 分类的主条目（分类本身那一条，如 EC2 分类里的 Amazon EC2）；分类页置顶 }
         questionCount: { type: integer, description: 在多少道题里出现过 }
+        brief:         { type: string, description: 一两句的释义（已按请求语言挑好），目录的卡片用；没有时缺省 }
+        initial:
+          type: string
+          description: |
+            按字母找时归在哪一格：拉丁字母（大写）、五十音的行（あ か さ …），都不是的为 #。
+            题库可以指定名字开头的哪些词不算（不然厂商名开头的全挤在一格）。没有的当作 #
+        cover:
+          allOf: [{ $ref: "#/components/schemas/TopicCover" }]
+          description: 分类（category）那个考点的封面；题库没给时缺省
 
     TermDetail:
       allOf:
@@ -1820,6 +1873,7 @@ components:
             size = 前几种都没有了，给题最多的。没见过的取值当作 size
         set:       { $ref: "#/components/schemas/OpenSet" }
         topic:     { $ref: "#/components/schemas/TopicMapTopic" }
+        summary:   { type: string, description: topic 是干什么的，一句话（已按请求语言挑好）；题库没给时缺省 }
         groupName: { type: string, description: topic 所属大类的名字（已按请求语言挑好）；不属于任何大类时缺省 }
         context:   { $ref: "#/components/schemas/DrillContext" }
         offset:    { type: integer, description: 主按钮从 context 那批题的第几题开始（0 起） }
@@ -1874,6 +1928,9 @@ components:
       type: object
       required: [localized, topics]
       properties:
+        sectionId:
+          type: string
+          description: 这一类在 `GET /banks/{slug}/topics` 里的 sectionId；里面的考点来自不止一个大类时缺省
         name:      { type: string, description: 大类的名字（已按请求语言挑好）。题库没有大类时缺省 }
         localized: { type: boolean, description: name 是否为请求的语言 }
         cover:
@@ -1915,6 +1972,10 @@ components:
           description: |
             掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端。
             做过的题太少时最高只到 3：一两道题的对错说明不了拿稳没有。本来就没几道题、又全做过的不受此限。
+        standing: { $ref: "#/components/schemas/TopicStanding" }
+        sectionId:
+          type: string
+          description: 所属大类在 `GET /banks/{slug}/topics` 里的 sectionId；并成一格而来自不止一个大类时缺省
         rate: { type: integer, description: 正确率（0–100），「最近一次答对的 / 做过的」四舍五入。一道都没做过时缺省 }
         cover:
           allOf: [{ $ref: "#/components/schemas/TopicCover" }]
@@ -1924,8 +1985,97 @@ components:
           pattern: "^[yx-]*$"
           description: |
             这一格每道题上次做得怎样，一道题一个字符：y = 最近一次答对，x = 最近一次答错，- = 没做过。
-            长度等于 questionCount；次序与题目列表相同（卷子、题号）。只在 groups 里给，别处缺省。
+            长度等于 questionCount；次序与题目列表相同（卷子、题号）。只在知识地图的 groups 与单个考点的页面里给，别处缺省。
             同一道题属于几个考点时，在那几格里各出现一次，所以各格的长度加起来会多于题库的题数。
+
+    TopicStanding:
+      type: string
+      enum: [unseen, learning, weak, steady]
+      x-enum-varnames: [StandingUnseen, StandingLearning, StandingWeak, StandingSteady]
+      description: |
+        unseen = 一道都没做过；weak = 要补（做过的题够多，正确率还低）；steady = 拿稳了；
+        learning = 其余：做得还少、说不准，或者快拿稳了。没见过的取值当作 learning
+
+    TopicCatalog:
+      type: object
+      required: [groups, counts]
+      properties:
+        groups:
+          type: array
+          description: 大类，题多的在前；不属于任何大类的那一批在最后。题库没有大类时只有一项，且没有 name。每一项都有 sectionId
+          items: { $ref: "#/components/schemas/TopicMapGroup" }
+        counts: { $ref: "#/components/schemas/TopicCounts" }
+
+    TopicCounts:
+      type: object
+      description: 各状态有几个考点。含义见 TopicStanding
+      required: [all, unseen, weak, steady]
+      properties:
+        all:    { type: integer }
+        unseen: { type: integer }
+        weak:   { type: integer }
+        steady: { type: integer }
+
+    TopicPage:
+      type: object
+      required: [topic, sharePercent, next, wrong, unseen, siblings, terms, termCount]
+      properties:
+        topic:
+          allOf: [{ $ref: "#/components/schemas/TopicMapTopic" }]
+          description: 这个考点，带 marks
+        summary:   { type: string, description: 它是干什么的，一句话（已按请求语言挑好）；题库没给时缺省 }
+        groupName: { type: string, description: 所属大类的名字（已按请求语言挑好）；不属于任何大类时缺省 }
+        sharePercent: { type: number, description: 题库里百分之几的题考到它，留一位小数 }
+        lastAt:    { type: string, format: date-time, description: 最近一次做这里的题；没做过时缺省 }
+        next:      { $ref: "#/components/schemas/TopicNext" }
+        wrong:
+          allOf: [{ $ref: "#/components/schemas/TopicSet" }]
+          description: 最近一次答错的
+        unseen:
+          allOf: [{ $ref: "#/components/schemas/TopicSet" }]
+          description: 没做过的
+        siblings:
+          type: array
+          description: 同一个大类里的其他考点，题多的在前
+          items: { $ref: "#/components/schemas/TopicMapTopic" }
+        terms:
+          type: array
+          maxItems: 8
+          description: 用语集里归在这个考点名下的术语，考过的题多的在前
+          items: { $ref: "#/components/schemas/TopicTerm" }
+        termCount:    { type: integer, description: 归在它名下的术语一共几条 }
+        termCategory: { type: string, description: 这些术语在用语集里的 category；一条都没有时缺省 }
+
+    TopicNext:
+      type: object
+      description: 主按钮从哪里开始
+      required: [kind, context, offset]
+      properties:
+        kind:
+          type: string
+          enum: [start, resume, restart]
+          x-enum-varnames: [TopicNextStart, TopicNextResume, TopicNextRestart]
+          description: |
+            start = 一道都没做过，从头开始；resume = 接着做；restart = 都做过了，再从头来一遍。没见过的取值当作 resume
+        context: { $ref: "#/components/schemas/DrillContext" }
+        offset:  { type: integer, description: 从 context 那批题的第几题开始（0 起） }
+
+    TopicSet:
+      type: object
+      description: 这个考点里的一部分题
+      required: [count, context]
+      properties:
+        count:   { type: integer }
+        context: { $ref: "#/components/schemas/DrillContext" }
+
+    TopicTerm:
+      type: object
+      required: [id, name, localized, questionCount]
+      properties:
+        id:            { type: integer, format: int64 }
+        name:          { type: string, description: 显示名（已按请求语言挑好） }
+        localized:     { type: boolean, description: name 是否为请求的语言 }
+        questionCount: { type: integer, description: 在多少道题里出现过 }
 
     TopicMapWeakest:
       type: object
@@ -1953,6 +2103,11 @@ components:
         localized:     { type: boolean, description: name 是否为请求的语言 }
         questionCount: { type: integer }
         seenCount:     { type: integer, description: 做过的题数 }
+        wrongCount:    { type: integer, description: 最近一次答错的题数 }
+        examWeight:    { type: number, format: double, description: 占考试的百分之几；考纲没给时缺省 }
+        cover:
+          allOf: [{ $ref: "#/components/schemas/TopicCover" }]
+          description: 最能代表这个考纲域的那个考点的封面，各域不重复；题库没给封面时缺省
 
     Overview:
       type: object
@@ -2101,6 +2256,11 @@ components:
             pick 同时选了考点与考纲域时的考纲域：在 tagIds 的并集里再只留命中其中任意一个的。
             不认得这个字段的客户端得到的是 tagIds 那个更大的集合。
           items: { type: integer, format: int64 }
+        bookmarkedOnly:
+          type: boolean
+          description: |
+            pick 除了 status 之外再要求收藏了：status=wrong + bookmarkedOnly = 收藏里上次做错的。
+            不认得这个字段的客户端得到的是 status 那个更大的集合。
         termId:
           type: integer
           format: int64

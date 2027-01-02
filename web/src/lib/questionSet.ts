@@ -1,21 +1,33 @@
-import type { QuestionSummary } from "./claims";
+import type { QuestionStatusSet, QuestionSummary, Tag, TopicCover } from "./claims";
 
 /**
  * 题目列表的规则：题目列表页、自选条件、书签、用语集共用。
  * 这个文件不 import 服务端模块：客户端组件也要用。
  */
 
-/** 列表里的一行要的东西。题干只留一行放得下的长度：列表是用来认出这道题的，⛔ 不是用来读题的。 */
-export type QuestionItem = { id: number; no: number; stem: string; last: boolean | null; bookmarked: boolean };
+/** 列表里的一行要的东西。题干只留两行放得下的长度：列表是用来认出这道题的，⛔ 不是用来读题的。 */
+export type QuestionItem = { id: number; no: number; stem: string; last: boolean | null; bookmarked: boolean; topic?: RowTopic };
+/** 这题最主要的那个考点：行上写它的名字、用它的封面。 */
+export type RowTopic = { name: string; cover?: TopicCover };
 
 const STEM_MAX = 120;
 
 /** 自选条件与书签的列表一次取这么多行。 */
 export const LIST_PAGE = 50;
 
-export const toQuestionItem = (q: QuestionSummary): QuestionItem => ({
-  id: q.id, no: q.externalNo, stem: q.stem.replace(/\s+/g, " ").trim().slice(0, STEM_MAX), last: q.lastCorrect ?? null, bookmarked: q.bookmarked ?? false,
+/** 标签 → 一道题最主要的考点。tagIds 里考点按权重从高到低，第一个就是。 */
+export function topicLookup(tags: readonly Tag[]): (q: QuestionSummary) => RowTopic | undefined {
+  const topics = new Map(tags.filter((x) => x.type === "topic").map((x) => [x.id, { name: x.name, cover: x.cover }]));
+  return (q) => q.tagIds.map((id) => topics.get(id)).find((x) => x !== undefined);
+}
+
+export const toQuestionItem = (q: QuestionSummary, topicOf?: (q: QuestionSummary) => RowTopic | undefined): QuestionItem => ({
+  id: q.id, no: q.externalNo, stem: q.stem.replace(/\s+/g, " ").trim().slice(0, STEM_MAX), last: q.lastCorrect ?? null, bookmarked: q.bookmarked ?? false, topic: topicOf?.(q),
 });
+
+/** 每道题上次对还是错，一个字一道题：y 对、x 错、- 没做过。与接口里考点的 marks 同一种写法。 */
+export const marksOf = ({ items }: Pick<QuestionStatusSet, "items">): string =>
+  items.map((q) => (q.lastCorrect === true ? "y" : q.lastCorrect === false ? "x" : "-")).join("");
 
 /**
  * 列表第 index 行点进去是第几道。收藏的题里当场取消了几道的话，那几道已经不在集合里了，后面的要往前挪 ——

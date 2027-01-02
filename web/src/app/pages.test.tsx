@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Activity, Progress, TagStat } from "@/lib/claims";
+import type { Activity, Progress, TagStat, TopicMapTopic, TopicPage as TopicData } from "@/lib/claims";
 import { renderPage } from "@/testing/renderPage";
 
 // 整页一起画：接口给什么，页面就该是什么样。接口、跳转、地址栏都是假的。
@@ -21,7 +21,8 @@ vi.mock("next-intl/server", async () => {
   return { getLocale: async () => "zh", getTranslations: async (namespace: string) => createTranslator({ locale: "zh", messages: zh, namespace: namespace as never }) };
 });
 const api = vi.hoisted(() => {
-  const names = ["getBank", "getMyActivity", "getMyOverview", "getMyProgress", "getMyTagStats", "summarizeQuestions", "listQuestions", "resolveStudyBank", "getTerm", "listTerms"] as const;
+  const names = ["getBank", "getMyActivity", "getMyOverview", "getMyProgress", "getMyTagStats", "summarizeQuestions", "listQuestions", "resolveStudyBank", "getTerm", "listTerms",
+    "listTopics", "getTopic", "listQuestionStatuses", "listAxisTags", "listBankTags"] as const;
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>;
 });
 vi.mock("@/lib/api", () => ({ ...api, ApiError: class extends Error { constructor(readonly status: number) { super(); } } }));
@@ -30,6 +31,9 @@ const { default: HistoryPage } = await import("./banks/[slug]/page");
 const { default: BookmarksPage } = await import("./bookmarks/page");
 const { default: TermPage } = await import("./banks/[slug]/glossary/[id]/page");
 const { default: GlossaryPage } = await import("./banks/[slug]/glossary/page");
+const { default: TopicWallPage } = await import("./banks/[slug]/practice/topic/page");
+const { default: SetPage } = await import("./banks/[slug]/practice/set/page");
+const { default: TopicPage } = await import("./banks/[slug]/topics/[tagId]/page");
 
 const bank = {
   slug: "demo", name: "示例", stats: { questionCount: 200, sessions: [{ session: "", noFrom: 1, noTo: 200, questionCount: 200 }] },
@@ -63,11 +67,10 @@ beforeEach(() => {
 describe("学习履历", () => {
   const page = async (search: { range?: string; all?: string } = {}) => renderPage(await HistoryPage(at(search)));
 
-  it("一句话与首页同一套说法，一排数都是接口给的", async () => {
-    const { text, html } = await page();
-    expect(text).toContain("现在去考，预计能答对 69%，离合格线还差 3 点");
-    expect(html).toContain("预计 69%；合格线 72%，安全线 82%");
-    for (const s of ["做过的题，共 200 120", "总解答数 345", "近 7 天解答数 22", "连续在做 12 天"]) expect(text, s).toContain(s);
+  it("一句话与首页同一套说法，四块数都是接口给的", async () => {
+    const { text } = await page();
+    expect(text).toContain("离合格线还差 3 点");
+    for (const s of ["做过的题，共 200 120", "现在去考，预计能答对 69 %", "近 7 天作答，总共 345 次 22", "连续在做 12 天"]) expect(text, s).toContain(s);
     expect(text).not.toContain("前 ±"); // 没得比的时候不写
   });
   it.each([
@@ -84,7 +87,7 @@ describe("学习履历", () => {
   });
   it("预计比两周前变了多少，负数也写得清", async () => {
     api.getMyProgress.mockResolvedValue(progress({ estimate: { rate: 60, remaining: 0, change: { days: 14, points: -4 } } }));
-    expect((await page()).text).toContain("预计比两周前 −4 点");
+    expect((await page()).text).toContain("现在去考，预计能答对，比两周前 −4 点 60 %");
   });
   it("期间写在地址里，缺省与认不出的都是近 30 天；换期间、展开考点互不丢", async () => {
     const { links } = await page({ range: "90d", all: "1" });
@@ -122,33 +125,182 @@ describe("学习履历", () => {
     expect(text).toContain("甲域");
     expect(text).not.toContain("弱的在前");
   });
-  it("表：一行点了去练那一块，退出回履历；没做过的写 —，⛔ 不写 0%", async () => {
+  it("表：考点去它自己的页面，考纲域去题目列表、从那里退回履历；没做过的写 —，⛔ 不写 0%", async () => {
     const { links } = await page();
-    expect(links.filter((l) => l.href.includes("/drill"))).toMatchObject([
-      { href: "/banks/demo/drill?m=domain&t=1&via=history", name: "甲域 占考试 30% 10 / 40 题 40%" },
-      { href: "/banks/demo/drill?m=domain&t=5&via=history", name: "弱的 10 / 20 题 20%" },
-      { href: "/banks/demo/drill?m=domain&t=6&via=history", name: "没做过的 0 / 9 题 —" },
+    expect(links.filter((l) => / 题 /.test(l.name))).toMatchObject([
+      { href: "/banks/demo/practice/set?m=domain&t=1&via=history", name: "甲域 占考试 30% 10 / 40 题 40%" },
+      { href: "/banks/demo/topics/5", name: "弱的 10 / 20 题 20%" },
+      { href: "/banks/demo/topics/6", name: "没做过的 0 / 9 题 —" },
     ]);
+    expect(links.find((l) => l.name === "全部考点")?.href).toBe("/banks/demo/practice/topic");
   });
-  it("考纲再往下分的：分组列在考纲域下面，练的是它那几个考点", async () => {
+  it("考纲再往下分的：分组列在考纲域下面，去的是它那几个考点的题", async () => {
     api.getBank.mockResolvedValue({ ...bank, meta: { ...bank.meta, topicTree: [{ domain: "domain-1", groups: [{ name: "一组", topics: ["弱的", "没做过的"] }] }] } });
     api.summarizeQuestions.mockResolvedValue({ total: 29, answered: 10, correct: 2, wrong: 8 });
     const { links } = await page();
-    expect(links.find((l) => l.name.startsWith("一组"))).toMatchObject({ href: "/banks/demo/drill?m=domain&t=5%2C6&via=history", name: "一组 10 / 29 题 20%" });
+    expect(links.find((l) => l.name.startsWith("一组"))).toMatchObject({ href: "/banks/demo/practice/set?m=domain&t=5%2C6&via=history", name: "一组 10 / 29 题 20%" });
+  });
+});
+
+const mapTopic = (tagId: number, name: string, over: Partial<TopicMapTopic> = {}): TopicMapTopic =>
+  ({ tagIds: [tagId], name, localized: true, merged: false, questionCount: 3, seenCount: 0, wrongCount: 0, level: 0, standing: "unseen", sectionId: "s1", ...over });
+const weak = mapTopic(5, "弱的", { questionCount: 20, seenCount: 10, wrongCount: 8, rate: 20, level: 1, standing: "weak" });
+const catalog = {
+  groups: [
+    { sectionId: "s1", name: "甲类", localized: true, questionCount: 23, topics: [weak, mapTopic(6, "没做过的")] },
+    { sectionId: "s2", name: "乙类", localized: true, questionCount: 3, topics: [mapTopic(7, "拿稳的", { seenCount: 3, rate: 100, level: 5, standing: "steady", sectionId: "s2" })] },
+  ],
+  counts: { all: 3, unseen: 1, weak: 1, steady: 1 },
+};
+
+describe("全部考点", () => {
+  beforeEach(() => {
+    api.listTopics.mockResolvedValue(catalog);
+    api.summarizeQuestions.mockResolvedValue({ total: 1018, answered: 743, correct: 512, wrong: 231 });
+  });
+  const page = async (show?: string) => renderPage(await TopicWallPage(at({ show })));
+
+  it("页头的数是整个题库的；练法五种，这一种是当前", async () => {
+    const { text, links } = await page();
+    expect(text).toContain("练题 1,018 题 做过 743 题，还错着 231 题");
+    expect(links.slice(0, 5).map((l) => [l.name, l.href.split("/").at(-1), l.current])).toEqual([
+      ["考点", "topic", "page"], ["考纲域", "domain", undefined], ["分组", "year", undefined], ["随机", "random", undefined], ["自选", "pick", undefined],
+    ]);
+  });
+  it("按大类排，能跳到每个大类；没做过的与要补的用字分得清", async () => {
+    const { text, html, links } = await page();
+    for (const s of ["甲类 2 个考点，23 题", "弱的 20% 要补 做过 10 / 20 题", "没做过的 3 题，还没做", "拿稳的 100% 拿稳 做过 3 / 3 题"]) expect(text, s).toContain(s);
+    expect(links.filter((l) => l.href.startsWith("#")).map((l) => l.href)).toEqual(["#s1", "#s2"]);
+    for (const id of ["s1", "s2"]) expect(html).toContain(`<section id="${id}"`);
+  });
+  it("挑着看：只剩那一种，空了的大类不出现；数是接口给的", async () => {
+    const { text, links } = await page("weak");
+    expect(text).toContain("全部 3 没做过 1 要补 1 拿稳 1");
+    expect(links.find((l) => l.current === "true")?.name).toBe("要补 1");
+    expect(text).toContain("甲类 1 个考点");
+    expect(links.filter((l) => l.href.includes("/topics/")).map((l) => l.href)).toEqual(["/banks/demo/topics/5"]);
+    expect(text).not.toContain("乙类");
+  });
+  it("挑出来一个都没有：说一句，给回到全部", async () => {
+    api.listTopics.mockResolvedValue({ groups: [catalog.groups[1]], counts: { all: 1, unseen: 0, weak: 0, steady: 1 } });
+    const { text, links } = await page("unseen");
+    expect(text).toContain("现在一个都没有");
+    expect(links.at(-1)).toMatchObject({ name: "看全部考点", href: "/banks/demo/practice/topic" });
+  });
+});
+
+describe("考点页", () => {
+  const own = { mode: "domain" as const, tagIds: [5] };
+  const data = (over: Partial<TopicData> = {}): TopicData => ({
+    topic: { ...weak, marks: `${"yx".repeat(5)}${"-".repeat(10)}` }, summary: "一句说明", groupName: "甲类", sharePercent: 2, lastAt: "2026-01-01T00:00:00Z",
+    next: { kind: "resume", context: own, offset: 10 }, wrong: { count: 8, context: { mode: "pick", status: "wrong", tagIds: [5] } }, unseen: { count: 10, context: { mode: "pick", status: "unseen", tagIds: [5] } },
+    siblings: [mapTopic(6, "没做过的")], terms: [{ id: 9, name: "乙", localized: true, questionCount: 4 }], termCount: 12, termCategory: "弱的", ...over,
+  });
+  const page = async (search: { p?: string } = {}, tagId = "5") => renderPage(await TopicPage({ params: Promise.resolve({ slug: "demo", tagId }), searchParams: Promise.resolve(search) }));
+  const numbers = (links: { href: string; name: string }[]) => links.filter((l) => /^第 \d+ 题，/.test(l.name));
+  beforeEach(() => {
+    api.getTopic.mockResolvedValue(data());
+    api.listQuestions.mockResolvedValue({ total: 20, items: [{ id: 1, externalNo: 31, stem: "题干", tagIds: [5], lastCorrect: true, bookmarked: false }] });
+  });
+
+  it("名字、说明、做到哪了；接着做、重做错的都照接口给的去，退出回这一页", async () => {
+    const { text, links } = await page();
+    expect(text).toContain("甲类 弱的 正确率 20% 做过 10 / 20 题 还错着 8 题 一句说明");
+    expect(links.slice(0, 3)).toMatchObject([
+      { name: "甲类", href: "/banks/demo/practice/topic#s1" },
+      { name: "接着第 11 题", href: "/banks/demo/drill?m=domain&t=5&i=10&via=topic" },
+      { name: "重做错的 8 题", href: "/banks/demo/drill?m=pick&t=5&st=wrong&via=topic" },
+    ]);
+    expect(text).toContain("占题库 2% 掌握 要补");
+  });
+  it("一格一道题，格数就是这个考点的题数；做到这里标在要接着做的那一格", async () => {
+    const cells = numbers((await page()).links);
+    expect(cells).toHaveLength(20);
+    expect(cells[1].name).toBe("第 2 题，上次错");
+    expect(cells[10].name).toBe("第 11 题，没做过，做到这里");
+  });
+  it("题多的分段：没写第几段就到要接着做的那一段，取题也从那里取", async () => {
+    api.getTopic.mockResolvedValue(data({ topic: { ...weak, questionCount: 137, marks: "y".repeat(120) + "-".repeat(17) }, next: { kind: "resume", context: own, offset: 120 } }));
+    const { links } = await page();
+    expect(numbers(links)).toHaveLength(37);
+    expect(api.listQuestions).toHaveBeenLastCalledWith("demo", expect.objectContaining({ anyTag: [5], offset: 100, limit: 100 }));
+    expect(links.filter((l) => l.href.includes("?p=")).map((l) => [l.href, l.name, l.current])).toEqual([["/banks/demo/topics/5?p=1", "1 到 100", undefined], ["/banks/demo/topics/5?p=2", "101 到 137", "true"]]);
+    expect(numbers((await page({ p: "1" })).links)).toHaveLength(100);
+  });
+  it("一题都没做：从第 1 题开始，没有正确率，也没有重做错的", async () => {
+    api.getTopic.mockResolvedValue(data({ topic: { ...weak, seenCount: 0, wrongCount: 0, rate: undefined, level: 0, standing: "unseen", marks: "-".repeat(20) }, lastAt: undefined, next: { kind: "start", context: own, offset: 0 }, wrong: { count: 0, context: own } }));
+    const { text, links } = await page();
+    expect(text).toContain("20 题 一题都还没做");
+    expect(text).not.toContain("正确率");
+    expect(text).not.toContain("重做错的");
+    expect(links[1]).toMatchObject({ name: "从第 1 题开始", href: "/banks/demo/drill?m=domain&t=5&via=topic" });
+    expect(text).not.toContain("做到这里");
+  });
+  it("同类的其他考点、这里的术语：各去各的页；没有就不出现", async () => {
+    const { links } = await page();
+    expect(links.find((l) => l.name.startsWith("没做过的"))?.href).toBe("/banks/demo/topics/6");
+    expect(links.find((l) => l.name.startsWith("乙"))?.href).toBe("/banks/demo/glossary/9");
+    expect(links.find((l) => l.name === "全部 12 条")?.href).toBe(`/banks/demo/glossary?c=${encodeURIComponent("弱的")}`);
+    api.getTopic.mockResolvedValue(data({ siblings: [], terms: [], termCount: 0 }));
+    const { text } = await page();
+    expect(text).not.toContain("同在");
+    expect(text).not.toContain("这里的术语");
+  });
+  it("不认识的考点、不是数字的地址：找不到", async () => {
+    const { ApiError } = await import("@/lib/api");
+    api.getTopic.mockRejectedValue(new ApiError(404, "x"));
+    await expect(page({}, "999")).rejects.toThrow("找不到");
+    api.getTopic.mockClear();
+    for (const bad of ["abc", "5x", "-1", "9".repeat(30)]) await expect(page({}, bad), bad).rejects.toThrow("找不到");
+    expect(api.getTopic).not.toHaveBeenCalled();
+  });
+});
+
+describe("一批题目", () => {
+  const page = async (search: Record<string, string>) => renderPage(await SetPage(at(search)));
+  beforeEach(() => {
+    api.listAxisTags.mockResolvedValue([{ id: 1, type: "domain", value: "domain-1", name: "甲域", localized: true }, { id: 5, type: "topic", value: "弱的", name: "弱的", localized: true }, { id: 6, type: "topic", value: "另一个", name: "另一个", localized: true }]);
+    api.listQuestionStatuses.mockResolvedValue({ total: 2, answered: 1, correct: 0, wrong: 1, firstUnseenOffset: 1, items: [{ id: 1, externalNo: 101, bookmarked: false, lastCorrect: false }, { id: 2, externalNo: 103, bookmarked: false }] });
+    api.listQuestions.mockResolvedValue({ total: 2, items: [{ id: 1, externalNo: 101, stem: "甲题", tagIds: [1, 5], lastCorrect: false }, { id: 2, externalNo: 103, stem: "乙题", tagIds: [1, 5] }] });
+  });
+
+  it("从分组进来：格子写原来的题号，从没做过的接着做，退回分组", async () => {
+    const { text, links } = await page({ m: "year", s: "", from: "101", to: "200", via: "year" });
+    expect(links[0]).toMatchObject({ name: "分组", href: "/banks/demo/practice/year" });
+    expect(links[1]).toMatchObject({ name: "接着做", href: "/banks/demo/drill?m=year&s=&from=101&to=200&i=1&via=set%3Ayear" });
+    expect(links[3].name).toBe("第 103 题，没做过，做到这里");
+    expect(text).toContain("甲题 #101 · 弱的 上次错");
+  });
+  it("旧地址：单个考点的列表转到它自己的页面；考纲域与几个考点一起的照旧", async () => {
+    await expect(page({ m: "domain", t: "5" })).rejects.toThrow("去 /banks/demo/topics/5");
+    expect((await page({ m: "domain", t: "1" })).text).toContain("甲域");
+    expect((await page({ m: "domain", t: "5,6" })).text).toContain("弱的・另一个");
   });
 });
 
 describe("书签", () => {
-  const question = (id: number) => ({ id, externalNo: id, stem: `题干 ${id}`, tagIds: [], lastCorrect: false, bookmarked: true });
-  beforeEach(() => api.resolveStudyBank.mockResolvedValue("demo"));
+  const question = (id: number) => ({ id, externalNo: id, stem: `题干 ${id}`, tagIds: [1], lastCorrect: false, bookmarked: true });
+  beforeEach(() => {
+    api.resolveStudyBank.mockResolvedValue("demo");
+    api.listBankTags.mockResolvedValue([{ id: 1, type: "topic", value: "甲", name: "甲", questionCount: 5 }]);
+  });
 
   it("收藏了几题、几题上次做错，能整批做一遍，退出回书签", async () => {
     api.summarizeQuestions.mockResolvedValue({ total: 2, answered: 2, correct: 1, wrong: 1 });
     api.listQuestions.mockResolvedValue({ total: 2, items: [question(3), question(8)] });
     const { text, links } = await renderPage(await BookmarksPage());
-    expect(text).toContain("收藏了 2 题，其中 1 题上次做错。");
-    expect(links[0]).toMatchObject({ name: "把这些做一遍", href: "/banks/demo/drill?m=pick&st=bookmarked&via=bookmarks" });
-    expect(links[2].href).toBe("/banks/demo/drill?m=pick&st=bookmarked&i=1&via=bookmarks");
+    expect(text).toContain("书签 2 题 其中 1 题上次还是错的");
+    expect(links[0]).toMatchObject({ name: "做这 2 题", href: "/banks/demo/drill?m=pick&st=bookmarked&via=bookmarks" });
+    expect(links[1]).toMatchObject({ name: "只做错的 1 题", href: "/banks/demo/drill?m=pick&st=wrong&bk=1&via=bookmarks" });
+    expect(links[3].href).toBe("/banks/demo/drill?m=pick&st=bookmarked&i=1&via=bookmarks");
+    expect(links[2].name).toContain("甲");
+  });
+  it("没有上次做错的：不给「只做错的」", async () => {
+    api.summarizeQuestions.mockResolvedValue({ total: 1, answered: 0, correct: 0, wrong: 0 });
+    api.listQuestions.mockResolvedValue({ total: 1, items: [question(3)] });
+    const { links } = await renderPage(await BookmarksPage());
+    expect(links.filter((l) => l.name.includes("做"))[0].name).toBe("做这 1 题");
+    expect(links.some((l) => l.name.startsWith("只做错的"))).toBe(false);
   });
   it("空的时候说怎么收藏，⛔ 不给「做一遍」", async () => {
     api.summarizeQuestions.mockResolvedValue({ total: 0, answered: 0, correct: 0, wrong: 0 });
@@ -169,6 +321,7 @@ describe("用语集", () => {
   beforeEach(() => {
     api.listTerms.mockResolvedValue([term(3, "甲", "X", 9), term(4, "乙", "VM Import/Export", 7), term(5, "丙", "X", 1)]);
     api.getTerm.mockResolvedValue(detail);
+    api.listBankTags.mockResolvedValue([]);
     api.listQuestions.mockResolvedValue({ total: 7, items: [{ id: 30, externalNo: 12, stem: "题干", tagIds: [] }] });
   });
 
@@ -178,20 +331,44 @@ describe("用语集", () => {
     api.getTerm.mockResolvedValue({ ...detail, bankSlug: "别的题库" });
     await expect(open("4")).rejects.toThrow("找不到");
   });
-  it("第一屏：分类、这一批术语、选中的那个，与练它的按钮", async () => {
+  it("第一屏：大类与字母的挑法、一张卡一个术语、点开的那个与练它的按钮", async () => {
     nav.search = "term=4";
     const { text, links } = await renderPage(await GlossaryPage(at({ term: "4" })));
-    expect(text).toContain("3 个术语");
+    expect(text).toContain("用语集 3 条");
     expect(text).toContain("乙的释义");
     expect(text).toContain("在 7 道题里出现过");
     expect(links.find((l) => l.name === "练这 7 道题")?.href).toBe("/banks/demo/drill?m=domain&t=9&term=4");
     expect(links.find((l) => l.href === "/questions/30")).toBeDefined();
     expect(links.find((l) => l.current && l.href.includes("term="))?.name).toContain("乙");
   });
-  it("没有点过术语：给列表里的第一个；挂不上考点的没有练的按钮", async () => {
+  it("挂不上考点的术语没有练的按钮", async () => {
+    nav.search = "term=4";
     api.getTerm.mockResolvedValue({ ...detail, practice: undefined });
-    const { links } = await renderPage(await GlossaryPage(at({})));
-    expect(api.getTerm).toHaveBeenLastCalledWith(3);
+    const { text, links } = await renderPage(await GlossaryPage(at({ term: "4" })));
+    expect(text).toContain("乙的释义");
     expect(links.some((l) => l.name.startsWith("练这"))).toBe(false);
+  });
+  it("没点开术语时不去取详情；卡上有释义的开头、考过几题；只考过一次的另起一段，⛔ 不折叠", async () => {
+    nav.search = "";
+    api.getTerm.mockClear();
+    api.listTerms.mockResolvedValue([...[3, 4, 6, 7, 8].map((id) => ({ ...term(id, `词${id}`, "X", 9), brief: `开头${id}` })), term(5, "丙", "X", 1)]);
+    const { text, links } = await renderPage(await GlossaryPage(at({})));
+    expect(api.getTerm).not.toHaveBeenCalled();
+    expect(links.find((l) => l.href.endsWith("term=3"))?.name).toBe("词3 X · 考过 9 题 开头3");
+    expect(text).toMatch(/开头8 .*各只在 1 道题里出现过 丙/);
+  });
+  it("按大类、分类、字母挑都是地址；字母只列这一批里有的，点分类时字母清掉", async () => {
+    nav.search = "f=Compute&i=E";
+    api.getBank.mockResolvedValue({ ...bank, meta: { ...bank.meta, topicFamilies: [{ name: { en: "Compute", zh: "计算" }, topics: ["X"] }] } });
+    api.listTerms.mockResolvedValue([{ ...term(3, "EC2", "X", 9), initial: "E" }, { ...term(4, "AMI", "X", 7), initial: "A" }, { ...term(5, "桶", "Y", 1), initial: "#" }]);
+    const { text, links } = await renderPage(await GlossaryPage(at({ f: "Compute", i: "E" })));
+    expect(links.filter((l) => l.current).map((l) => [l.name, l.href])).toEqual([
+      ["计算 2", "/banks/demo/glossary?f=Compute"], ["计算全部 2", "/banks/demo/glossary?f=Compute"], ["E", "/banks/demo/glossary?f=Compute&i=E"],
+    ]);
+    expect(links.map((l) => l.name)).toContain("A");
+    expect(links.map((l) => l.name)).not.toContain("#");
+    expect(links.find((l) => l.name === "X 2")?.href).toBe("/banks/demo/glossary?c=X");
+    expect(text).toContain("考过 9 题");
+    expect(text).not.toContain("AMI");
   });
 });

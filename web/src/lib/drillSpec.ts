@@ -64,7 +64,7 @@ export function contextFromSearch(sp: Search): DrillContext {
       const status: Status = (STATUSES as readonly string[]).includes(st ?? "") ? (st as Status) : "all";
       const seed = Number(one(sp.seed));
       return {
-        mode: "pick", status, ...(tagIds.length ? { tagIds } : {}), ...(withinTagIds.length ? { withinTagIds } : {}), ...range,
+        mode: "pick", status, ...(tagIds.length ? { tagIds } : {}), ...(withinTagIds.length ? { withinTagIds } : {}), ...(one(sp.bk) === "1" ? { bookmarkedOnly: true } : {}), ...range,
         ...(one(sp.seed) != null && Number.isInteger(seed) && seed >= 0 ? { seed } : {}),
       };
     }
@@ -100,6 +100,7 @@ function contextQuery(c: DrillContext): URLSearchParams {
       if (c.withinTagIds?.length) q.set("d", c.withinTagIds.join(","));
       if (c.termId) q.set("term", String(c.termId));
       if (c.mode === "pick" && c.status && c.status !== "all") q.set("st", c.status);
+      if (c.bookmarkedOnly) q.set("bk", "1");
       if (c.seed != null) q.set("seed", String(c.seed));
       if (c.count) q.set("n", String(c.count));
       break;
@@ -138,10 +139,18 @@ export function setHref(slug: string, c: DrillContext, via?: Origin): string {
   return `/banks/${slug}/practice/set${qs ? `?${qs}` : ""}`;
 }
 
-/** 一个考点（或一类考点）的去处：现在是它的题目列表。各处的考点卡片、地图格子、题目上的考点都只经过这里。 */
-export const topicHref = (slug: string, tagIds: number[], via?: Origin) => setHref(slug, { mode: "domain", tagIds }, via);
+/** 认得出是哪个考点、并成一格时该去哪个大类的那几项：接口给的考点与大类都合得上。 */
+export type TopicTarget = { tagIds?: number[]; merged?: boolean; sectionId?: string };
+/**
+ * 一个考点的去处：它自己的页面。零碎的考点并成的那一格、一整个大类没有自己的页面，去全部考点里对应的那个大类；
+ * 来自不止一个大类的没有 sectionId，就到那一页的开头。各处的考点卡片、地图格子、题目上的考点都只经过这里。
+ */
+export const topicHref = (slug: string, { tagIds = [], merged, sectionId }: TopicTarget) =>
+  !merged && tagIds.length === 1 ? `/banks/${slug}/topics/${tagIds[0]}` : sectionHref(slug, sectionId);
+/** 全部考点里的一个大类。 */
+export const sectionHref = (slug: string, sectionId?: string) => `${allTopicsHref(slug)}${sectionId ? `#${sectionId}` : ""}`;
 /** 「全部考点」的去处。 */
-export const allTopicsHref = (slug: string) => practiceHref(slug, "domain");
+export const allTopicsHref = (slug: string) => practiceHref(slug, "topic");
 
 /** 自选条件页 URL，条件照出处摆好。 */
 export function pickHref(slug: string, c: DrillContext): string {
@@ -156,8 +165,9 @@ export const termHref = (slug: string, termId: number) => `/banks/${slug}/glossa
  * 从哪一页来的，写在地址里（via=），返回时回到那里。
  * 只认这几个名字，⛔ 不收地址 —— 不然别人给的链接能把「退出」指到任何地方去。
  * 没写的时候按出处推得出来：见 backHref。set:… 是从题目列表页来的，后半截是那张列表自己从哪来的。
+ * topic 是从考点页来的，是哪个考点看出处里的标签。
  */
-const ORIGINS = ["home", "history", "year", "bookmarks"] as const;
+const ORIGINS = ["home", "history", "year", "bookmarks", "topic"] as const;
 export type Origin = (typeof ORIGINS)[number];
 export type Via = Origin | `set:${Origin}`;
 
@@ -175,21 +185,24 @@ export function parseVia(v: string | string[] | undefined): Via | undefined {
   return from && `set:${from}`;
 }
 
-/** 练题四种练法里的一种。 */
-export const practiceHref = (slug: string, way: "year" | "domain" | "pick" | "random") => `/banks/${slug}/practice/${way}`;
+/** 练题的几种练法，也是分页的次序。 */
+export const WAYS = ["topic", "domain", "year", "random", "pick"] as const;
+export type Way = (typeof WAYS)[number];
+export const practiceHref = (slug: string, way: Way) => `/banks/${slug}/practice/${way}`;
 
-function originHref(slug: string, origin: Origin): string {
+function originHref(slug: string, origin: Origin, c: DrillContext): string {
   switch (origin) {
     case "home": return "/";
     case "history": return `/banks/${slug}`;
     case "year": return practiceHref(slug, "year");
     case "bookmarks": return "/bookmarks";
+    case "topic": return topicHref(slug, { tagIds: c.tagIds });
   }
 }
 
 /** 做题页退出去哪：写了从哪来就回哪；没写的，照这批题是从哪个入口出的推。 */
 export function backHref(slug: string, c: DrillContext, via?: Via): string {
-  if (isOrigin(via)) return originHref(slug, via);
+  if (isOrigin(via)) return originHref(slug, via, c);
   const listFrom = parseOrigin(via?.slice(4));
   switch (c.mode) {
     case "year":
@@ -197,7 +210,7 @@ export function backHref(slug: string, c: DrillContext, via?: Via): string {
     case "domain":
       return c.termId ? termHref(slug, c.termId) : setHref(slug, c, listFrom);
     case "pick":
-      return pickHref(slug, c);
+      return c.bookmarkedOnly ? "/bookmarks" : pickHref(slug, c);
     case "random":
       return practiceHref(slug, "random");
     default:
@@ -207,7 +220,7 @@ export function backHref(slug: string, c: DrillContext, via?: Via): string {
 
 /** 题目列表页返回去哪。 */
 export const setBackHref = (slug: string, c: DrillContext, origin?: Origin) =>
-  origin ? originHref(slug, origin) : practiceHref(slug, c.mode === "year" ? "year" : "domain");
+  origin ? originHref(slug, origin, c) : practiceHref(slug, c.mode === "year" ? "year" : "domain");
 
 /** 出处 → 取题参数。⚠️ 与后端 httpapi/drill.go 的 drillQueryFromContext 是同一张表，两边一起改。 */
 export type ListParams = {
@@ -237,7 +250,7 @@ export function listParams(c: DrillContext): ListParams {
       const p: ListParams = { ...range, anyTag: c.tagIds?.length ? c.tagIds : undefined,
         withinTag: c.withinTagIds?.length ? c.withinTagIds : undefined, seed: c.seed ?? undefined };
       if (c.status === "wrong" || c.status === "unseen") p.mode = c.status;
-      if (c.status === "bookmarked") p.bookmarked = true;
+      if (c.status === "bookmarked" || c.bookmarkedOnly) p.bookmarked = true;
       if (c.status === "contested") p.contested = true;
       return p;
     }

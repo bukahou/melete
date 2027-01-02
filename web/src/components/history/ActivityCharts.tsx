@@ -7,7 +7,7 @@ import type { Activity, ActivityBucket } from "@/lib/claims";
 import { dayLabel } from "@/lib/format";
 
 /**
- * 两张图共一条时间轴：每格的作答次数（柱）、正确率（线）。
+ * 两张图、同一条时间轴：每格的作答次数（柱）、正确率（线）。
  *
  * 鼠标停上去、手指点一下、键盘左右键，都能看到那一格的日期与数；读屏另有一张表，内容一样。
  * 次数数的是作答，重做也算，所以写「次」，⛔ 不写「题」。
@@ -20,18 +20,18 @@ export function ActivityCharts({ activity, safetyRate }: { activity: Activity; s
   const when = (b: ActivityBucket) => (b.date === b.endDate ? dayLabel(b.date, locale) : t("span", { from: dayLabel(b.date, locale), to: dayLabel(b.endDate, locale) }));
   const detail = (b: ActivityBucket) => (b.rate == null ? t("noneThen") : `${t("times", { n: b.attemptCount })} · ${t("rateOf", { n: b.rate })}`);
   const plot = { buckets, when, detail };
-
+  const ends = <p className="chart-ends num"><span>{dayLabel(buckets[0].date, locale)}</span><span>{t("today")}</span></p>;
   return (
     <div className="charts">
-      <section>
-        <h2 className="section-title" id="chart-count">{t(`count_${unit}`)}</h2>
-        <Plot {...plot} labelledBy="chart-count" side={<span style={{ top: 0 }}>{chart.most}</span>}>
+      <section className="panel">
+        <h2><span id="chart-count">{t(`count_${unit}`)}</span><small className="num">{t(`most_${unit}`, { n: chart.most })}</small></h2>
+        <Plot {...plot} labelledBy="chart-count">
           <Bars chart={chart} />
         </Plot>
-        <p className="chart-ends num"><span>{dayLabel(buckets[0].date, locale)}</span><span>{t("today")}</span></p>
+        {ends}
       </section>
-      <section>
-        <h2 className="section-title" id="chart-rate">{t(`rate_${unit}`)}</h2>
+      <section className="panel">
+        <h2><span id="chart-rate">{t(`rate_${unit}`)}</span></h2>
         <Plot {...plot} labelledBy="chart-rate"
               side={<>
                 {chart.safetyY != null && <span style={{ top: `${chart.safetyY}%` }}>{t("safety", { n: safetyRate ?? 0 })}</span>}
@@ -39,6 +39,7 @@ export function ActivityCharts({ activity, safetyRate }: { activity: Activity; s
               </>}>
           <RateLine chart={chart} />
         </Plot>
+        {ends}
       </section>
 
       <table className="sr-only">
@@ -57,7 +58,7 @@ export function ActivityCharts({ activity, safetyRate }: { activity: Activity; s
 /** 画图的那一块：管「现在看的是哪一格」。给键盘当一根能左右拨的滑杆用，念出来的是那一格的日期与数。 */
 function Plot({ buckets, when, detail, labelledBy, side, children }: {
   buckets: ActivityBucket[]; when: (b: ActivityBucket) => string; detail: (b: ActivityBucket) => string;
-  labelledBy: string; side: React.ReactNode; children: React.ReactNode;
+  labelledBy: string; /** 右边的刻度 */ side?: React.ReactNode; children: React.ReactNode;
 }) {
   const t = useTranslations("history");
   const box = useRef<HTMLDivElement>(null);
@@ -79,7 +80,7 @@ function Plot({ buckets, when, detail, labelledBy, side, children }: {
   const shown = buckets[at ?? last];
 
   return (
-    <div className="chart">
+    <div className={side ? "chart with-side" : "chart"}>
       <div ref={box} className="chart-plot" role="slider" tabIndex={0} aria-labelledby={labelledBy} aria-describedby={`${labelledBy}-hint`}
            aria-valuemin={0} aria-valuemax={last} aria-valuenow={at ?? last} aria-valuetext={`${when(shown)}${t("comma")}${detail(shown)}`}
            onPointerMove={(e) => { if (e.pointerType === "mouse") pointTo(e.clientX); }} onPointerDown={(e) => pointTo(e.clientX)}
@@ -94,7 +95,7 @@ function Plot({ buckets, when, detail, labelledBy, side, children }: {
           </>
         )}
       </div>
-      <div className="chart-side num" aria-hidden>{side}</div>
+      {side && <div className="chart-side num" aria-hidden>{side}</div>}
       <span id={`${labelledBy}-hint`} className="sr-only">{t("chartHint")}</span>
     </div>
   );
@@ -114,7 +115,10 @@ function RateLine({ chart: { points, runs, safetyY } }: { chart: ActivityChartDa
     <div className="chart-rate" aria-hidden>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none">
         {safetyY != null && <line className="safety" x1="0" x2="100" y1={safetyY} y2={safetyY} />}
-        {runs.filter((r) => r.ys.length > 1).map((r) => <polyline key={r.from} points={r.ys.map((y, k) => `${x(r.from + k)},${y}`).join(" ")} />)}
+        {runs.filter((r) => r.ys.length > 1).map(({ from, ys }) => {
+          const line = ys.map((y, k) => `${x(from + k)},${y}`).join(" ");
+          return <g key={from}><polygon points={`${x(from)},100 ${line} ${x(from + ys.length - 1)},100`} /><polyline points={line} /></g>;
+        })}
       </svg>
       {/* 点不放进 svg：它横向拉伸过，圆会变扁 */}
       {points.map((p, i) => p.y != null && <i key={p.bucket.date} className={points.length > 45 ? "small" : ""} style={{ left: `${x(i)}%`, top: `${p.y}%` }} />)}

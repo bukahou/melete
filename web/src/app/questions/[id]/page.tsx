@@ -27,7 +27,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ id: s
   }
   const lang = q.localized ? locale : q.sourceLocale;
   const { dispute, others } = splitRationales(q.claims);
-  const topics = q.tags.filter((x) => x.type === "topic").map((x) => ({ id: x.id, name: x.name, href: topicHref(q.bankSlug, [x.id]), cover: x.cover }));
+  const topics = q.tags.filter((x) => x.type === "topic").map((x) => ({ id: x.id, name: x.name, href: topicHref(q.bankSlug, { tagIds: [x.id] }), cover: x.cover }));
 
   return (
     // ⛔ 没有返回箭头：从哪儿都能进来，写死一个去处会把人带到他没来过的地方

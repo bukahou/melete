@@ -5,7 +5,8 @@ const highlighted = (path: string) => [...SIDE_NAV, MINE].filter((i) => i.curren
 
 describe("主导航", () => {
   it("四种练法、题目列表与单题页都高亮「练题」", () => {
-    for (const p of ["year", "domain", "pick", "random", "set"]) expect(highlighted(`/banks/demo/practice/${p}`), p).toEqual(["practice"]);
+    for (const p of ["topic", "year", "domain", "pick", "random", "set"]) expect(highlighted(`/banks/demo/practice/${p}`), p).toEqual(["practice"]);
+    expect(highlighted("/banks/demo/topics/7")).toEqual(["practice"]);
     expect(highlighted("/questions/12")).toEqual(["practice"]);
   });
 
@@ -19,7 +20,7 @@ describe("主导航", () => {
 
   it("「练题」跟着正在学的题库走；还没选题库时去选", () => {
     const practice = SIDE_NAV.find((i) => i.key === "practice")!;
-    expect(practice.href("demo")).toBe("/banks/demo/practice/year");
+    expect(practice.href("demo")).toBe("/banks/demo/practice/topic");
     expect(practice.href(undefined)).toBe("/settings#bank");
   });
 
