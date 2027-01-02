@@ -26,6 +26,7 @@ EXAM_STATUSES = ("listed", "parent", "not_listed")  # 考纲里点名 · 只点�
 
 RETIRED_KEYS = {"key", "stage", "closedOn", "endedOn", "name", "what", "replacement", "exam", "officialNames", "questions", "sources"}
 RENAMED_KEYS = {"key", "kind", "since", "oldName", "newName", "note", "questions", "sources"}
+REVIEWED_KEYS = {"officialName", "questions", "why"}
 KEY_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 
@@ -56,9 +57,19 @@ class CurrencyItem:
 
 
 @dataclass(frozen=True)
+class ReviewedName:
+    """官方停用清单里的一个名字，和题库里出现了它、看过之后不用标的题。"""
+    official_name: str
+    questions: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class Currency:
     checked_on: str
     items: tuple[CurrencyItem, ...]
+    # 下面两项只有停用清单核对（lifecycle_check.py）用，不进库
+    official_names: dict[str, tuple[str, ...]]  # 停用条目的 key → 它在官方清单里的名字，清单里没有的是空的
+    reviewed: tuple[ReviewedName, ...]
 
     @property
     def retired_numbers(self) -> set[int]:
@@ -99,6 +110,9 @@ class _Checker:
         self.need(isinstance(sources, list) and bool(sources) and all(
             isinstance(s, dict) and set(s) == {"url", "quote"} and str(s["url"]).startswith("https://") and str(s["quote"]).strip()
             for s in sources), where, "sources 至少一条，每条是 https 链接加读到的原文")
+        self.numbers_exist(where, numbers)
+
+    def numbers_exist(self, where: str, numbers) -> None:
         if self.need(isinstance(numbers, list) and bool(numbers) and all(isinstance(n, int) for n in numbers), where, "questions 不能为空，题号应为整数"):
             self.need(len(set(numbers)) == len(numbers), where, "题号重复")
             missing = sorted(set(numbers) - self.numbers)
@@ -123,6 +137,8 @@ def _retired(c: _Checker, where: str, it) -> CurrencyItem | None:
     for field in ("name", "what"):
         c.need(_is_text(it[field]), where, f"{field} 要有 {LANGUAGES} 两种语言")
     c.need(it["replacement"] is None or _is_text(it["replacement"]), where, f"replacement 要有 {LANGUAGES} 两种语言，或者为 null")
+    official = it["officialNames"]
+    c.need(isinstance(official, list) and all(isinstance(n, str) and n.strip() for n in official), where, "officialNames 是官方清单里的名字，没有就是空数组")
     exam = it["exam"]
     exam_ok = c.need(isinstance(exam, dict) and set(exam) == {"status", "name"} and exam["status"] in EXAM_STATUSES,
                      where, f"exam 是 status（{EXAM_STATUSES}）与 name")
@@ -150,18 +166,30 @@ def _renamed(c: _Checker, where: str, it) -> CurrencyItem | None:
         sources=it["sources"], questions=tuple(it["questions"]) if isinstance(it["questions"], list) else ())
 
 
+def _reviewed(c: _Checker, where: str, it) -> ReviewedName | None:
+    if not c.need(isinstance(it, dict) and set(it) == REVIEWED_KEYS, where, f"字段应为 {sorted(REVIEWED_KEYS)}"):
+        return None
+    c.need(isinstance(it["why"], str) and bool(it["why"].strip()), where, "why 要写为什么不用标")
+    c.numbers_exist(where, it["questions"])
+    return ReviewedName(it["officialName"], tuple(it["questions"]) if isinstance(it["questions"], list) else ())
+
+
 def parse_currency(doc: dict, numbers: set[int]) -> Currency:
     """校验并展开。numbers 是进库的题号；任何一处不合格都整份拒绝。"""
     c = _Checker(numbers)
-    items = []
-    for section, read in (("retired", _retired), ("renamed", _renamed)):
+
+    def each(section, read) -> list:
         entries = doc.get(section)
-        if c.need(isinstance(entries, list), section, "应为数组"):
-            items += [read(c, f"{section} 第 {i + 1} 条", it) for i, it in enumerate(entries)]
+        if not c.need(isinstance(entries, list), section, "应为数组"):
+            return []
+        return [read(c, f"{section} 第 {i + 1} 条", it) for i, it in enumerate(entries)]
+
+    items, reviewed = each("retired", _retired) + each("renamed", _renamed), each("reviewed", _reviewed)
     c.need(_is_date(doc.get("checkedOn")), "checkedOn", "应为 YYYY-MM-DD（核对官方清单的日子）")
     if c.problems:
         raise CurrencyError(c.problems)
-    return Currency(checked_on=doc["checkedOn"], items=tuple(items))
+    return Currency(checked_on=doc["checkedOn"], items=tuple(items), reviewed=tuple(reviewed),
+                    official_names={it["key"]: tuple(it["officialNames"]) for it in doc["retired"]})
 
 
 def load_currency(data_dir: Path, numbers: set[int]) -> Currency | None:

@@ -100,6 +100,15 @@ class ParseCurrencyTest(unittest.TestCase):
         doc = document([retired(stage="gone", questions=[{"no": 9, "uses": "x"}])], [renamed(kind="moved")])
         self.assertEqual(len(self.problems(doc).splitlines()), 3)
 
+    def test_reviewed_names_are_kept_and_checked(self):
+        seen = {"officialName": "AWS Tape Robot", "questions": [2], "why": "只在错误选项里"}
+        cur = parse_currency(document(reviewed=[seen]), NUMBERS)
+        self.assertEqual([("AWS Tape Robot", (2,))], [(r.official_name, r.questions) for r in cur.reviewed])
+        self.assertEqual({"tape-robot": ("AWS Tape Robot",)}, cur.official_names)
+        for why, broken in {"题库里没有这些题": {**seen, "questions": [9]}, "why": {**seen, "why": ""}, "字段应为": {"officialName": "x"}}.items():
+            with self.subTest(why):
+                self.assertIn(why, self.problems(document(reviewed=[broken])))
+
     def test_does_not_change_the_document(self):
         doc = document()
         before = copy.deepcopy(doc)
