@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { AccountOptions } from "@/lib/accountOptions";
 import { setupCodeBlockKey } from "@/lib/accountValues";
@@ -59,19 +58,19 @@ export function UserSecurity({ detail, me, options }: { detail: AdminUserDetail;
   );
   return (
     <>
-      {form.alert && <div className="mb-4"><Notice tone="problem" title={form.alert.title}>{form.alert.detail}</Notice></div>}
+      {form.alert && <div className="mt-6"><Notice tone="problem" title={form.alert.title}>{form.alert.detail}</Notice></div>}
       {lockout ? (
-        <div className="mb-6 grid justify-items-start gap-3">
+        <div className="mt-6 grid justify-items-start gap-3">
           <div className="w-full">
             <Notice tone="warn" title={t.rich("locked", { at: () => <ClockTime at={lockout.lockedUntil} /> })}>{t("lockedNote")}</Notice>
           </div>
           <Button size="small" kind="outline" disabled={busy} onClick={() => void unlock()}>{t("unlock")}</Button>
         </div>
-      ) : unlocked && <div className="mb-6"><Notice tone="done" title={t("unlocked")} /></div>}
+      ) : unlocked && <div className="mt-6"><Notice tone="done" title={t("unlocked")} /></div>}
 
-      <Section icon={<KeyRound size={15} />} title={t("password")}>
-        <div className="grid max-w-[30rem] grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-4">
-          {blocked ? <p className="text-[0.88rem] leading-relaxed text-muted">{t(`blocked.${setupCodeBlockKey(blocked)}`, { provider: user.providerName ?? t("otherProvider") })}</p> : issued ? (
+      <Section title={t("password")}>
+        <div className="grid max-w-[32rem] grid-cols-[minmax(0,1fr)] gap-4">
+          {blocked ? <p className="leading-relaxed text-mid">{t(`blocked.${setupCodeBlockKey(blocked)}`, { provider: user.providerName ?? t("otherProvider") })}</p> : issued ? (
             <>
               {issued.signedOut && (issued.signedOut.complete
                 ? <Notice tone="done" title={t("signedOut", { n: issued.signedOut.devices })} />
@@ -81,20 +80,20 @@ export function UserSecurity({ detail, me, options }: { detail: AdminUserDetail;
               )}
               {issued.setupCode && (
                 <>
-                  <p className="text-[0.88rem] leading-relaxed">{t("handOver")}</p>
+                  <p className="leading-relaxed">{t("handOver")}</p>
                   <SetupCodeCard code={issued.setupCode} />
                 </>
               )}
             </>
           ) : user.passwordSet ? (
             <>
-              <p className="text-[0.88rem] leading-relaxed">{t("resetNote")}{!suspected && t("oldStillWorks")}</p>
+              <p className="leading-relaxed">{t("resetNote")}{!suspected && t("oldStillWorks")}</p>
               <CheckField label={t("suspected")} tip={t("suspectedTip", { n: detail.activeSessions })} checked={suspected} disabled={busy} onChange={(e) => setSuspected(e.target.checked)} />
               {suspected ? buttons(t("resetNow", { n: detail.activeSessions }), t("resetNowByMail", { n: detail.activeSessions }), "danger") : buttons(t("reset"), t("resetByMail"))}
             </>
           ) : (
             <>
-              <p className="text-[0.88rem] leading-relaxed">{t("notSetNote")}</p>
+              <p className="leading-relaxed">{t("notSetNote")}</p>
               {buttons(t("issue"), t("issueByMail"))}
             </>
           )}

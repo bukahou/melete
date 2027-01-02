@@ -47,7 +47,10 @@ func TestAccountOptionsIntegration(t *testing.T) {
 			MinLength, MaxLength int
 			Pattern              string
 		}
-		Password                     struct{ MinLength, MaxLength int }
+		Password struct {
+			MinLength, MaxLength int
+			Rejects              []string
+		}
 		Code                         struct{ Length, ExpiresIn, ResendAfter int }
 		NameMinLength, NameMaxLength int
 		ReauthWindow                 int
@@ -60,7 +63,8 @@ func TestAccountOptionsIntegration(t *testing.T) {
 	}
 	if !got.RegistrationOpen || !got.MailAvailable || got.Username.MinLength != 3 || got.Username.MaxLength != 32 || got.Username.Pattern == "" ||
 		got.Password.MinLength != 8 || got.Password.MaxLength != 128 || got.Code.Length != 6 || got.Code.ExpiresIn != 600 || got.Code.ResendAfter != 60 ||
-		got.RecoveryLinkExpiresIn != 86400 || got.SetupCodeExpiresIn != 86400 || got.NameMinLength != 1 || got.NameMaxLength != 32 || got.ReauthWindow != 600 || !slices.Equal(got.SignInIdentifiers, []string{"email"}) {
+		got.RecoveryLinkExpiresIn != 86400 || got.SetupCodeExpiresIn != 86400 || got.NameMinLength != 1 || got.NameMaxLength != 32 || got.ReauthWindow != 600 || !slices.Equal(got.SignInIdentifiers, []string{"email"}) ||
+		!slices.Equal(got.Password.Rejects, []string{"common", "same_as_identifier", "breached"}) {
 		t.Errorf("%s", raw)
 	}
 }

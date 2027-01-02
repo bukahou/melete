@@ -32,7 +32,7 @@ export async function POST(req: Request) {
 
 /** 没成的回登录页。网址里只有原因码与还要等多少秒，⛔ 不带填过的东西，也不带接口的文字。 */
 function redirectTo(signedIn: boolean, { body }: ApiAnswer, returnTo: string): NextResponse {
-  const to = new URL(signedIn ? returnTo : "/auth/login/password", oidc.origin);
+  const to = new URL(signedIn ? returnTo : "/auth/login", oidc.origin);
   if (!signedIn) {
     to.searchParams.set("return", returnTo);
     to.searchParams.set("error", isKnownReason(body?.reason) ? body.reason : "failed");

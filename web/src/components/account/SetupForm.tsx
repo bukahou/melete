@@ -22,11 +22,11 @@ export function SetupForm({ options }: { options: AccountOptions }) {
 
   if (outcome) return <PasswordDone outcome={outcome} returnTo="/" />;
   return (
-    <AuthCard title={t("setup.title")} back={{ href: authPages.password("/"), label: t("backToSignIn") }}>
+    <AuthCard title={t("setup.title")} back={{ href: authPages.signIn("/"), label: t("backToSignIn") }}>
       <AccountForm of={form} onSubmit={setUp}>
         <TextField name="email" type="email" label={t("email")} autoComplete="username" autoCapitalize="none" spellCheck={false} tip={t("setup.emailTip")} errors={errorsOf("email")} />
         <TextField name="code" label={t("setup.code")} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} tip={t("setup.codeTip")} errors={errorsOf("code")} />
-        <NewPasswordFields of={form} label={t("choosePassword")} again={t("passwordAgain")} tip={t("passwordTip", { min: options.password.minLength })} />
+        <NewPasswordFields of={form} label={t("choosePassword")} again={t("passwordAgain")} rules={options.password} />
         <Button type="submit" disabled={busy}>{t("setup.submit")}</Button>
       </AccountForm>
     </AuthCard>

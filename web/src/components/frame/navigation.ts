@@ -20,11 +20,11 @@ const PRACTICE = /^\/banks\/[^/]+\/(practice|topics)(\/|$)/;
 const ITEMS: Record<NavKey, NavItem> = {
   home: { key: "home", icon: House, href: () => "/", current: (p) => p === "/" },
   // 几种练法、考点页、题目列表，和从那里点进来的单题页
-  practice: { key: "practice", icon: NotebookPen, href: (b) => (b ? allTopicsHref(b) : "/settings#bank"), current: (p) => PRACTICE.test(p) || p.startsWith("/questions/") },
+  practice: { key: "practice", icon: NotebookPen, href: (b) => (b ? allTopicsHref(b) : "/me#bank"), current: (p) => PRACTICE.test(p) || p.startsWith("/questions/") },
   history: { key: "history", icon: ChartColumn, href: () => "/history", current: (p) => p.startsWith("/history") || /^\/banks\/[^/]+$/.test(p) },
   glossary: { key: "glossary", icon: BookOpen, href: () => "/glossary", current: (p) => p.startsWith("/glossary") || /^\/banks\/[^/]+\/glossary(\/|$)/.test(p) },
   bookmarks: { key: "bookmarks", icon: Bookmark, href: () => "/bookmarks", current: (p) => p.startsWith("/bookmarks") },
-  mine: { key: "mine", icon: UserRound, href: () => "/me", current: (p) => p.startsWith("/me") || p.startsWith("/settings") || p.startsWith("/admin") },
+  mine: { key: "mine", icon: UserRound, href: () => "/me", current: (p) => p.startsWith("/me") || p.startsWith("/admin") },
 };
 
 export const SIDE_NAV: NavItem[] = [ITEMS.home, ITEMS.practice, ITEMS.history, ITEMS.glossary, ITEMS.bookmarks];

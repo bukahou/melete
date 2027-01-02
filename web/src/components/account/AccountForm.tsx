@@ -19,11 +19,11 @@ export function AccountForm({ of, children, ...form }: { of: AccountFormState } 
   );
 }
 
-/** 「我的」里就地展开的一块：白底、细边，与上面的行分得开。 */
+/** 「我的」里就地展开的一块：细边框住，与上面的行分得开。 */
 export function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section aria-label={title} className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border border-line bg-tile p-4">
-      <h3 className="text-[0.9rem] font-semibold">{title}</h3>
+    <section aria-label={title} className="panel grid max-w-[30rem] grid-cols-[minmax(0,1fr)] gap-3.5">
+      <h3 className="font-semibold">{title}</h3>
       {children}
     </section>
   );

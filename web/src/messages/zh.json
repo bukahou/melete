@@ -1,12 +1,6 @@
 {
   "common": {
-    "home": "首页",
-    "settings": "设置",
-    "logout": "登出",
-    "retry": "重试",
-    "questions": "{n} 题",
-    "back": "返回",
-    "unknown": "—",
+    "languageFailed": "没换成，再点一次",
     "notFoundTitle": "找不到这一页",
     "notFoundBody": "它可能不存在，或者你的账号看不到它。"
   },
@@ -27,8 +21,6 @@
     "backHome": "回首页"
   },
   "brand": {
-    "tagline": "练习与修习",
-    "creed": "被动阅读不产生学习，主动回忆才产生",
     "metaTitle": "Melete — 练习与修习",
     "metaDescription": "题库驱动的学习平台。题目是第一等公民，答案是一组带来源的主张。"
   },
@@ -358,8 +350,6 @@
     "emptyLastHint": "这一批已经走到最后。"
   },
   "login": {
-    "tagline": "Μελέτη — 练习与修习",
-    "creed": "被动阅读不产生学习，<em>主动回忆</em>才产生。每道题并列保存题库标注、社区投票与 AI 裁决三方答案 —— 分歧本身就是学习材料。",
     "thirdParty": "使用 Google 账号登录",
     "copyright": "题库内容涉及版权，仅限持有账号的学习者访问。",
     "oidcCancelled": "已取消第三方登录",
@@ -367,11 +357,12 @@
     "oidcUpstream": "第三方登录暂时不可用，请稍后重试",
     "oidcBanned": "这个账号已停用，无法登录",
     "oidcApplication": "登录时出了点问题，请重试",
-    "modalTitle": "登录 / 注册",
     "autoRegister": "第一次登录时，会自动为你创建 Melete 账号。",
-    "withPasswordOrRegister": "用密码登录或注册",
-    "withPassword": "用密码登录",
-    "oidcBrowser": "这次登录不是从这个浏览器开始的，或者隔得太久了。请在这里重新登录一次"
+    "oidcBrowser": "这次登录不是从这个浏览器开始的，或者隔得太久了。请在这里重新登录一次",
+    "title": "登录",
+    "sub": "接着上次的地方做。",
+    "orEmail": "或者用邮箱",
+    "emailUnavailable": "邮箱登录暂时用不了，过一会儿再试。"
   },
   "account": {
     "email": "邮箱",
@@ -384,7 +375,15 @@
     "hide": "隐藏",
     "showPassword": "显示密码",
     "cancel": "取消",
-    "passwordTip": "至少 {min} 位。",
+    "rules": {
+      "length": "至少 {min} 位，最多 {max} 位",
+      "missing": "还差 {n} 位",
+      "over": "多了 {n} 位",
+      "enough": "够了",
+      "common": "不能是常见的密码",
+      "same_as_identifier": "不能和名字或邮箱一样",
+      "breached": "不能是在别处泄露过的"
+    },
     "codeStillGood": "验证码还能用，不用重新收。",
     "sendCode": "发验证码",
     "sentTo": "发到 <b>{email}</b> 了",
@@ -394,8 +393,6 @@
     "resend": "重新发一封",
     "sentAgain": "又发了一封，用最新的那个验证码。",
     "signIn": "登录",
-    "signInTitle": "用密码登录",
-    "otherWays": "其他登录方式",
     "backToSignIn": "登录",
     "goSignIn": "去登录",
     "forgot": "忘了密码",
@@ -558,32 +555,8 @@
     },
     "newPasswordAgain": "新密码再输一次",
     "passwordAgain": "密码再输一次",
-    "nameTip": "显示用的，最多 {max} 个字。随时能改，可以和别人一样。"
-  },
-  "settings": {
-    "title": "设置",
-    "langTitle": "语言",
-    "langHint": "界面与题目正文",
-    "langNote": "⚠️ 题目正文的译文是逐题补的。没有译文的题会显示原文并注明 —— ⛔ 不会静默回退。",
-    "langSubmit": "保存语言",
-    "noticeLangOk": "语言已保存。",
-    "noticeRate": "操作过于频繁，请稍后再试。",
-    "noticeFail": "操作失败，请重试。",
-    "bankTitle": "题库",
-    "bankHint": "首页显示哪一个",
-    "bankCurrent": "当前",
-    "bankUse": "切换到这个",
-    "bankNote": "切换不会丢失任何记录 —— 每个题库的作答各自保留，切回来接着用。",
-    "bankRecentNote": "还没选过：首页现在显示的是你最近作答的 {name}。",
-    "bankFailed": "题库列表暂时取不到",
-    "themeTitle": "外观",
-    "themeHint": "深色 / 浅色",
-    "theme_light": "浅色",
-    "theme_dark": "深色",
-    "theme_system": "跟随系统",
-    "themeSubmit": "保存",
-    "noticeThemeOk": "外观已更新",
-    "mine": "我的"
+    "nameTip": "显示用的，最多 {max} 个字。随时能改，可以和别人一样。",
+    "language": "语言"
   },
   "error": {
     "title": "页面出错了",
@@ -777,7 +750,6 @@
   },
   "me": {
     "title": "我的",
-    "home": "首页",
     "joined": "{when}注册",
     "lastLogin": "{when}登录",
     "neverLogin": "还没有登录记录",
@@ -785,7 +757,7 @@
     "tier_basic": "普通",
     "tier_advanced": "高级",
     "tier_admin": "admin",
-    "banksTitle": "我的题库",
+    "banksTitle": "题库",
     "private": "私有",
     "devTitle": "登录设备",
     "devCount": "{n} 台",
@@ -797,8 +769,23 @@
     "noticeSessOk": "已登出其他设备。",
     "noticeFail": "操作失败，请重试",
     "admin": "用户管理",
-    "settings": "设置",
     "logout": "登出",
-    "language": "语言"
+    "language": "语言",
+    "bankCurrent": "当前",
+    "bankUse": "切换到这个",
+    "bankNote": "切换不会丢失任何记录 —— 每个题库的作答各自保留，切回来接着用。",
+    "bankRecentNote": "还没选过：首页现在显示的是你最近作答的 {name}。",
+    "bankFailed": "题库列表暂时取不到",
+    "themeTitle": "外观",
+    "theme_light": "浅色",
+    "theme_dark": "深色",
+    "theme_system": "跟随系统",
+    "lookTitle": "外观和语言",
+    "langNote": "题目正文的译文是逐题补的。没有译文的题会显示原文并注明。",
+    "manage": "管理",
+    "adminNote": "只有管理员看得到",
+    "open": "打开",
+    "shelf": "书签和用语集",
+    "bankNone": "现在没有能看的题库"
   }
 }

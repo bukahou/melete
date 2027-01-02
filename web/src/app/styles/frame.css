@@ -29,10 +29,6 @@
 .side-me small { display: block; font-size: 12px; font-weight: 400; color: var(--color-muted); }
 
 /* 外观：跟随系统 / 浅色 / 深色 */
-.theme-switch { display: inline-flex; padding: 3px; border-radius: 99px; background: var(--color-sel); }
-.theme-switch button { display: grid; place-items: center; width: 38px; height: 30px; border-radius: 99px; color: var(--color-muted); }
-.theme-switch button:hover { color: var(--color-ink); }
-.theme-switch button[aria-pressed="true"] { background: var(--color-paper); color: var(--color-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .2); }
 
 /* 正在学哪个题库，点开能换 */
 .bank { position: relative; }
@@ -59,13 +55,13 @@
 .topbar .bank { display: none; }
 .find { display: flex; align-items: center; gap: 10px; width: min(420px, 36vw); height: 40px; margin-left: auto; padding: 0 8px 0 15px;
         border: 1px solid var(--color-rule); border-radius: 99px; background: var(--color-glass); backdrop-filter: blur(16px); color: var(--color-mid); }
-.find:focus-within { border-color: var(--color-accent); }
+.find:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
 .find svg { flex: none; }
 .find input { flex: 1; min-width: 0; height: 100%; background: none; outline: none; font-size: 14px; color: var(--color-ink); }
 .find input::placeholder { color: var(--color-mid); opacity: 1; }
 .find input::-webkit-search-cancel-button { display: none; }
 
-kbd { padding: 3px 9px; border-radius: 99px; background: var(--color-cell); font: 500 12px/1.4 var(--font-mono); }
+kbd { padding: 3px 9px; border-radius: 99px; background: var(--color-cell); color: var(--color-mid); font: 500 12px/1.4 var(--font-mono); }
 
 .tabs { display: none; }
 
@@ -82,7 +78,7 @@ kbd { padding: 3px 9px; border-radius: 99px; background: var(--color-cell); font
   .side span.bank-current { display: none; } /* 只有一个题库：没得换，就不占一格 */
   .side .bank-menu { top: 0; left: calc(100% + 10px); }
   .side-foot { padding-top: 0; border: 0; }
-  .theme-switch { flex-direction: column; }
+  .side .segments { flex-direction: column; }
   .side-me { justify-content: center; }
 }
 
@@ -108,3 +104,7 @@ kbd { padding: 3px 9px; border-radius: 99px; background: var(--color-cell); font
   .tabs div a[aria-current] { background: var(--color-cell); color: var(--color-ink); }
   .tabs > a { display: grid; flex: none; place-items: center; width: 64px; }
 }
+
+/* 页内跳转在等的那条线：长到九成停住，到了就拿掉 */
+.page-progress { position: fixed; inset: 0 0 auto; z-index: 40; height: 2px; background: var(--color-accent); transform: scaleX(.9); transform-origin: left; animation: page-progress 6s cubic-bezier(.1, .7, .2, 1); pointer-events: none; }
+@keyframes page-progress { from { transform: scaleX(0); } }

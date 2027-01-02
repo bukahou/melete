@@ -77,6 +77,8 @@ type loginOptions struct {
 	mailHourlyLimit int
 	// breached 这个密码在别处泄露过
 	breached string
+	// breachLookup 换掉泄露检查（查不成的样子）；nil = 只认 breached 的那个假的
+	breachLookup localaccount.BreachChecker
 }
 
 func newLoginEnv(t *testing.T, opts loginOptions) *loginEnv {
@@ -192,7 +194,11 @@ func (e *loginEnv) sessions() *session.Store {
 }
 
 func (e *loginEnv) externals(opts loginOptions) externals {
-	return externals{google: e.fakeGoogle(opts), breach: fakeBreaches{opts.breached}, mailRoots: e.mail.Roots}
+	out := externals{google: e.fakeGoogle(opts), breach: fakeBreaches{opts.breached}, mailRoots: e.mail.Roots}
+	if opts.breachLookup != nil {
+		out.breach = opts.breachLookup
+	}
+	return out
 }
 
 // fakeBreaches 不出网的泄露检查：只有 password 这一个泄露过（空 = 什么都没泄露过）。

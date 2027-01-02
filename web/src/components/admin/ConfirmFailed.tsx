@@ -7,5 +7,5 @@ export function ConfirmFailed({ reason }: { reason?: string }) {
   const login = useTranslations("login");
   const t = useTranslations("admin");
   if (!reason) return null;
-  return <div className="mb-6"><Notice tone="problem" title={login(loginErrorKey(reason))}>{t("confirmFailed")}</Notice></div>;
+  return <div className="mt-6 max-w-[40rem]"><Notice tone="problem" title={login(loginErrorKey(reason))}>{t("confirmFailed")}</Notice></div>;
 }

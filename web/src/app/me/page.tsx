@@ -1,17 +1,19 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
-import { Bookmark, BookOpen, ChevronRight, KeyRound, Languages, LogOut, Monitor, Settings, ShieldCheck } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { AccountSection } from "@/components/account/AccountSection";
-import { getAccountAvailability, type AccountOptions } from "@/lib/accountOptions";
-import { ApiError, getAccountOverview, getMyProfile, getSessions, listBanks, type AccountOverview, type Bank, type SessionInfo } from "@/lib/api";
-import { timeAgo } from "@/lib/format";
-import { TierPill } from "@/components/admin/TierPill";
-import { UserAvatar } from "@/components/UserAvatar";
-import { Page, Section } from "@/components/Page";
-
+import { Notice } from "@/components/account/Notice";
+import { ThemeSwitch } from "@/components/frame/ThemeSwitch";
+import { LanguageChoice } from "@/components/LanguageChoice";
+import { SettingGroup, SettingRow } from "@/components/SettingList";
+import { UserHead } from "@/components/UserHead";
 import type { Locale } from "@/i18n/locales";
+import { getAccountAvailability, type AccountOptions } from "@/lib/accountOptions";
+import { ApiError, getAccountOverview, getMyBank, getMyProfile, getSessions, listBanks, type AccountOverview } from "@/lib/api";
+import { timeAgo } from "@/lib/format";
+import { THEME_COOKIE, themeFromCookie } from "@/lib/theme";
 
 export const revalidate = 0;
 
@@ -19,19 +21,10 @@ export async function generateMetadata() {
   return { title: (await getTranslations("me"))("title") };
 }
 
-/**
- * 我的：管「这个账号」—— 资料 · 档位 · 登录方式 · 能看的题库 · 登录设备 · 登出；往下是去设置与用户管理的路。
- *
- * 第三方账号的资料来自上游、每次登录同步，这里 ⛔ 不能改；邮箱 + 密码的账号在「登录方式」那一段改名字、密码、邮箱。
- * 手机底栏放不下用语集与书签，入口在这一页最上面；换语言与版本号也在这里，电脑与手机同一个地方。
- * ⚠️ 登出只登出 Melete。再登录时能不能换一个账号，取决于上游的授权页给不给选。
- */
-const NOTICE: Record<string, { key: string; tone: "ok" | "warn" }> = {
-  "sess-ok": { key: "noticeSessOk", tone: "ok" },
-  fail: { key: "noticeFail", tone: "warn" },
-};
+/** 地址里的码 → 说哪一句。⛔ 不显示地址里带来的任何文字。 */
+const NOTICE = { "sess-ok": { key: "noticeSessOk", tone: "done" }, fail: { key: "noticeFail", tone: "problem" } } as const;
 
-/** 「登录方式」那一段：off = 这个环境没开邮箱 + 密码的账号，整段不出现，资料照旧注明来自第三方。 */
+/** 「登录方式」那一段：off = 这个环境没开邮箱 + 密码的账号，只注明资料来自第三方。 */
 type SignInMethod = { state: "on"; account: AccountOverview; options: AccountOptions } | { state: "off" | "failed" };
 
 async function loadSignInMethod(): Promise<SignInMethod> {
@@ -47,150 +40,105 @@ async function loadSignInMethod(): Promise<SignInMethod> {
   return account === "failed" || availability.state !== "on" ? { state: "failed" } : { state: "on", account, options: availability.options };
 }
 
+/** 取不到就少这一段，⛔ 不让整页打不开。 */
+const optional = <T,>(loading: Promise<T>): Promise<T | null> => loading.catch((e) => { unstable_rethrow(e); return null; });
+
+/**
+ * 我的：这个账号（头像与名字、登录方式、登录设备、登出）与这个应用的偏好（题库、外观、语言）都在这一页。
+ *
+ * 第三方账号的资料来自上游、每次登录同步，这里 ⛔ 不能改；邮箱 + 密码的账号在「登录方式」那一段改名字、密码、邮箱。
+ * 会让人退出登录的排在最后，都只是描边。手机底栏放不下用语集与书签，入口在这一页最上面。
+ * #bank 是别处「换题库」指过来的地方，⚠️ 改它要连 next.config.ts 的旧地址一起看。
+ * ⚠️ 登出只登出 Melete。再登录时能不能换一个账号，取决于上游的授权页给不给选。
+ */
 export default async function MePage({ searchParams }: { searchParams: Promise<{ n?: string; change?: string }> }) {
   const sp = await searchParams;
-  const [t, nav, account, locale, profile, banks, signIn] = await Promise.all([
-    getTranslations("me"), getTranslations("nav"), getTranslations("account"), getLocale(), getMyProfile(), listBanks(), loadSignInMethod(),
+  const [t, nav, account, locale, profile, signIn, banks, chosen, sessions, jar] = await Promise.all([
+    getTranslations("me"), getTranslations("nav"), getTranslations("account"), getLocale(), getMyProfile(), loadSignInMethod(),
+    optional(listBanks()), optional(getMyBank()), optional(getSessions()), cookies(),
   ]);
   const email = profile.email ?? (signIn.state === "on" ? signIn.account.email : undefined);
-  const notice = sp.n ? NOTICE[sp.n] : undefined;
-
-  // 登录设备：取不到不让整页 500（⛔ 先放行 Next 的内部信号，否则 401 时的续期会被吞掉）
-  let sessions: SessionInfo[] = [];
-  let sessionsFailed = false;
-  try {
-    sessions = await getSessions();
-  } catch (e) {
-    unstable_rethrow(e);
-    sessionsFailed = true;
-  }
+  const notice = sp.n && Object.hasOwn(NOTICE, sp.n) ? NOTICE[sp.n as keyof typeof NOTICE] : undefined;
+  const recent = chosen?.source === "recent" ? banks?.find((b) => b.slug === chosen.bankSlug)?.name ?? chosen.bankSlug : undefined;
 
   return (
-    <Page title={t("title")}>
-      {notice && (
-        <div className="mb-6 rounded-md border px-4 py-3 text-sm"
-             style={{
-               borderColor: `var(--color-${notice.tone})`,
-               background: `color-mix(in oklab, var(--color-${notice.tone}) 8%, transparent)`,
-             }}>
-          {t(notice.key)}
-        </div>
-      )}
+    <>
+      <UserHead user={profile} tierLabel={t(`tier_${profile.tier}`)}>
+        {email && <>{email} · </>}{t("joined", { when: timeAgo(profile.createdAt, locale) })}
+        {" · "}{profile.lastLoginAt ? t("lastLogin", { when: timeAgo(profile.lastLoginAt, locale) }) : t("neverLogin")}
+      </UserHead>
 
-      <nav className="mb-7 border-t border-line md:hidden">
-        <NavRow href="/bookmarks" icon={<Bookmark size={16} />} label={nav("bookmarks")} />
-        <NavRow href="/glossary" icon={<BookOpen size={16} />} label={nav("glossary")} />
-      </nav>
+      <div className="setting-list">
+        {notice && <Notice tone={notice.tone} title={t(notice.key)} />}
 
-      {/* 资料：只看，要改的在下面「登录方式」 */}
-      <section className="flex items-center gap-4 px-4 pt-1">
-        <UserAvatar name={profile.displayName} url={profile.avatarUrl} size={56} />
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2">
-            <span className="truncate text-[1.1rem] font-semibold">{profile.displayName}</span>
-            <TierPill tier={profile.tier} label={t(`tier_${profile.tier}`)} />
-          </p>
-          {email && <p className="truncate text-[0.82rem] text-muted">{email}</p>}
-          <p className="text-[0.74rem] text-muted">
-            {t("joined", { when: timeAgo(profile.createdAt, locale) })}
-            {" · "}
-            {profile.lastLoginAt ? t("lastLogin", { when: timeAgo(profile.lastLoginAt, locale) }) : t("neverLogin")}
-          </p>
-        </div>
-      </section>
-      {signIn.state === "off" ? (
-        <p className="mx-4 mb-8 mt-4 border-t border-line-2 pt-3 text-[0.74rem] text-muted">{t("profileNote")}</p>
-      ) : (
-        <div className="my-8">
-          {signIn.state === "on" ? (
-            <AccountSection account={signIn.account} options={signIn.options} thirdPartyEmail={profile.email}
-                            initialPanel={sp.change === "password" ? "password" : undefined} />
-          ) : (
-            <Section icon={<KeyRound size={15} />} title={account("mine.title")}>
-              <p className="px-4 pt-3 text-sm text-muted">{account("mine.unavailable")}</p>
-            </Section>
-          )}
-        </div>
-      )}
+        <nav className="pills md:hidden" aria-label={t("shelf")}>
+          <Link href="/bookmarks" className="pill">{nav("bookmarks")}</Link>
+          <Link href="/glossary" className="pill">{nav("glossary")}</Link>
+        </nav>
 
-      {/* 我的题库：只列看得到的。⛔ 不写「普通账号只能看公开题库」之类的话 —— 那等于告诉他还有看不到的题库（2026-10-09 用户） */}
-      <Section title={t("banksTitle")}>
-        <ul>
-          {banks.map((b: Bank) => (
-            <li key={b.slug} className="mx-2 flex min-h-12 items-center gap-2 border-b border-line-2 py-2 pl-3 pr-1 text-[0.92rem]">
-              <span className="min-w-0 flex-1 truncate">{b.name}</span>
-              {b.visibility === "private" && (
-                <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[0.68rem] text-muted">{t("private")}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Section>
-
-      {/* 登录设备（原在设置页） */}
-      <Section icon={<Monitor size={15} />} title={t("devTitle")}
-               side={sessionsFailed ? undefined : t("devCount", { n: sessions.length })}>
-        {sessionsFailed ? (
-          <p className="px-4 pt-3 text-sm text-muted">{t("devFailed")}</p>
+        {signIn.state === "on" ? (
+          <AccountSection account={signIn.account} options={signIn.options} thirdPartyEmail={profile.email}
+                          initialPanel={sp.change === "password" ? "password" : undefined} />
         ) : (
-          <ul className="text-[0.88rem]">
-            {sessions.map((s) => (
-              <li key={s.id} className="mx-2 flex min-h-12 items-center gap-3 border-b border-line-2 py-2 pl-3 pr-1">
-                <span className={`min-w-0 truncate ${s.current ? "font-medium text-ink" : "text-muted"}`}>
-                  {s.deviceInfo?.slice(0, 60) || t("devUnknown")}
-                </span>
-                {s.current && (
-                  <span className="shrink-0 rounded-sm border border-line px-1.5 text-[0.68rem] text-muted">{t("devCurrent")}</span>
-                )}
-                <time className="ml-auto shrink-0 text-[0.74rem] text-muted tabular-nums">{timeAgo(s.lastActiveAt, locale)}</time>
-              </li>
-            ))}
-          </ul>
+          <SettingGroup id="account" title={account("mine.title")}>
+            <p className="setting-note">{signIn.state === "off" ? t("profileNote") : account("mine.unavailable")}</p>
+          </SettingGroup>
         )}
-        <div className="px-4 pt-4">
-          {sessions.length > 1 && (
-            <form method="POST" action="/me/sessions" className="mb-3">
-              <button type="submit" className="rounded-lg border px-4 py-2 text-[0.82rem] font-semibold"
-                      style={{ borderColor: "var(--color-warn)", color: "var(--color-warn)" }}>
-                {t("devLogoutOthers")}
-              </button>
-            </form>
+
+        {/* 只列看得到的。⛔ 不写「普通账号只能看公开题库」之类的话 —— 那等于告诉他还有看不到的题库 */}
+        <SettingGroup id="bank" title={t("banksTitle")}>
+          {!banks?.length ? <p className="setting-note">{t(banks ? "bankNone" : "bankFailed")}</p> : (
+            <ul>
+              {banks.map((b) => (
+                <SettingRow key={b.slug} value={<span id={`bank-${b.slug}`}>{b.name}{b.visibility === "private" && <> <span className="tag">{t("private")}</span></>}</span>}>
+                  {chosen?.source === "chosen" && chosen.bankSlug === b.slug ? <span className="text-[0.875rem] text-muted">{t("bankCurrent")}</span> : (
+                    <form method="POST" action="/settings/bank">
+                      <input type="hidden" name="bank" value={b.slug} />
+                      <button type="submit" id={`use-${b.slug}`} aria-labelledby={`use-${b.slug} bank-${b.slug}`} className="btn-quiet btn-small">{t("bankUse")}</button>
+                    </form>
+                  )}
+                </SettingRow>
+              ))}
+            </ul>
           )}
-          <p className="text-[0.74rem] text-muted">{t("devNote")}</p>
-        </div>
-      </Section>
+          {!!banks?.length && <p className="setting-note">{recent && <>{t("bankRecentNote", { name: recent })} </>}{t("bankNote")}</p>}
+        </SettingGroup>
 
-      <nav className="mt-8 border-t border-line">
-        {profile.tier === "admin" && <NavRow href="/admin" icon={<ShieldCheck size={16} />} label={t("admin")} />}
-        <NavRow href="/settings" icon={<Settings size={16} />} label={t("settings")} />
-        <div className={ROW}>
-          <Languages size={16} className="text-muted" aria-hidden />
-          <span className="flex-1">{t("language")}</span>
-          <LanguageSwitcher current={locale as Locale} />
-        </div>
-      </nav>
+        <SettingGroup id="look" title={t("lookTitle")}>
+          <ul>
+            <SettingRow label={t("themeTitle")} value={<ThemeSwitch theme={themeFromCookie(jar.get(THEME_COOKIE)?.value)} named />} />
+            <SettingRow label={t("language")} value={<LanguageChoice current={locale as Locale} returnTo="/me" label={t("language")} />} note={t("langNote")} />
+          </ul>
+        </SettingGroup>
 
-      {/* 登出：这一页唯一的实底按钮 */}
-      <a href="/auth/logout"
-         className="mt-8 flex items-center justify-center gap-2 rounded-lg py-3 text-[0.92rem] font-semibold transition-opacity hover:opacity-90"
-         style={{ background: "var(--color-cta)", color: "var(--color-on-cta)" }}>
-        <LogOut size={16} />{t("logout")}
-      </a>
-      {/* 版本号 = 镜像的标签：打开页面就知道跑的是哪一版 */}
-      <p className="num mt-5 text-center text-[0.8rem] text-muted">{process.env.APP_VERSION ?? "dev"}</p>
-    </Page>
-  );
-}
+        {profile.tier === "admin" && (
+          <SettingGroup id="admin" title={t("manage")}>
+            <ul><SettingRow value={t("admin")} note={t("adminNote")}><Link href="/admin" className="btn-quiet btn-small">{t("open")}</Link></SettingRow></ul>
+          </SettingGroup>
+        )}
 
-const ROW = "flex min-h-12 items-center gap-3 border-b border-line px-3";
-
-/** 去别的页的一行。 */
-function NavRow({ href, icon, label }: { href: string; icon: React.ReactNode; label: string }) {
-  return (
-    <Link href={href} className={`${ROW} transition-colors hover:bg-sel`}>
-      <span className="text-muted">{icon}</span>
-      <span className="flex-1">{label}</span>
-      <ChevronRight size={15} className="text-muted" aria-hidden />
-    </Link>
+        <SettingGroup id="devices" title={t("devTitle")} side={sessions && t("devCount", { n: sessions.length })}>
+          {sessions === null ? <p className="setting-note">{t("devFailed")}</p> : (
+            <ul>
+              {sessions.map((s) => (
+                <SettingRow key={s.id} value={<>{s.deviceInfo?.slice(0, 60) || t("devUnknown")}{s.current && <> <span className="tag">{t("devCurrent")}</span></>}</>}>
+                  <time className="num shrink-0 text-[0.8125rem] text-muted" dateTime={s.lastActiveAt}>{timeAgo(s.lastActiveAt, locale)}</time>
+                </SettingRow>
+              ))}
+            </ul>
+          )}
+          <p className="setting-note">{t("devNote")}</p>
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            {sessions !== null && sessions.length > 1 && (
+              <form method="POST" action="/me/sessions"><button type="submit" className="btn-quiet btn-small">{t("devLogoutOthers")}</button></form>
+            )}
+            {/* ⛔ 不用 <Link>：一出现就会预取，而这个地址一访问就登出 */}
+            <a href="/auth/logout" className="btn-quiet btn-small"><LogOut size={15} aria-hidden />{t("logout")}</a>
+          </div>
+        </SettingGroup>
+        {/* 版本号 = 镜像的标签：打开页面就知道跑的是哪一版 */}
+        <p className="num pt-2 text-[0.8125rem] text-muted">{process.env.APP_VERSION ?? "dev"}</p>
+      </div>
+    </>
   );
 }

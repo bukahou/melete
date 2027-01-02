@@ -76,7 +76,7 @@ func TestNewLocalAccountsRejectsBadConfig(t *testing.T) {
 	}
 }
 
-// 生效的策略：锁定的门槛、同时核对几个口令、泄露检查只提醒、注册关着。
+// 生效的策略：锁定的门槛、同时核对几个口令、泄露过的口令不收。
 func TestLocalPolicy(t *testing.T) {
 	local, err := NewLocalAccounts(localConfig())
 	if err != nil {
@@ -86,7 +86,7 @@ func TestLocalPolicy(t *testing.T) {
 	if p.Login.Threshold != 10 || p.Login.SourceThreshold != 50 || p.Login.CorrectPasswordBypassesLockout || p.Login.SourceDimension != localaccount.SourceDimensionOn {
 		t.Errorf("锁定：%+v", p.Login)
 	}
-	if p.Password.HashConcurrency != 2 || p.Password.Breach == nil || p.Password.RejectBreached || p.Password.MinLength != 8 {
+	if p.Password.HashConcurrency != 2 || p.Password.Breach == nil || !p.Password.RejectBreached || p.Password.MinLength != 8 {
 		t.Errorf("口令：%+v", p.Password)
 	}
 	if p.Registration != localaccount.RegistrationOpen || p.RequireVerifiedEmail || p.ReauthWindow != 10*time.Minute {

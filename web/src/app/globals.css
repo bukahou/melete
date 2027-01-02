@@ -7,10 +7,12 @@
 @import "./styles/practice.css" layer(components);
 @import "./styles/history.css" layer(components);
 @import "./styles/glossary.css" layer(components);
+@import "./styles/account.css" layer(components);
+@import "./styles/gate.css" layer(components);
 
 /*
  * Melete 的设计变量与公用部件。各块画面自己的样式在 styles/ 下：frame 外框、cover 封面、sections 几页共用的版面、home 首页、quiz 做题、
- * practice 练题与题目列表、history 学习履历、glossary 用语集。
+ * practice 练题与题目列表、history 学习履历、glossary 用语集、account 填写的部件与「我的」「用户管理」、gate 登录一族。
  *
  * 改任何页面前先对照：
  *   1. 界面只有黑、白、灰；颜色来自考点的封面。铜色（accent）只给三样：进度、当前位置、焦点
@@ -118,6 +120,10 @@ body {
   /* 描边胶囊 */
   .btn-quiet { background: var(--color-glass); border: 1px solid var(--color-rule); font-weight: 600; }
   .btn-quiet:hover { background: var(--color-cell); }
+  .btn-quiet:disabled { opacity: .45; }
+  .btn-danger { border-color: var(--color-warn); color: var(--color-warn); }
+  .btn-block { width: 100%; min-height: 3.125rem; white-space: normal; }
+  .btn-small { min-height: 2.375rem; padding-inline: 1.125rem; font-size: 0.875rem; }
 
   /* 行内的文字链接。点得到的高度靠上下的内边距撑出来，不占排版的高度 */
   .text-link { color: var(--color-mid); font-size: 0.875rem; font-weight: 600; padding-block: 0.75rem; margin-block: -0.75rem; }
@@ -134,9 +140,21 @@ body {
   .bar > span { display: block; height: 100%; border-radius: 9px; background: var(--color-level-4); }
   .bar-progress > span { background: var(--color-accent); }
 
+  /* 走不下去的页：找不到、出错。一句话和能走的路 */
+  .stop-page { max-width: 34rem; padding-block: 8vh; }
+  .stop-page > .display { font-size: clamp(88px, 14vw, 168px); line-height: .95; color: transparent; -webkit-text-stroke: 2.5px var(--color-rule); }
+  .stop-page h1 { margin-top: 1rem; font-size: clamp(30px, 3.6vw, 46px); font-weight: 900; line-height: 1.2; letter-spacing: -.02em; }
+  .stop-page h1 + p { margin-top: 0.75rem; color: var(--color-mid); }
+  .stop-page > div { display: flex; flex-wrap: wrap; gap: 0.625rem; margin-top: 1.75rem; }
+  .stop-page > small { display: block; margin-top: 2.5rem; font-size: 0.8125rem; color: var(--color-muted); }
+
   /* 提示条 */
   .note { border: 1px solid var(--color-rule); border-radius: 0.75rem; padding: 0.5625rem 0.875rem; font-size: 0.875rem; color: var(--color-mid); }
-  .note-warn { border-color: var(--color-warn); }
+  .note-warn, .note[data-tone="problem"] { border-color: var(--color-warn); }
+  .note[data-tone="warn"] { border-color: var(--color-accent); }
+  .note[data-tone="done"] { border-color: var(--color-ok); }
+  .note[data-tone] > :first-child { color: var(--color-ink); }
+  .note[data-tone="problem"] > :first-child { color: var(--color-warn); }
 }
 
 /* ---- 解析正文（AI 产出的长文 + markdown 表格）---- */
@@ -159,16 +177,4 @@ body {
   .prose-cn li::marker { color: var(--color-muted); }
   .prose-cn strong { color: var(--color-ink); font-weight: 600; }
   .prose-cn blockquote { border-left: 2px solid var(--color-line); padding-left: 1em; color: var(--color-muted); margin: 0.8em 0; }
-}
-
-/* ---- 还没改版的页在用的部件（设置、我的、用户管理、登录一族）。改到哪一页就删掉它用的 ---- */
-@theme {
-  --color-raise: var(--color-paper);
-  --color-tile: var(--color-paper);
-  --color-line-2: var(--color-rule);
-}
-@layer components {
-  /* 一节的标题：白底一条 */
-  .band { background: var(--color-paper); min-height: 2.25rem; padding-inline: 1rem; font-size: 0.94rem; font-weight: 700; border-radius: 0.625rem; }
-  .mark-em { font-style: normal; background: linear-gradient(transparent 64%, color-mix(in oklab, var(--color-accent) 30%, transparent) 0); padding: 0 0.06em; }
 }

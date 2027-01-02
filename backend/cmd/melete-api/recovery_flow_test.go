@@ -254,7 +254,7 @@ func (e *loginEnv) askPasswordChange(v visitor, email string) string {
 
 // 改密码：不要旧密码，凭寄到本人邮箱的码；改完全部设备退出，包括这一台。之后重新登录，旧令牌再来不会踢掉它。
 func TestPasswordChangeIntegration(t *testing.T) {
-	e := newLoginEnv(t, loginOptions{password: freeQuota(), breached: newPassword})
+	e := newLoginEnv(t, loginOptions{password: freeQuota()})
 	for lang, notice := range map[string]string{"zh": "密码已更改", "ja": "パスワードが変更されました"} {
 		a := e.localAccount("owner-"+lang, 2)
 		me := a.devices[0]
@@ -268,8 +268,8 @@ func TestPasswordChangeIntegration(t *testing.T) {
 			t.Fatal("输错之后被登出了")
 		}
 		done := e.mustPost(http.StatusOK, me, "/auth/password/change", body{"code": code, "newPassword": newPassword})
-		if done.Session != nil || !done.PasswordBreached || done.Device.Credential == "" || done.Device.Credential == me.device {
-			t.Errorf("改完不给新的登录，给新的设备凭据，泄露过的要提醒：%s", done.raw)
+		if done.Session != nil || done.Device.Credential == "" || done.Device.Credential == me.device {
+			t.Errorf("改完不给新的登录，给新的设备凭据：%s", done.raw)
 		}
 		e.nextLetter(a.email, notice)
 		for n, device := range a.devices {

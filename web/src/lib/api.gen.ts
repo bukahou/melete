@@ -2177,6 +2177,11 @@ export interface components {
             password: {
                 minLength: number;
                 maxLength: number;
+                /**
+                 * @description 长度之外还不收哪几种新密码，值同 `PasswordProblem.problem`，按给人看的次序。页面照它在输入框旁把规则写全；
+                 *     以后会加，没见过的不理
+                 */
+                rejects: string[];
             };
             code: {
                 /** @description 邮箱验证码几位数字 */
@@ -2288,7 +2293,10 @@ export interface components {
         PasswordSet: {
             /** @description 这台设备的登录。没有 = 密码已经设好，只是这台没登录上：请本人用新密码登录，⛔ 不要说失败 */
             session?: components["schemas"]["TokenPair"];
-            /** @description 这个密码在别处泄露过：照样设好了，提醒本人换一个。false 不等于查过没有泄露，⛔ 不要显示成「密码安全」 */
+            /**
+             * @description 这个密码在别处泄露过。现在泄露过的一律不收（400 `password_rejected`，`problems` 里是 `breached`），所以总是 false；
+             *     留给还在读它的客户端。false 不等于查过没有泄露，⛔ 不要显示成「密码安全」
+             */
             passwordBreached: boolean;
         };
         PasswordChanged: {

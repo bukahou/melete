@@ -41,7 +41,7 @@ func (e *revocationEpochs) recent() localaccount.EpochStore { return recentEpoch
 type recentEpochs struct{ *revocationEpochs }
 
 func (r recentEpochs) LoadEpoch(ctx context.Context, key string) (time.Time, bool, error) {
-	known, err := r.seen.Load(key, func() (knownEpoch, error) {
+	known, err := r.seen.Load(ctx, key, func(ctx context.Context) (knownEpoch, error) {
 		at, found, err := r.EpochStore.LoadEpoch(ctx, key)
 		return knownEpoch{at, found}, err
 	})

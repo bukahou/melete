@@ -1,4 +1,3 @@
-import { Mail } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getMailReport, type MailReport } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
@@ -16,24 +15,24 @@ export async function MailReportSection() {
     unstable_rethrow(e);
   }
   return (
-    <Section icon={<Mail size={15} />} title={t("title")} side={report?.configured ? t("days", { n: report.days }) : undefined}>
-      <div className="px-4 pt-3 text-[0.88rem] leading-relaxed">
+    <Section title={t("title")} side={report?.configured ? t("days", { n: report.days }) : undefined}>
+      <div>
         {!report ? <p className="text-muted">{t("unavailable")}</p> : !report.configured ? <p className="text-muted">{t("notConfigured")}</p> : (
           <>
             <p>
               {t("sent", { n: report.sent })}
               <span className={report.failed > 0 ? "font-semibold text-warn" : ""}>{t("failed", { n: report.failed })}</span>
             </p>
-            <p className="text-[0.74rem] text-muted">{report.lastSentAt ? t("lastSent", { when: timeAgo(report.lastSentAt, locale) }) : t("neverSent")}</p>
+            <p className="text-[0.8125rem] text-muted">{report.lastSentAt ? t("lastSent", { when: timeAgo(report.lastSentAt, locale) }) : t("neverSent")}</p>
           </>
         )}
       </div>
       {report && report.recentFailures.length > 0 && (
-        <ul className="pt-2">
+        <ul className="mt-3">
           {report.recentFailures.map((f, i) => (
-            <li key={i} className="mx-2 flex min-h-11 items-center gap-3 border-b border-line-2 py-2 pl-2 pr-1 text-[0.84rem]">
-              <span className="min-w-0 flex-1">{t(letterKey(f.letter))}<span className="block text-[0.74rem] text-warn">{t(causeKey(f.cause))}</span></span>
-              <span className="shrink-0 text-[0.74rem] text-muted">{timeAgo(f.at, locale)}</span>
+            <li key={i} className="setting-row">
+              <span className="setting-value">{t(letterKey(f.letter))}<small className="text-warn!">{t(causeKey(f.cause))}</small></span>
+              <span className="shrink-0 text-[0.8125rem] text-muted">{timeAgo(f.at, locale)}</span>
             </li>
           ))}
         </ul>

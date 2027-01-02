@@ -1036,6 +1036,10 @@ type AccountOptions struct {
 	Password      struct {
 		MaxLength int `json:"maxLength"`
 		MinLength int `json:"minLength"`
+
+		// Rejects 长度之外还不收哪几种新密码，值同 `PasswordProblem.problem`，按给人看的次序。页面照它在输入框旁把规则写全；
+		// 以后会加，没见过的不理
+		Rejects []string `json:"rejects"`
 	} `json:"password"`
 
 	// ReauthWindow 登录或确认过本人之后，多少秒之内验证邮箱不用再确认
@@ -1995,7 +1999,8 @@ type PasswordProblemKind string
 
 // PasswordSet 密码已经设好
 type PasswordSet struct {
-	// PasswordBreached 这个密码在别处泄露过：照样设好了，提醒本人换一个。false 不等于查过没有泄露，⛔ 不要显示成「密码安全」
+	// PasswordBreached 这个密码在别处泄露过。现在泄露过的一律不收（400 `password_rejected`，`problems` 里是 `breached`），所以总是 false；
+	// 留给还在读它的客户端。false 不等于查过没有泄露，⛔ 不要显示成「密码安全」
 	PasswordBreached bool `json:"passwordBreached"`
 
 	// Session 这台设备的登录。没有 = 密码已经设好，只是这台没登录上：请本人用新密码登录，⛔ 不要说失败

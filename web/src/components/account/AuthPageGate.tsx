@@ -9,7 +9,7 @@ import { ButtonLink } from "./buttons";
 type Needs = { registration?: boolean; mail?: boolean };
 
 /**
- * 用密码登录、注册、找回、设定密码这几页共用的门：
+ * 注册、找回、设定密码这几页共用的门：
  *   · 这个环境没开邮箱 + 密码的账号 → 404；
  *   · 问不到接口、不开放注册、发不出信 → 说清楚是哪一种，⛔ 不给一张交了也没用的表单；
  *   · 都具备 → 按接口给的规则画（children）。
@@ -28,14 +28,14 @@ export async function AuthPageGate({ returnTo, needs = {}, needsScript = false, 
   if (account.state !== "on" || why) {
     return (
       <AuthCard title={t(`closed.${why}.title`)}>
-        <p className="text-[0.88rem] leading-relaxed">{t(`closed.${why}.body`)}</p>
-        <ButtonLink href={authPages.chooser(returnTo)}>{t("goSignIn")}</ButtonLink>
+        <p className="leading-relaxed text-mid">{t(`closed.${why}.body`)}</p>
+        <ButtonLink href={authPages.signIn(returnTo)}>{t("goSignIn")}</ButtonLink>
       </AuthCard>
     );
   }
   return (
     <>
-      {needsScript && <noscript><p className="fixed inset-x-0 top-0 z-20 bg-raise px-4 py-3 text-center text-sm">{t("needsScript")}</p></noscript>}
+      {needsScript && <noscript><p className="fixed inset-x-0 top-0 z-20 bg-paper px-4 py-3 text-center text-sm">{t("needsScript")}</p></noscript>}
       {children(account.options)}
     </>
   );

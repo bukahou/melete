@@ -21,11 +21,17 @@ export function BankSwitch({ banks, current }: { banks: FrameBank[]; current?: s
   const t = useTranslations("nav");
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // 菜单一收，里面的焦点就没了；先放回打开它的按钮
+      if (box.current?.contains(document.activeElement)) opener.current?.focus();
+      setOpen(false);
+    };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
     return () => {
@@ -44,7 +50,7 @@ export function BankSwitch({ banks, current }: { banks: FrameBank[]; current?: s
       {others.length === 0 ? (
         <span className="bank-current">{face}</span>
       ) : (
-        <button type="button" className="bank-current" title={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" ref={opener} className="bank-current" title={label} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Layers size={18} strokeWidth={1.8} aria-hidden />
           {face}
           <span className="sr-only">{t("switchBank")}</span>

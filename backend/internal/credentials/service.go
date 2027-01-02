@@ -82,7 +82,7 @@ type Caller struct{ UserID, SessionID string }
 type PasswordSet struct {
 	// Session 这台设备的登录；nil = 密码已经设好，只是没登录上，要用新密码登录
 	Session *auth.Pair
-	// Breached 这个密码在别处泄露过：照样设好了，提醒本人换一个
+	// Breached 这个密码在别处泄露过。照现在的策略泄露过的根本设不成，所以总是 false；契约里的字段还留着
 	Breached bool
 }
 

@@ -109,10 +109,10 @@ export function RecoveryFlow({ options, returnTo }: { options: AccountOptions; r
 
   if (outcome) return <PasswordDone outcome={outcome} returnTo={returnTo} />;
 
-  const back = { href: authPages.password(returnTo), label: t("backToSignIn") };
+  const back = { href: authPages.signIn(returnTo), label: t("backToSignIn") };
   const newPassword = (
     <NewPasswordFields of={form} label={t("newPassword")} again={t("newPasswordAgain")}
-                       tip={step === "code" && codeKept && errorsOf("password") ? t("codeStillGood") : t("passwordTip", { min: options.password.minLength })} />
+                       rules={options.password} codeKept={step === "code" && codeKept} />
   );
   switch (step) {
     case "link":
@@ -122,21 +122,21 @@ export function RecoveryFlow({ options, returnTo }: { options: AccountOptions; r
             {newPassword}
             <Button type="submit" disabled={busy}>{t("recovery.submit")}</Button>
           </AccountForm>
-          <p className="text-[0.78rem] leading-relaxed text-muted">{t("recovery.linkNote")}</p>
+          <p className="text-[0.8125rem] leading-relaxed text-muted">{t("recovery.linkNote")}</p>
         </AuthCard>
       );
     case "deadLink":
       return (
         <AuthCard title={t("recovery.deadTitle")}>
-          <p role="status" className="text-[0.88rem] leading-relaxed">{t("recovery.deadBody", { hours: Math.round(options.recoveryLinkExpiresIn / 3600) })}</p>
+          <p role="status" className="leading-relaxed">{t("recovery.deadBody", { hours: Math.round(options.recoveryLinkExpiresIn / 3600) })}</p>
           <Button onClick={backToEmail}>{t("recovery.again")}</Button>
-          <ButtonLink href={authPages.password(returnTo)} kind="outline">{t("goSignIn")}</ButtonLink>
+          <ButtonLink href={authPages.signIn(returnTo)} kind="outline">{t("goSignIn")}</ButtonLink>
         </AuthCard>
       );
     case "code":
       return (
         <AuthCard title={t("recovery.codeTitle")} back={back}>
-          <p className="text-[0.88rem] leading-relaxed [overflow-wrap:anywhere]">{t.rich("recovery.codeBody", { email, b: (c) => <b className="font-semibold">{c}</b> })}</p>
+          <p className="leading-relaxed [overflow-wrap:anywhere]">{t.rich("recovery.codeBody", { email, b: (c) => <b className="font-semibold">{c}</b> })}</p>
           <AccountForm key="code" of={form} onSubmit={completeByCode}>
             <AccountHint email={email} />
             <CodeField errors={errorsOf("code")} />
@@ -144,7 +144,7 @@ export function RecoveryFlow({ options, returnTo }: { options: AccountOptions; r
             <Button type="submit" disabled={busy}>{t("recovery.submit")}</Button>
           </AccountForm>
           <ResendHint left={left} busy={busy} onResend={resend} />
-          <p className="-mt-1.5 text-[0.78rem]"><TextButton onClick={backToEmail} disabled={busy}>{t("recovery.otherEmail")}</TextButton></p>
+          <p className="-mt-1.5 text-[0.8125rem]"><TextButton onClick={backToEmail} disabled={busy}>{t("recovery.otherEmail")}</TextButton></p>
         </AuthCard>
       );
     default:
@@ -153,7 +153,7 @@ export function RecoveryFlow({ options, returnTo }: { options: AccountOptions; r
           <AccountForm key="email" of={form} onSubmit={askForMail}>
             <TextField name="email" type="email" label={t("email")} defaultValue={email} autoComplete="email" errors={errorsOf("email")} />
             <Button type="submit" disabled={busy}>{t("recovery.send")}</Button>
-            <p className="text-[0.78rem] leading-relaxed text-muted">{t("recovery.googleNote")}</p>
+            <p className="text-[0.8125rem] leading-relaxed text-muted">{t("recovery.googleNote")}</p>
           </AccountForm>
         </AuthCard>
       );

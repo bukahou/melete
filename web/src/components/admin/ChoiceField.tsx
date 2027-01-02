@@ -4,11 +4,11 @@ import { useId } from "react";
 export function ChoiceField({ label, tip, ...input }: { label: string; tip: string } & Pick<React.ComponentProps<"input">, "name" | "value" | "defaultChecked" | "disabled">) {
   const id = useId();
   return (
-    <div className={`flex items-start gap-2.5 text-[0.88rem] ${input.disabled ? "text-muted" : ""}`}>
+    <div className={`flex items-start gap-2.5 ${input.disabled ? "text-muted" : ""}`}>
       <input {...input} id={id} type="radio" aria-describedby={`${id}-tip`} className="mt-1 size-[1.05rem] shrink-0 accent-[var(--color-accent)]" />
       <span className="min-w-0">
         <label htmlFor={id} className="block">{label}</label>
-        <span id={`${id}-tip`} className="mt-0.5 block text-[0.78rem] leading-relaxed text-muted">{tip}</span>
+        <span id={`${id}-tip`} className="mt-0.5 block text-[0.8125rem] leading-relaxed text-muted">{tip}</span>
       </span>
     </div>
   );

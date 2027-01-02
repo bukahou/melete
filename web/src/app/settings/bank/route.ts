@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   const slug = String(form.get("bank") ?? "");
   // ⚠️ 基址取 oidc.origin，⛔ 不用 req.url —— standalone 模式下它是 0.0.0.0。
   const fail = () => {
-    const url = new URL("/settings", oidc.origin);
+    const url = new URL("/me#bank", oidc.origin);
     url.searchParams.set("n", "fail");
     return NextResponse.redirect(url, 303);
   };

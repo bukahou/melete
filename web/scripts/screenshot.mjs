@@ -10,6 +10,7 @@
  *     --theme   light | dark                                                       缺省 light
  *     --locale  zh | ja                                                            缺省 zh
  *     --wait    页面 load 之后再等多少毫秒（字体 / 客户端渲染）                         缺省 1200
+ *     --check   顺便查每一页：横向溢出、点不到的、看不清的、控制台报错（见 page-audit.mjs）；有问题退出码是 1
  *
  *   例：node web/scripts/screenshot.mjs --as basic --width 390 / /me
  *
@@ -25,6 +26,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { auditPage } from "./page-audit.mjs";
 
 const { values: opt, positionals: paths } = parseArgs({
   allowPositionals: true,
@@ -36,6 +38,7 @@ const { values: opt, positionals: paths } = parseArgs({
     theme: { type: "string", default: "light" },
     locale: { type: "string", default: "zh" },
     wait: { type: "string", default: "1200" },
+    check: { type: "boolean", default: false },
   },
 });
 
@@ -83,7 +86,7 @@ async function login() {
   });
   if (res.status === 404) fail("目标站点没有打开邮箱 + 密码的账号（MELETE_API_PASSWORD_LOGIN）");
   const location = res.headers.get("location") ?? "";
-  if (res.status !== 303 || location.includes("/auth/login/password")) {
+  if (res.status !== 303 || location.includes("/auth/login")) {
     fail(`登录失败：HTTP ${res.status}${location.includes("error=") ? `（${new URL(location, base).searchParams.get("error")}）` : ""}`);
   }
   return res.headers.getSetCookie().map((c) => {
@@ -146,6 +149,11 @@ if (!bin) fail("找不到本机的 Chromium（Playwright 缓存里没有）—�
 const session = await login();
 const browser = await launch(bin);
 const shots = [];
+let problemCount = 0;
+const report = (problem) => {
+  problemCount++;
+  console.error(`  ⚠ ${problem}`);
+};
 try {
   const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
@@ -154,7 +162,10 @@ try {
   // 页面上的未捕获异常也报出来 —— 截图看着正常、控制台在报错的情况不少见
   browser.on((msg) => {
     if (msg.sessionId === sessionId && msg.method === "Runtime.exceptionThrown") {
-      console.error(`  ⚠ 页面异常：${msg.params.exceptionDetails.exception?.description?.split("\n")[0] ?? msg.params.exceptionDetails.text}`);
+      report(`页面异常：${msg.params.exceptionDetails.exception?.description?.split("\n")[0] ?? msg.params.exceptionDetails.text}`);
+    }
+    if (opt.check && msg.sessionId === sessionId && msg.method === "Runtime.consoleAPICalled" && msg.params.type === "error") {
+      report(`控制台报错：${msg.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 200)}`);
     }
   });
   await page("Page.enable");
@@ -190,6 +201,10 @@ try {
     writeFileSync(file, Buffer.from(data, "base64"));
     shots.push(file);
     console.log(file);
+    if (opt.check) {
+      const { result } = await page("Runtime.evaluate", { expression: `(${auditPage})()`, returnByValue: true });
+      result.value.forEach(report);
+    }
   }
 } finally {
   // 登出放在最前、单独兜底：吊销这次的会话（只要 API 那一步；不跟去第三方账号中心）。
@@ -202,3 +217,4 @@ try {
   }
   await browser.close();
 }
+if (opt.check && problemCount > 0) process.exitCode = 1;

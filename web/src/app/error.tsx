@@ -13,26 +13,15 @@ import { useTranslations } from "next-intl";
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const t = useTranslations("error");
   return (
-    <div className="mx-auto max-w-md px-5 py-24 text-center">
-      <h1 className="display text-2xl tracking-wide">{t("title")}</h1>
-      <p className="mt-3 text-sm text-muted">{t("body")}</p>
-      <div className="mt-8 flex justify-center gap-3">
-        <button
-          type="button"
-          onClick={reset}
-          className="rounded border border-line px-4 py-2 text-sm transition-colors hover:text-ink"
-        >
-          {t("retry")}
-        </button>
-        <a href="/auth/logout" className="rounded border border-line px-4 py-2 text-sm transition-colors hover:text-ink">
-          {t("relogin")}
-        </a>
+    <div className="stop-page">
+      <h1>{t("title")}</h1>
+      <p>{t("body")}</p>
+      <div>
+        <button type="button" onClick={reset} className="btn">{t("retry")}</button>
+        {/* ⛔ 不用 <Link>：一出现就会预取，而这个地址一访问就登出 */}
+        <a href="/auth/logout" className="btn-quiet">{t("relogin")}</a>
       </div>
-      {error.digest && (
-        <p className="mt-10 font-mono text-xs text-muted opacity-60" title={t("digestTitle")}>
-          digest {error.digest}
-        </p>
-      )}
+      {error.digest && <small className="font-mono" title={t("digestTitle")}>digest {error.digest}</small>}
     </div>
   );
 }
