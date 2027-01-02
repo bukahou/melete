@@ -601,17 +601,19 @@
   },
   "bookmarks": {
     "title": "书签",
-    "sub": "收藏了 {n} 题，其中 {wrong} 题上次做错。",
-    "subNoWrong": "收藏了 {n} 题。",
+    "sub": "其中 {wrong} 题上次还是错的",
+    "subNoWrong": "没有上次做错的",
     "subEmpty": "做题时点「收藏」，题目就会放到这里。",
-    "redo": "把这些做一遍",
+    "redo": "做这 {n} 题",
     "empty": "还没有收藏",
     "emptyHint": "拿不准的题先收藏，之后集中再做。",
-    "go": "去做题"
+    "go": "去做题",
+    "total": "{n, number} 题",
+    "redoWrong": "只做错的 {n} 题"
   },
   "glossary": {
     "title": "用语集",
-    "summary": "{n} 个术语，都是从题目里抽出来的。",
+    "summary": "题目里出现过的说法，按考过的次数排",
     "empty": "这个题库还没有用语集。",
     "general": "通用概念",
     "other": "其他",
@@ -625,12 +627,17 @@
     "noHit": "没有找到",
     "noHitHint": "换个写法试试，比如英文名或缩写。",
     "onlyOnce": "下面这些各只在 1 道题里出现过",
-    "inQuestions": "{n} 题",
+    "inQuestions": "考过 {n} 题",
     "usedIn": "在 {n} 道题里出现过",
     "practice": "练这 {n} 道题",
     "category": "分类：{name}",
     "sheetFailed": "这个术语暂时取不到。",
-    "retry": "再试一次"
+    "retry": "再试一次",
+    "total": "{n, number} 条",
+    "sections": "大类",
+    "letters": "首字母",
+    "allOf": "{name}全部",
+    "close": "关上"
   },
   "admin": {
     "title": "用户管理",

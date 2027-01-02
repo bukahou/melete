@@ -1,7 +1,7 @@
-import { localized, type BankMeta, type TermSummary } from "./claims";
+import { localized, type BankMeta, type TermSummary, type TopicCover } from "./claims";
 
 /**
- * 用语集：左边大类 › 分类，中间这一批术语，右边选中的那个。三样选的是什么、检索词，全在地址里（GlossaryView）——
+ * 用语集：按大类 › 分类、字母挑出一批术语，点开一个看详情。选的是什么、检索词，全在地址里（GlossaryView）——
  * 刷新、后退、别人发来的链接都回到原处。
  *
  * 大类从哪来：考纲再往下分的题库用考纲的分组（topicTree）；有 topicFamilies 的用它；都没有就一个无标题的组。
@@ -10,13 +10,14 @@ import { localized, type BankMeta, type TermSummary } from "./claims";
  * 目录一次全给浏览器，挑哪些、排什么次序在这里做完，服务端画第一屏与浏览器里换分类、检索用的是同一份。
  */
 
-/** 目录里的一条，名字已按语言挑好。find 是检索用的：正式名、各语言名、读音，小写，一行一个。 */
-export type GlossaryTerm = { id: number; name: string; sub?: string; category: string; lead: boolean; count: number; find: string };
-export type GlossaryRow = { category: string; label: string; count: number };
+/** 目录里的一条，名字与释义已按语言挑好。initial 是字母索引用的，由接口定。find 是检索用的：正式名、各语言名、读音，小写，一行一个。 */
+export type GlossaryTerm = { id: number; name: string; sub?: string; category: string; lead: boolean; count: number; find: string; brief?: string; initial?: string };
+/** cover 是这个分类的封面；一条术语用它所在分类的。 */
+export type GlossaryRow = { category: string; label: string; count: number; cover?: TopicCover };
 /** key 写在地址里（f=），所以不跟着界面语言变。 */
-export type GlossarySection = { key: string; heading?: string; count: number; rows: GlossaryRow[] };
-/** c 分类 · f 大类 · q 检索词 · term 选中的术语 */
-export type GlossaryView = { c?: string; f?: string; q?: string; term?: number };
+export type GlossarySection = { key: string; heading?: string; count: number; cover?: TopicCover; rows: GlossaryRow[] };
+/** c 分类 · f 大类 · i 字母 · q 检索词 · term 选中的术语 */
+export type GlossaryView = { c?: string; f?: string; i?: string; q?: string; term?: number };
 
 export const GENERAL = "General";
 const OTHER = "other";
@@ -40,20 +41,24 @@ export function glossaryTerms(terms: readonly TermSummary[], locale: string): Gl
     .map((x) => {
       const name = localized(x.names, locale, x.slug);
       const find = [x.slug, ...Object.values(x.names ?? {}), x.reading ?? ""].map((s) => s.toLowerCase()).join("\n");
-      return { term: { id: x.id, name, sub: termSub(x, name), category: x.category, lead: x.lead, count: x.questionCount, find }, order: x.reading ?? name };
+      return { term: { id: x.id, name, sub: termSub(x, name), category: x.category, lead: x.lead, count: x.questionCount, find, brief: x.brief, initial: x.initial }, order: x.reading ?? name };
     })
     .sort((a, b) => b.term.count - a.term.count || collator.compare(a.order, b.order))
     .map((x) => x.term);
 }
 
-export function glossarySections(meta: BankMeta, terms: readonly { category: string }[], locale: string, labels: { general: string; other: string }): GlossarySection[] {
+export function glossarySections(meta: BankMeta, terms: readonly Pick<TermSummary, "category" | "cover">[], locale: string, labels: { general: string; other: string }): GlossarySection[] {
   const count = new Map<string, number>();
-  for (const t of terms) count.set(t.category, (count.get(t.category) ?? 0) + 1);
+  const covers = new Map<string, TopicCover>();
+  for (const t of terms) {
+    count.set(t.category, (count.get(t.category) ?? 0) + 1);
+    if (t.cover) covers.set(t.category, t.cover);
+  }
   const used = new Set<string>();
   const rowsOf = (categories: string[], sort: boolean): GlossaryRow[] => {
     const rows = categories
       .filter((c) => count.has(c) && !used.has(c))
-      .map((c) => (used.add(c), { category: c, label: categoryLabel(c, labels.general), count: count.get(c)! }));
+      .map((c) => (used.add(c), { category: c, label: categoryLabel(c, labels.general), count: count.get(c)!, cover: covers.get(c) }));
     return sort ? rows.sort((a, b) => a.label.localeCompare(b.label, "en")) : rows;
   };
 
@@ -66,22 +71,31 @@ export function glossarySections(meta: BankMeta, terms: readonly { category: str
   }
   const rest = rowsOf([...count.keys()], true);
   if (rest.length > 0) sections.push({ key: OTHER, heading: sections.length > 0 ? labels.other : undefined, rows: rest });
-  return sections.filter((s) => s.rows.length > 0).map((s) => ({ ...s, count: s.rows.reduce((n, r) => n + r.count, 0) }));
+  return sections.filter((s) => s.rows.length > 0).map((s) => ({ ...s, count: s.rows.reduce((n, r) => n + r.count, 0), cover: s.rows.find((r) => r.cover)?.cover }));
 }
+
+/** 分类 → 封面。 */
+export const categoryCovers = (sections: readonly GlossarySection[]): Map<string, TopicCover> =>
+  new Map(sections.flatMap((s) => s.rows).flatMap((r) => (r.cover ? [[r.category, r.cover] as const] : [])));
+
+/** 这一批里有哪些字母：英文在前，五十音在后，都不是的（#）放最后。 */
+const lettersOf = (rows: readonly GlossaryTerm[]): string[] =>
+  [...new Set(rows.flatMap((x) => x.initial ?? []))].sort((a, b) => Number(a === "#") - Number(b === "#") || (a < b ? -1 : 1));
 
 /** 只出现过一次的另起一段，前面够多时才分：术语几乎都只出现一次的题库，分了整页都在下面那一段。 */
 const ONCE_MIN_BEFORE = 5;
 
 /**
  * 现在该列哪些。检索时在全部术语里找，以检索词开头的在前；选了分类时主条目（分类本身那一条）置顶 —— 先回答「它是什么」。
+ * 字母在分类挑完之后再挑；letters 是挑字母之前这一批里有的，检索时没有。
  * onceFrom：从第几条起都只在一道题里出现过。
  */
-export function visibleTerms(terms: readonly GlossaryTerm[], sections: readonly GlossarySection[], view: GlossaryView): { rows: GlossaryTerm[]; onceFrom?: number } {
+export function visibleTerms(terms: readonly GlossaryTerm[], sections: readonly GlossarySection[], view: GlossaryView): { rows: GlossaryTerm[]; letters: string[]; onceFrom?: number } {
   const needle = view.q?.trim().toLowerCase();
   if (needle) {
     const hits = terms.filter((x) => x.find.includes(needle));
     const starts = (x: GlossaryTerm) => `\n${x.find}`.includes(`\n${needle}`);
-    return { rows: [...hits.filter(starts), ...hits.filter((x) => !starts(x))] };
+    return { rows: [...hits.filter(starts), ...hits.filter((x) => !starts(x))], letters: [] };
   }
   let rows = [...terms];
   if (view.c) {
@@ -91,8 +105,10 @@ export function visibleTerms(terms: readonly GlossaryTerm[], sections: readonly 
     const within = new Set(sections.find((s) => s.key === view.f)?.rows.map((r) => r.category));
     rows = terms.filter((x) => within.has(x.category));
   }
+  const letters = lettersOf(rows);
+  if (view.i) rows = rows.filter((x) => x.initial === view.i);
   const once = rows.findIndex((x) => x.count < 2 && !x.lead);
-  return { rows, onceFrom: once >= ONCE_MIN_BEFORE ? once : undefined };
+  return { rows, letters, onceFrom: once >= ONCE_MIN_BEFORE ? once : undefined };
 }
 
 /** 展开的是哪个大类：直接选了它，或者选了它下面的分类。 */
@@ -105,13 +121,14 @@ type Search = { get(key: string): string | null };
 export function glossaryView(q: Search): GlossaryView {
   const text = (key: string) => q.get(key) || undefined;
   const c = text("c"), term = Number(q.get("term"));
-  return { c: c === "*" ? undefined : c, f: text("f"), q: text("q"), term: Number.isInteger(term) && term > 0 ? term : undefined };
+  return { c: c === "*" ? undefined : c, f: text("f"), i: text("i"), q: text("q"), term: Number.isInteger(term) && term > 0 ? term : undefined };
 }
 
-export function glossaryHref(slug: string, { c, f, q, term }: GlossaryView): string {
+export function glossaryHref(slug: string, { c, f, i, q, term }: GlossaryView): string {
   const s = new URLSearchParams();
   if (c) s.set("c", c);
   if (f) s.set("f", f);
+  if (i) s.set("i", i);
   if (q) s.set("q", q);
   if (term) s.set("term", String(term));
   const qs = s.toString();

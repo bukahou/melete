@@ -279,16 +279,28 @@ describe("一批题目", () => {
 });
 
 describe("书签", () => {
-  const question = (id: number) => ({ id, externalNo: id, stem: `题干 ${id}`, tagIds: [], lastCorrect: false, bookmarked: true });
-  beforeEach(() => api.resolveStudyBank.mockResolvedValue("demo"));
+  const question = (id: number) => ({ id, externalNo: id, stem: `题干 ${id}`, tagIds: [1], lastCorrect: false, bookmarked: true });
+  beforeEach(() => {
+    api.resolveStudyBank.mockResolvedValue("demo");
+    api.listBankTags.mockResolvedValue([{ id: 1, type: "topic", value: "甲", name: "甲", questionCount: 5 }]);
+  });
 
   it("收藏了几题、几题上次做错，能整批做一遍，退出回书签", async () => {
     api.summarizeQuestions.mockResolvedValue({ total: 2, answered: 2, correct: 1, wrong: 1 });
     api.listQuestions.mockResolvedValue({ total: 2, items: [question(3), question(8)] });
     const { text, links } = await renderPage(await BookmarksPage());
-    expect(text).toContain("收藏了 2 题，其中 1 题上次做错。");
-    expect(links[0]).toMatchObject({ name: "把这些做一遍", href: "/banks/demo/drill?m=pick&st=bookmarked&via=bookmarks" });
-    expect(links[2].href).toBe("/banks/demo/drill?m=pick&st=bookmarked&i=1&via=bookmarks");
+    expect(text).toContain("书签 2 题 其中 1 题上次还是错的");
+    expect(links[0]).toMatchObject({ name: "做这 2 题", href: "/banks/demo/drill?m=pick&st=bookmarked&via=bookmarks" });
+    expect(links[1]).toMatchObject({ name: "只做错的 1 题", href: "/banks/demo/drill?m=pick&st=wrong&bk=1&via=bookmarks" });
+    expect(links[3].href).toBe("/banks/demo/drill?m=pick&st=bookmarked&i=1&via=bookmarks");
+    expect(links[2].name).toContain("甲");
+  });
+  it("没有上次做错的：不给「只做错的」", async () => {
+    api.summarizeQuestions.mockResolvedValue({ total: 1, answered: 0, correct: 0, wrong: 0 });
+    api.listQuestions.mockResolvedValue({ total: 1, items: [question(3)] });
+    const { links } = await renderPage(await BookmarksPage());
+    expect(links.filter((l) => l.name.includes("做"))[0].name).toBe("做这 1 题");
+    expect(links.some((l) => l.name.startsWith("只做错的"))).toBe(false);
   });
   it("空的时候说怎么收藏，⛔ 不给「做一遍」", async () => {
     api.summarizeQuestions.mockResolvedValue({ total: 0, answered: 0, correct: 0, wrong: 0 });
@@ -309,6 +321,7 @@ describe("用语集", () => {
   beforeEach(() => {
     api.listTerms.mockResolvedValue([term(3, "甲", "X", 9), term(4, "乙", "VM Import/Export", 7), term(5, "丙", "X", 1)]);
     api.getTerm.mockResolvedValue(detail);
+    api.listBankTags.mockResolvedValue([]);
     api.listQuestions.mockResolvedValue({ total: 7, items: [{ id: 30, externalNo: 12, stem: "题干", tagIds: [] }] });
   });
 
@@ -318,20 +331,44 @@ describe("用语集", () => {
     api.getTerm.mockResolvedValue({ ...detail, bankSlug: "别的题库" });
     await expect(open("4")).rejects.toThrow("找不到");
   });
-  it("第一屏：分类、这一批术语、选中的那个，与练它的按钮", async () => {
+  it("第一屏：大类与字母的挑法、一张卡一个术语、点开的那个与练它的按钮", async () => {
     nav.search = "term=4";
     const { text, links } = await renderPage(await GlossaryPage(at({ term: "4" })));
-    expect(text).toContain("3 个术语");
+    expect(text).toContain("用语集 3 条");
     expect(text).toContain("乙的释义");
     expect(text).toContain("在 7 道题里出现过");
     expect(links.find((l) => l.name === "练这 7 道题")?.href).toBe("/banks/demo/drill?m=domain&t=9&term=4");
     expect(links.find((l) => l.href === "/questions/30")).toBeDefined();
     expect(links.find((l) => l.current && l.href.includes("term="))?.name).toContain("乙");
   });
-  it("没有点过术语：给列表里的第一个；挂不上考点的没有练的按钮", async () => {
+  it("挂不上考点的术语没有练的按钮", async () => {
+    nav.search = "term=4";
     api.getTerm.mockResolvedValue({ ...detail, practice: undefined });
-    const { links } = await renderPage(await GlossaryPage(at({})));
-    expect(api.getTerm).toHaveBeenLastCalledWith(3);
+    const { text, links } = await renderPage(await GlossaryPage(at({ term: "4" })));
+    expect(text).toContain("乙的释义");
     expect(links.some((l) => l.name.startsWith("练这"))).toBe(false);
+  });
+  it("没点开术语时不去取详情；卡上有释义的开头、考过几题；只考过一次的另起一段，⛔ 不折叠", async () => {
+    nav.search = "";
+    api.getTerm.mockClear();
+    api.listTerms.mockResolvedValue([...[3, 4, 6, 7, 8].map((id) => ({ ...term(id, `词${id}`, "X", 9), brief: `开头${id}` })), term(5, "丙", "X", 1)]);
+    const { text, links } = await renderPage(await GlossaryPage(at({})));
+    expect(api.getTerm).not.toHaveBeenCalled();
+    expect(links.find((l) => l.href.endsWith("term=3"))?.name).toBe("词3 X · 考过 9 题 开头3");
+    expect(text).toMatch(/开头8 .*各只在 1 道题里出现过 丙/);
+  });
+  it("按大类、分类、字母挑都是地址；字母只列这一批里有的，点分类时字母清掉", async () => {
+    nav.search = "f=Compute&i=E";
+    api.getBank.mockResolvedValue({ ...bank, meta: { ...bank.meta, topicFamilies: [{ name: { en: "Compute", zh: "计算" }, topics: ["X"] }] } });
+    api.listTerms.mockResolvedValue([{ ...term(3, "EC2", "X", 9), initial: "E" }, { ...term(4, "AMI", "X", 7), initial: "A" }, { ...term(5, "桶", "Y", 1), initial: "#" }]);
+    const { text, links } = await renderPage(await GlossaryPage(at({ f: "Compute", i: "E" })));
+    expect(links.filter((l) => l.current).map((l) => [l.name, l.href])).toEqual([
+      ["计算 2", "/banks/demo/glossary?f=Compute"], ["计算全部 2", "/banks/demo/glossary?f=Compute"], ["E", "/banks/demo/glossary?f=Compute&i=E"],
+    ]);
+    expect(links.map((l) => l.name)).toContain("A");
+    expect(links.map((l) => l.name)).not.toContain("#");
+    expect(links.find((l) => l.name === "X 2")?.href).toBe("/banks/demo/glossary?c=X");
+    expect(text).toContain("考过 9 题");
+    expect(text).not.toContain("AMI");
   });
 });

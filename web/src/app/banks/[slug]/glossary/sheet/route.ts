@@ -4,7 +4,7 @@ import { resolveLocale } from "@/i18n/resolve";
 import { ApiError } from "@/lib/api";
 import { loadTermQuestions, loadTermSheet } from "@/lib/termSheet";
 
-/** 用语集右边那一张（?term=），或者它的题再往后一页（&offset=）。 */
+/** 用语集里点开的那一张（?term=），或者它的题再往后一页（&offset=）。 */
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const q = new URL(req.url).searchParams;

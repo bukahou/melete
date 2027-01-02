@@ -601,17 +601,19 @@
   },
   "bookmarks": {
     "title": "ブックマーク",
-    "sub": "{n} 問をブックマーク中。うち {wrong} 問は前回不正解です。",
-    "subNoWrong": "{n} 問をブックマーク中。",
+    "sub": "うち {wrong} 問は前回不正解",
+    "subNoWrong": "前回間違えた問題はありません",
     "subEmpty": "演習中に「ブックマーク」を押すと、ここに集まります。",
-    "redo": "まとめて解く",
+    "redo": "この {n} 問を解く",
     "empty": "ブックマークはまだありません",
     "emptyHint": "自信のない問題を残しておくと、あとでまとめて解き直せます。",
-    "go": "問題を解く"
+    "go": "問題を解く",
+    "total": "{n, number} 問",
+    "redoWrong": "間違えた {n} 問だけ解く"
   },
   "glossary": {
     "title": "用語集",
-    "summary": "{n} 語。すべて問題文から抽出した用語です。",
+    "summary": "問題文に出てきた用語を、出題の多い順に並べています",
     "empty": "この問題集にはまだ用語集がありません。",
     "general": "共通の概念",
     "other": "その他",
@@ -625,12 +627,17 @@
     "noHit": "見つかりません",
     "noHitHint": "英語名や略称など、別の書き方でお試しください。",
     "onlyOnce": "以下は出題が 1 問のみの用語です",
-    "inQuestions": "{n} 問",
+    "inQuestions": "{n} 問に登場",
     "usedIn": "{n} 問に登場",
     "practice": "この {n} 問を解く",
     "category": "分類：{name}",
     "sheetFailed": "この用語を取得できませんでした。",
-    "retry": "もう一度試す"
+    "retry": "もう一度試す",
+    "total": "{n, number} 語",
+    "sections": "カテゴリ",
+    "letters": "頭文字",
+    "allOf": "{name}すべて",
+    "close": "閉じる"
   },
   "admin": {
     "title": "ユーザー管理",

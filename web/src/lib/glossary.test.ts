@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BankMeta, TermSummary } from "./claims";
-import { glossaryHref, glossarySections, glossaryTerms, glossaryView, openSection, otherNames, visibleTerms, type GlossaryView } from "./glossary";
+import { categoryCovers, glossaryHref, glossarySections, glossaryTerms, glossaryView, openSection, otherNames, visibleTerms, type GlossaryView } from "./glossary";
 
 let id = 0;
 const term = (slug: string, category: string, questionCount: number, over: Partial<TermSummary> = {}): TermSummary =>
@@ -59,6 +59,20 @@ describe("列哪些、什么次序", () => {
     expect(show({ q: "かよう" })).toEqual(["可用性"]);
     expect(show({ q: "没有的词" })).toEqual([]);
   });
+  it("字母在分类里再挑；有哪些字母看的是挑字母之前的那一批，# 放最后；检索时不给字母", () => {
+    const some = glossaryTerms([term("EBS", "EC2", 5, { initial: "E" }), term("AMI 2", "EC2", 3, { initial: "A" }), term("桶", "EC2", 2, { initial: "#" }), term("かき", "S3", 9, { initial: "か" })], "zh");
+    const within = visibleTerms(some, [], { c: "EC2", i: "A" });
+    expect(within.rows.map((x) => x.name)).toEqual(["AMI 2"]);
+    expect(within.letters).toEqual(["A", "E", "#"]);
+    expect(visibleTerms(some, [], {}).letters).toEqual(["A", "E", "か", "#"]);
+    expect(visibleTerms(some, [], { q: "a", i: "E" })).toMatchObject({ letters: [], rows: [{ name: "AMI 2" }] });
+  });
+  it("分类的封面给它下面的术语用，大类用第一个有封面的", () => {
+    const cover = { kind: "a", hue: 30 } as unknown as TermSummary["cover"];
+    const found = glossarySections(meta, [term("a", "Lambda", 1), term("b", "EC2", 1, { cover })], "zh", labels);
+    expect(found[0].cover).toBe(cover);
+    expect([...categoryCovers(found)]).toEqual([["EC2", cover]]);
+  });
   it("只考过一次的从哪一条起另起一段；前面不够多、或在检索时不分", () => {
     const many = glossaryTerms([...Array.from({ length: 5 }, (_, i) => term(`f${i}`, "X", 2)), term("once", "X", 1)], "zh");
     expect(visibleTerms(many, [], {}).onceFrom).toBe(5);
@@ -69,8 +83,8 @@ describe("列哪些、什么次序", () => {
 
 describe("地址", () => {
   it("来回不丢东西", () => {
-    for (const view of [{}, { c: "VM Import/Export", term: 3 }, { f: "Storage" }, { q: "a&b 可用", term: 9 }] as GlossaryView[]) {
-      expect(glossaryView(new URL(glossaryHref("x", view), "http://h").searchParams)).toEqual({ c: undefined, f: undefined, q: undefined, term: undefined, ...view });
+    for (const view of [{}, { c: "VM Import/Export", term: 3 }, { f: "Storage" }, { f: "Storage", i: "#" }, { q: "a&b 可用", term: 9 }] as GlossaryView[]) {
+      expect(glossaryView(new URL(glossaryHref("x", view), "http://h").searchParams)).toEqual({ c: undefined, f: undefined, i: undefined, q: undefined, term: undefined, ...view });
     }
   });
   it("以前的写法还认：c=* 是全部，more= 不管", () => {
