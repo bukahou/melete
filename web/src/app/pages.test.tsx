@@ -35,6 +35,8 @@ const { default: TopicWallPage } = await import("./banks/[slug]/practice/topic/p
 const { default: RetiredPage } = await import("./banks/[slug]/practice/retired/page");
 const { default: YearPage } = await import("./banks/[slug]/practice/year/page");
 const { default: LessonPage } = await import("./banks/[slug]/practice/lesson/page");
+const { default: PickPage } = await import("./banks/[slug]/practice/pick/page");
+const { optionsNamed } = await import("@/components/practice/FilterDialog");
 const { default: RandomPage } = await import("./banks/[slug]/practice/random/page");
 const { default: SetPage } = await import("./banks/[slug]/practice/set/page");
 const { default: QuestionPage } = await import("./questions/[id]/page");
@@ -294,6 +296,25 @@ describe("一批题目", () => {
     await expect(page({ m: "domain", t: "5" })).rejects.toThrow("去 /banks/demo/topics/5");
     expect((await page({ m: "domain", t: "1" })).text).toContain("甲域");
     expect((await page({ m: "domain", t: "5,6" })).text).toContain("弱的・另一个");
+  });
+});
+
+describe("自选条件", () => {
+  it("找考点：并过来的旧叫法也找得到，显示的是现在的名字", async () => {
+    api.getBank.mockResolvedValue(bank);
+    api.getMyPracticePool.mockResolvedValue({ featuredOnly: false, featuredCount: 0 });
+    api.listAxisTags.mockResolvedValue([
+      { id: 1, type: "topic", value: "ALB", name: "ALB", questionCount: 9, aliases: ["Application Load Balancer"] },
+      { id: 2, type: "topic", value: "NLB", name: "NLB", questionCount: 5 },
+      { id: 3, type: "domain", value: "1", name: "第一域", questionCount: 14 },
+    ]);
+    const page = await PickPage(at({}));
+    const { options } = page.props.children.props.facets.topics;
+    const found = (text: string) => optionsNamed(options, text).map((o) => o.label);
+    expect(found(" application load ")).toEqual(["ALB"]);
+    expect(found("lb")).toEqual(["ALB", "NLB"]);
+    expect(found("")).toEqual(["ALB", "NLB"]);
+    expect(found("没有的")).toEqual([]);
   });
 });
 
