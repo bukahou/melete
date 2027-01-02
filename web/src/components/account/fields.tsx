@@ -68,7 +68,7 @@ export function PasswordField({ name, label, tip, errors, kind, defaultValue, on
                  autoComplete={kind === "new" ? "new-password" : "current-password"} autoCapitalize="none" spellCheck={false}
                  className={`${INPUT} text-base md:text-[0.94rem]`} />
           <button type="button" onClick={() => setShown(!shown)} aria-pressed={shown} aria-label={t("showPassword")}
-                  className="shrink-0 self-stretch rounded-lg px-3 text-[0.8rem] font-medium text-accent-ink">
+                  className="shrink-0 self-stretch rounded-lg px-3 text-[0.8rem] font-medium text-mid hover:text-ink">
             {t(shown ? "hide" : "show")}
           </button>
         </>

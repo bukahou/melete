@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { oidc } from "@/lib/auth";
-import { THEME_COOKIE, isTheme } from "@/lib/theme";
+import { THEME_COOKIE, isTheme, themeCookieOptions } from "@/lib/theme";
 
 /** 设置页的外观表单：写 cookie → 303 回设置页（形态同 language-form）。 */
 export async function POST(req: Request) {
@@ -11,12 +11,7 @@ export async function POST(req: Request) {
   back.searchParams.set("n", isTheme(theme) ? "theme-ok" : "fail");
   const res = NextResponse.redirect(back, 303);
   if (isTheme(theme)) {
-    res.cookies.set(THEME_COOKIE, theme, {
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-      sameSite: "lax",
-      secure: oidc.origin.startsWith("https"),
-    });
+    res.cookies.set(THEME_COOKIE, theme, themeCookieOptions(oidc.origin.startsWith("https")));
   }
   return res;
 }

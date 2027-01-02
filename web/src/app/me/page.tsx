@@ -173,7 +173,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
       {/* 登出：这一页唯一的实底按钮 */}
       <a href="/auth/logout"
          className="mt-8 flex items-center justify-center gap-2 rounded-lg py-3 text-[0.92rem] font-semibold transition-opacity hover:opacity-90"
-         style={{ background: "var(--color-accent)", color: "var(--color-accent-fg)" }}>
+         style={{ background: "var(--color-cta)", color: "var(--color-on-cta)" }}>
         <LogOut size={16} />{t("logout")}
       </a>
       {/* 版本号 = 镜像的标签：打开页面就知道跑的是哪一版 */}

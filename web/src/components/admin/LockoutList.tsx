@@ -40,7 +40,7 @@ export function LockoutList({ lockouts, me, options }: { lockouts: Lockouts; me:
         <span className="block text-[0.72rem] text-muted">{note} · {t.rich("until", { at: () => <ClockTime at={until} /> })}</span>
       </span>
       <button type="button" id={`unlock-${key}`} aria-labelledby={`unlock-${key} lock-${key}`} disabled={form.busy} onClick={onUnlock}
-              className="shrink-0 rounded-[7px] border border-line bg-tile px-3 py-1.5 text-[0.82rem] text-accent-ink hover:bg-sel disabled:opacity-55">
+              className="shrink-0 rounded-[7px] border border-line bg-tile px-3 py-1.5 text-[0.82rem] hover:bg-sel disabled:opacity-55">
         {t("unlock")}
       </button>
     </li>

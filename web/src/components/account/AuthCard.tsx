@@ -15,7 +15,7 @@ export function AuthCard({ title, back, concealed = false, children }: {
     <section role="dialog" aria-modal="true" aria-labelledby="auth-title"
              className={`w-full max-w-[440px] rounded-2xl bg-raise px-5 pb-7 pt-6 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.35)] sm:px-7 ${concealed ? "*:invisible" : ""}`}>
       {back && (
-        <Link href={back.href} className="-ml-1 mb-1.5 inline-flex min-h-6 items-center text-[0.82rem] text-accent-ink hover:underline">
+        <Link href={back.href} className="-ml-1 mb-1.5 inline-flex min-h-6 items-center text-[0.82rem] text-mid hover:text-ink hover:underline">
           <ChevronLeft size={15} aria-hidden />{back.label}
         </Link>
       )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Layers } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 export type FrameBank = {
@@ -37,17 +37,18 @@ export function BankSwitch({ banks, current }: { banks: FrameBank[]; current?: s
   const now = banks.find((b) => b.slug === current);
   const label = now ? now.shortName ?? now.name : t("chooseBank");
   const others = banks.filter((b) => b.slug !== current);
+  const face = <span className="min-w-0"><small>{t("studying")}</small><b>{label}</b></span>;
 
   return (
     <div className="bank" ref={box}>
-      <span className="bank-label">{t("studying")}</span>
       {others.length === 0 ? (
-        <span className="bank-current">{label}</span>
+        <span className="bank-current">{face}</span>
       ) : (
-        <button type="button" className="bank-current" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
-          <ChevronDown size={16} strokeWidth={1.7} className="shrink-0" aria-hidden />
+        <button type="button" className="bank-current" title={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Layers size={18} strokeWidth={1.8} aria-hidden />
+          {face}
           <span className="sr-only">{t("switchBank")}</span>
+          <ChevronDown size={16} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       {open && (

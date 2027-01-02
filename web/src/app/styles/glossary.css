@@ -1,7 +1,7 @@
 /* 用语集：大检索框，下面三栏。分类与释义各自贴住顶上、各自滚动，中间的术语跟着页面走。 */
 
 .term-query { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; border-bottom: 1.5px solid var(--color-rule); }
-.term-query:focus-within { border-color: var(--color-spark); }
+.term-query:focus-within { border-color: var(--color-accent); }
 .term-query svg { flex: none; }
 .term-query input { flex: 1; min-width: 0; padding: 9px 0; background: none; outline: none; font-size: 19px; }
 .term-query input::placeholder { color: var(--color-muted); }
@@ -10,26 +10,26 @@
 
 .lexicon { display: grid; grid-template-columns: 210px minmax(0, 1fr) minmax(0, 1fr); gap: 34px; align-items: start; }
 
-.term-categories, .term-sheet { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; }
+.term-categories, .term-sheet { position: sticky; top: calc(var(--top) + 16px); max-height: calc(100vh - var(--top) - 32px); overflow-y: auto; }
 .term-categories a { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: 7px; font-size: 14.5px; line-height: 1.4; }
 .term-categories a:hover { background: var(--color-cell); }
 .term-categories a:focus-visible { outline-offset: -3px; }
 .term-categories svg { flex: none; margin-left: -4px; color: var(--color-muted); }
 .term-categories span { flex: 1; min-width: 0; }
-.term-categories small { flex: none; font: 400 14px/1 var(--font-num); color: var(--color-muted); }
-.term-categories a[aria-current] { background: var(--color-level-5); color: var(--color-on-level-5); font-weight: 600; }
+.term-categories small { flex: none; font-size: 14px; line-height: 1; color: var(--color-muted); }
+.term-categories a[aria-current] { background: var(--color-sel); color: var(--color-ink); font-weight: 700; }
 .term-categories a[aria-current] :is(small, svg) { color: inherit; }
 .term-categories .nested { margin: 2px 0 8px 12px; border-left: 1px solid var(--color-line); padding-left: 4px; }
 .term-categories .nested a { min-height: 32px; padding-block: 4px; font-size: 14px; }
 .term-category-select { display: none; }
 
-.term-sheet { order: 2; padding: 28px 30px; border-radius: 12px; background: var(--color-paper); min-height: 200px; }
-.term-sheet h2 { font: 600 24px/1.35 var(--font-num); overflow-wrap: anywhere; }
+.term-sheet { order: 2; padding: 28px 30px; border: 1px solid var(--color-line); border-radius: 18px; background: var(--color-paper); min-height: 200px; }
+.term-sheet h2 { font-size: 26px; font-weight: 900; line-height: 1.3; overflow-wrap: anywhere; }
 .term-sheet h3 { margin: 24px 0 6px; font-size: 17px; font-weight: 600; }
 .term-names { margin-top: 2px; font-size: 13.5px; color: var(--color-muted); }
 .term-definition { margin: 12px 0 16px; font-size: 16.5px; line-height: 1.9; text-wrap: pretty; }
 .term-category { min-height: 32px; padding: 3px 11px; border-radius: 6px; background: var(--color-sel); font-size: 13.5px; text-align: left; }
-.term-category:hover { background: var(--color-cell); color: var(--color-accent-ink); }
+.term-category:hover { background: var(--color-cell); }
 .term-sheet .question-row > :first-child { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; }
 
 .term-list a { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 66px; padding: 9px 12px; border-top: 1px solid var(--color-line); }
@@ -37,9 +37,9 @@
 .term-list a[aria-current] { background: var(--color-sel); }
 .term-list a:focus-visible { outline-offset: -3px; }
 .term-list a > span { min-width: 0; }
-.term-list strong { display: block; font: 600 17px/1.4 var(--font-num); overflow-wrap: anywhere; }
+.term-list strong { display: block; font-size: 17px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .term-list span > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; line-height: 1.5; color: var(--color-muted); }
-.term-list small { flex: none; font: 400 14px/1 var(--font-num); color: var(--color-muted); }
+.term-list small { flex: none; font-size: 14px; line-height: 1; color: var(--color-muted); }
 .term-list p { padding: 26px 12px 8px; font-size: 13.5px; color: var(--color-muted); }
 
 @media (width < 1101px) {

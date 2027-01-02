@@ -40,7 +40,7 @@ export function BookmarkToggle({ questionId, initial, look, onChange }: {
 
   const label = failed ? t("failed") : on ? t("on") : t("off");
   const styles = {
-    icon: `grid size-11 shrink-0 place-items-center rounded-full ${on ? "text-accent-ink" : "text-muted hover:text-accent-ink"} ${failed ? "ring-1 ring-warn" : ""}`,
+    icon: `grid size-11 shrink-0 place-items-center rounded-full ${on ? "text-accent-ink" : "text-muted hover:text-ink"} ${failed ? "ring-1 ring-warn" : ""}`,
     bar: `bookmark-bar ${on ? "on" : ""}`,
     button: `btn-quiet ${on ? "text-accent-ink" : ""}`,
   };

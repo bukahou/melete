@@ -3,7 +3,7 @@
 .figures { display: flex; flex-wrap: wrap; gap: 16px 44px; margin: 2px 0 26px; }
 .figures > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .figures dt { font-size: 13.5px; color: var(--color-muted); }
-.figures dd { font: 600 30px/1.2 var(--font-num); }
+.figures dd { font: 800 40px/1.1 var(--font-display); letter-spacing: -.04em; }
 
 .charts { display: grid; gap: 26px; }
 .chart { display: grid; grid-template-columns: minmax(0, 1fr) 56px; gap: 8px; margin-top: 10px; }
@@ -23,7 +23,7 @@
 .chart-side span { position: absolute; left: 0; transform: translateY(-50%); white-space: nowrap; }
 .chart-ends { display: flex; justify-content: space-between; margin: 6px 64px 0 0; font-size: 13px; color: var(--color-muted); }
 .chart-cursor { position: absolute; inset-block: 0; width: 1px; background: var(--color-muted); pointer-events: none; }
-.chart-tip { position: absolute; z-index: 2; bottom: calc(100% + 6px); padding: 7px 12px; border-radius: 7px; background: #0a1c20; color: #fff; font-size: 13.5px; line-height: 1.5; white-space: nowrap; pointer-events: none; }
+.chart-tip { position: absolute; z-index: 2; bottom: calc(100% + 6px); padding: 7px 12px; border-radius: 9px; background: var(--color-cta); color: var(--color-on-cta); font-size: 13.5px; line-height: 1.5; white-space: nowrap; pointer-events: none; }
 .chart-tip b { display: block; font-weight: 600; }
 
 .score-rows .nested strong { padding-left: 18px; font-size: 14px; font-weight: 400; }

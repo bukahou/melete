@@ -7,14 +7,14 @@
 @import "./styles/glossary.css" layer(components);
 
 /*
- * Melete 的设计变量与公用部件。各块画面自己的样式在 styles/ 下：frame 外框、home 首页、quiz 做题、practice 练题与题目列表、
- * history 学习履历、glossary 用语集。
+ * Melete 的设计变量与公用部件。各块画面自己的样式在 styles/ 下：frame 外框、home 首页、quiz 做题、
+ * practice 练题与题目列表、history 学习履历、glossary 用语集。
  *
  * 改任何页面前先对照：
- *   1. 实底的强调色（accent）一屏最多一处，只给「最该点」的那一个；其余能点的用 accent-ink 的文字或描边
- *   2. 内容直接放在页面底上，用留白、细线（line）与粗线（rule）分区；白底（paper）只给要填、要点、要读的块
- *   3. 界面文字一律无衬线、字重 ≤ 600；数字与英文用窄体（.num），不靠加粗喊
- *   4. 掌握得怎样用 level-1 … level-5 由浅到深；对错用 ok / warn。⛔ 两套不混用，⛔ 都不拿来当强调色
+ *   1. 界面只有黑、白、灰；颜色来自考点的封面。铜色（accent）只给三样：进度、当前位置、焦点
+ *   2. ⛔ 不铺大面积的实色：分区用细线与留白，数量用点和横条，状态用描边；对错只给字与描边上色，不铺底
+ *   3. 主按钮是实底胶囊（cta：浅色下黑、深色下白），一屏最多一个「最该点」的；其余用描边胶囊或文字
+ *   4. 标题很重（900），与正文的大小拉开；考点名与大数字用展示字体（.display），正文字重 ≤ 600
  *
  * 颜色只在这里定义。light-dark(浅, 深) 看的是 color-scheme，由 <html data-theme> 定；
  * 「跟随系统」就是两种都声明、让浏览器挑，⛔ 不再把深色的值抄第二遍。
@@ -24,60 +24,60 @@
   /* 手机与电脑的分界 = 外框换样子的那一条（侧栏 ↔ 底部标签栏），两处必须是同一个数 */
   --breakpoint-md: 53.8125rem; /* 861px */
 
-  --color-surface: light-dark(#f2f5f4, #0d1b1f);
-  --color-paper: light-dark(#ffffff, #14272c);
-  --color-ink: light-dark(#12262b, #dde8e7);
-  --color-mid: light-dark(#3a5056, #b3c5c6);
-  --color-muted: light-dark(#53686d, #8ea6aa);
-  --color-line: light-dark(#d3dddb, #233b41);
-  --color-rule: light-dark(#12262b, #8ea6aa);
-  --color-sel: light-dark(#dfebea, #1a343a);   /* 选中、悬停的底 */
-  --color-cell: light-dark(#e4ebe9, #1b3137);  /* 空槽：横条、方格、分段控件 */
+  --color-surface: light-dark(#f7f7f9, #0a0b0e);
+  --color-paper: light-dark(#ffffff, #13151a);
+  --color-sel: light-dark(#edeef2, #1b1e25);   /* 选中、悬停的底；字母块 */
+  --color-cell: light-dark(#dfe1e8, #262a33);  /* 空槽：横条、小点、分段控件 */
+  --color-line: light-dark(rgb(16 18 27 / .08), rgb(255 255 255 / .08));
+  --color-rule: light-dark(rgb(16 18 27 / .16), rgb(255 255 255 / .16)); /* 要看得清的线：输入框、描边按钮 */
+  --color-ink: light-dark(#0d0f15, #f3f4f6);
+  --color-mid: light-dark(#474d5d, #a9aeba);
+  --color-muted: light-dark(#5f6678, #8b91a0);
 
-  /* 深色的外框：侧栏、手机底栏、做题页顶栏。浅色外观下也是深的 */
-  --color-deep: light-dark(#10323a, #081417);
-  --color-deep-2: light-dark(#1b434c, #15292f);
-  --color-on-deep: light-dark(#d8e6e6, #c6d6d7);
-  --color-on-deep-soft: light-dark(#93aeb2, #7f989c);
-  --color-on-deep-line: light-dark(#2b515a, #20393f);
+  --color-cta: light-dark(#0d0f15, #ffffff);
+  --color-on-cta: light-dark(#ffffff, #0a0b0e);
 
-  --color-accent: light-dark(#a85917, #b4611b);       /* 实底 */
-  --color-accent-hi: light-dark(#96500f, #c56e25);    /* 实底，悬停 */
-  --color-accent-fg: #ffffff;                         /* 实底上的字 */
-  --color-accent-ink: light-dark(#a0530f, #e89a56);   /* 文字、图标、描边 */
-  --color-accent-wash: light-dark(#f3e6d8, #33261a);  /* 提示条的底 */
-  --color-spark: #e0904a;                             /* 焦点框；深色外框上的当前项与进度 */
+  --color-accent: light-dark(#c8641c, #ee8a3c);       /* 点、横条、描边 */
+  --color-accent-ink: light-dark(#a14d10, #ffab6e);   /* 文字 */
 
-  /* 掌握档位：0 没做过（斜纹），1 常错 … 5 拿稳了；on-level 是写在上面的字 */
-  --color-level-0: light-dark(#ffffff, #0f2025);
-  --color-hatch: light-dark(#d9e4e2, #223a40);
-  --color-level-1: light-dark(#d3e4e3, #1c3a40);
-  --color-level-2: light-dark(#a5c8c8, #25565d);
-  --color-level-3: light-dark(#6ba3a6, #36808a);
-  --color-level-4: light-dark(#35767d, #62b0b5);
-  --color-level-5: light-dark(#0f4a54, #a8dcd9);
-  --color-on-level-1: light-dark(#12262b, #cfe0e0);
-  --color-on-level-2: light-dark(#12262b, #e2eeee);
-  --color-on-level-3: light-dark(#0c1e22, #ffffff);
-  --color-on-level-4: light-dark(#ffffff, #07191d);
-  --color-on-level-5: light-dark(#ffffff, #07191d);
+  --color-ok: light-dark(#167a48, #3ddc8e);
+  --color-warn: light-dark(#cf3038, #ff6b70);
+  --color-warn-wash: light-dark(rgb(207 48 56 / .09), rgb(255 107 112 / .13));
+  --color-caution: var(--color-accent-ink); /* 差一点：介于 ok 与 warn 之间 */
 
-  /* 状态。caution = 差一点：介于 ok 与 warn 之间 */
-  --color-ok: light-dark(#2c7048, #3f9a68);
-  --color-warn: light-dark(#ab3a29, #d3604c);
-  --color-warn-wash: light-dark(#f8e9e6, #33211f);
-  --color-caution: var(--color-accent-ink);
+  /* 数量由浅到深的灰阶（图表、方格），4 最常用 */
+  --color-level-3: light-dark(#8b91a0, #767d8d);
+  --color-level-4: light-dark(#5f6678, #a9aeba);
+  --color-level-5: light-dark(#0d0f15, #f3f4f6);
+  --color-on-level-4: light-dark(#ffffff, #0a0b0e);
+  --color-on-level-5: light-dark(#ffffff, #0a0b0e);
 
-  --font-ui: "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
-  --font-num: var(--font-barlow), var(--font-ui);
+  /* 压在封面上的东西：名字后面的罩、悬浮的玻璃 */
+  --color-veil: light-dark(rgb(250 250 252 / .94), rgb(6 7 10 / .86));
+  --color-glass: light-dark(rgb(255 255 255 / .76), rgb(19 21 26 / .74));
+  --shadow-lift: 0 24px 48px -22px light-dark(rgb(16 18 27 / .36), rgb(0 0 0 / .8));
+
+  /*
+   * 英文与数字用随页面带的字体，中日文用系统自带的：中日文的网页字体一种字重就有两三兆，
+   * 首页一屏标题也要另下两三百 KB。
+   */
+  --font-ui: var(--font-geist), "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-ui);
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
-/* 中日共用大量汉字、字形不同：日文界面要先找日文字体，⛔ 不能落到中文字体上 */
+/*
+ * 中日共用大量汉字、字形不同：日文要先找日文字体，⛔ 不能落到中文字体上。
+ * 中文界面里也会有日文内容（lang="ja" 的那一块），所以引用它的几个变量要在这里重新声明一遍 ——
+ * 自定义属性里的 var() 在声明的那个元素上就已经代换掉了。
+ */
 :lang(ja) {
-  --font-ui: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Noto Sans CJK JP", system-ui, sans-serif;
+  --font-ui: var(--font-geist), "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-ui);
 }
+[lang] { font-family: var(--font-ui); }
 
-html { color-scheme: light; -webkit-text-size-adjust: 100%; }
+html { color-scheme: light; -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; }
 html[data-theme="dark"] { color-scheme: dark; }
 html[data-theme="system"] { color-scheme: light dark; }
 
@@ -91,10 +91,10 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-::selection { background: color-mix(in oklab, var(--color-level-3) 35%, transparent); }
+::selection { background: var(--color-accent); color: #fff; }
 
 @layer base {
-  :focus-visible { outline: 3px solid var(--color-spark); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; border-radius: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -103,41 +103,43 @@ body {
 
 /* ---- 公用部件 ---- */
 @layer components {
-  /* 数字、英文名：窄体 + 等宽数字 */
-  .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+  .num { font-variant-numeric: tabular-nums; }
+  .display { font-family: var(--font-display); font-weight: 800; letter-spacing: -.03em; }
 
-  /* 实底按钮：一屏最多一个（规则 1） */
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.75rem;
-    min-height: 2.75rem; padding: 0.625rem 1.625rem; border-radius: 0.5625rem;
-    background: var(--color-accent); color: var(--color-accent-fg);
-    font-size: 1rem; font-weight: 600; line-height: 1.4; white-space: nowrap;
+  /* 实底胶囊：一屏最多一个（规则 3） */
+  .btn, .btn-quiet {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5625rem;
+    min-height: 2.875rem; padding: 0.375rem 1.5rem; border-radius: 99px;
+    font-size: 0.9375rem; font-weight: 700; line-height: 1.4; white-space: nowrap;
+    transition: transform .15s, background .15s, opacity .15s;
   }
-  .btn:hover { background: var(--color-accent-hi); }
-  .btn:disabled { background: var(--color-cell); color: var(--color-muted); }
+  .btn { background: var(--color-cta); color: var(--color-on-cta); }
+  .btn:hover { transform: scale(1.03); }
+  .btn:disabled { opacity: .32; transform: none; }
 
-  /* 描边按钮 */
-  .btn-quiet {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-    min-height: 2.75rem; padding: 0.375rem 1rem; border-radius: 0.5rem;
-    border: 1.5px solid var(--color-line); background: var(--color-paper);
-    font-size: 0.875rem; font-weight: 500; white-space: nowrap;
-  }
-  .btn-quiet:hover { border-color: var(--color-muted); }
+  /* 描边胶囊 */
+  .btn-quiet { background: var(--color-glass); border: 1px solid var(--color-rule); font-weight: 600; }
+  .btn-quiet:hover { background: var(--color-cell); }
+  .btn-small { min-height: 2.25rem; padding-inline: 1rem; font-size: 0.84375rem; }
 
   /* 行内的文字链接。点得到的高度靠上下的内边距撑出来，不占排版的高度 */
-  .text-link { color: var(--color-accent-ink); font-size: 0.875rem; font-weight: 600; padding-block: 0.75rem; margin-block: -0.75rem; }
-  .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .text-link { color: var(--color-mid); font-size: 0.875rem; font-weight: 600; padding-block: 0.75rem; margin-block: -0.75rem; }
+  .text-link:hover { color: var(--color-ink); text-decoration: underline; text-underline-offset: 4px; }
 
-  .section-title { font-size: 1.0625rem; font-weight: 600; line-height: 1.5; }
+  .section-title { font-size: 1.3125rem; font-weight: 900; line-height: 1.35; }
+
+  /* 面板：细线框住的一块 */
+  .panel { min-width: 0; padding: 1.375rem 1.5rem; border: 1px solid var(--color-line); border-radius: 18px; background: var(--color-paper); }
+  .panel > h2 { font-size: 1rem; font-weight: 900; line-height: 1.4; }
 
   /* 横条：空槽 + 一段 */
-  .bar { display: block; height: 6px; background: var(--color-cell); }
-  .bar > span { display: block; height: 100%; background: var(--color-level-4); }
+  .bar { display: block; height: 5px; border-radius: 9px; background: var(--color-cell); overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 9px; background: var(--color-level-4); }
+  .bar-progress > span { background: var(--color-accent); }
 
   /* 提示条 */
-  .note { background: var(--color-accent-wash); border-radius: 0.5rem; padding: 0.5625rem 0.875rem; font-size: 0.875rem; color: var(--color-mid); }
-  .note-warn { background: var(--color-warn-wash); }
+  .note { border: 1px solid var(--color-rule); border-radius: 0.75rem; padding: 0.5625rem 0.875rem; font-size: 0.875rem; color: var(--color-mid); }
+  .note-warn { border-color: var(--color-warn); }
 }
 
 /* ---- 解析正文（AI 产出的长文 + markdown 表格）---- */
@@ -148,8 +150,8 @@ body {
   .prose-cn > :last-child { margin-bottom: 0; }
   .prose-cn table { display: block; overflow-x: auto; width: 100%; border-collapse: collapse; margin: 1.1rem 0; font-size: 0.9em; line-height: 1.6; }
   .prose-cn th, .prose-cn td { border-bottom: 1px solid var(--color-line); padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; }
-  .prose-cn th { border-bottom: 1.5px solid var(--color-rule); font-weight: 600; }
-  .prose-cn code { font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  .prose-cn th { border-bottom: 1.5px solid var(--color-muted); font-weight: 600; }
+  .prose-cn code { font-family: var(--font-mono);
                    background: var(--color-cell); padding: 0.1em 0.4em; border-radius: 0.25rem; font-size: 0.86em; }
   .prose-cn pre { overflow-x: auto; margin: 0.8em 0; padding: 0.75rem 1rem; border-radius: 0.5rem; background: var(--color-cell); line-height: 1.7; }
   .prose-cn pre code { padding: 0; background: none; }
@@ -166,11 +168,10 @@ body {
 @theme {
   --color-raise: var(--color-paper);
   --color-tile: var(--color-paper);
-  --color-line-2: var(--color-line);
+  --color-line-2: var(--color-rule);
 }
 @layer components {
-  .display { font-weight: 600; line-height: 1.35; text-wrap: balance; }
   /* 一节的标题：白底一条 */
-  .band { background: var(--color-paper); min-height: 2.25rem; padding-inline: 1rem; font-size: 0.94rem; font-weight: 600; }
-  .mark-em { font-style: normal; background: linear-gradient(transparent 64%, color-mix(in oklab, var(--color-spark) 38%, transparent) 0); padding: 0 0.06em; }
+  .band { background: var(--color-paper); min-height: 2.25rem; padding-inline: 1rem; font-size: 0.94rem; font-weight: 700; border-radius: 0.625rem; }
+  .mark-em { font-style: normal; background: linear-gradient(transparent 64%, color-mix(in oklab, var(--color-accent) 30%, transparent) 0); padding: 0 0.06em; }
 }

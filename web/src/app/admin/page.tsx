@@ -125,9 +125,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           ))}
           {pages > 1 && (
             <div className="mx-2 flex items-center justify-between px-3 py-3 text-[0.82rem]">
-              {page > 1 ? <Link href={`/admin?page=${page - 1}`} className="inline-flex items-center gap-1 text-accent-ink"><ChevronLeft size={14} />{t("prev")}</Link> : <span />}
+              {page > 1 ? <Link href={`/admin?page=${page - 1}`} className="inline-flex items-center gap-1 text-mid hover:text-ink"><ChevronLeft size={14} />{t("prev")}</Link> : <span />}
               <span className="text-muted tabular-nums">{page} / {pages}</span>
-              {page < pages ? <Link href={`/admin?page=${page + 1}`} className="inline-flex items-center gap-1 text-accent-ink">{t("next")}<ChevronRight size={14} /></Link> : <span />}
+              {page < pages ? <Link href={`/admin?page=${page + 1}`} className="inline-flex items-center gap-1 text-mid hover:text-ink">{t("next")}<ChevronRight size={14} /></Link> : <span />}
             </div>
           )}
         </Section>
