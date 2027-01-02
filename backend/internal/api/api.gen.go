@@ -405,6 +405,51 @@ func (e Grade) Valid() bool {
 	}
 }
 
+// Defines values for HomeHighlightReason.
+const (
+	HighlightAlmost HomeHighlightReason = "almost"
+	HighlightNew    HomeHighlightReason = "new"
+	HighlightResume HomeHighlightReason = "resume"
+	HighlightSize   HomeHighlightReason = "size"
+	HighlightWeak   HomeHighlightReason = "weak"
+)
+
+// Valid indicates whether the value is a known member of the HomeHighlightReason enum.
+func (e HomeHighlightReason) Valid() bool {
+	switch e {
+	case HighlightAlmost:
+		return true
+	case HighlightNew:
+		return true
+	case HighlightResume:
+		return true
+	case HighlightSize:
+		return true
+	case HighlightWeak:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HomeReinforceBasis.
+const (
+	HomeReinforceMistakes HomeReinforceBasis = "mistakes"
+	HomeReinforceSize     HomeReinforceBasis = "size"
+)
+
+// Valid indicates whether the value is a known member of the HomeReinforceBasis enum.
+func (e HomeReinforceBasis) Valid() bool {
+	switch e {
+	case HomeReinforceMistakes:
+		return true
+	case HomeReinforceSize:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MailFailureCause.
 const (
 	Auth        MailFailureCause = "auth"
@@ -1606,6 +1651,69 @@ type GradeBand struct {
 	MinRate int `json:"minRate"`
 }
 
+// Home defines model for Home.
+type Home struct {
+	BankSlug string `json:"bankSlug"`
+
+	// Highlights 大图上轮换的几项，照次序给。有做到一半的，第一项就是最近那一组（reason 为 resume）；其余是考点，不重复。
+	// 题库里一个考点都没有时是空数组。
+	Highlights []HomeHighlight `json:"highlights"`
+	Map        TopicMap        `json:"map"`
+
+	// OpenSets 做到一半的几组题，最近做的在前。做完了的不列；没有记录时是空数组
+	OpenSets []OpenSet `json:"openSets"`
+
+	// Reinforce 先补这几个。次序与 TopicMap.weakest 相同，只是列得更多
+	Reinforce HomeReinforce `json:"reinforce"`
+
+	// Unstarted 一道都没做过的考点，题多的在前。已经列在 reinforce 里的不重复列
+	Unstarted []TopicMapTopic `json:"unstarted"`
+}
+
+// HomeHighlight defines model for HomeHighlight.
+type HomeHighlight struct {
+	// Context 一次作答的出处 —— 用户是从哪个入口做的这道题。
+	// ⭐ 它必须足以**重建那个入口**：首页「继续」只从最近一条作答推出来（P9 #13），不存游标表。
+	//
+	// P9 的四个入口（mode）：
+	// · year   —— 4.1 一套卷子（session）或一组题号（noFrom–noTo），按题号全部出
+	// · domain —— 4.2 一个考纲域 / 分组 / topic（tagIds 并集），按题号全部出
+	// · pick   —— 4.3 状态 ∧ 标签并集 ∧ 卷子/题号段
+	// · random —— 4.4 seed 固定打乱，取前 count 题
+	// 其余 mode（all / unseen / wrong / unsure / contested / tag / due）是 P9 之前的入口，旧记录照常解析。
+	Context DrillContext `json:"context"`
+
+	// GroupName topic 所属大类的名字（已按请求语言挑好）；不属于任何大类时缺省
+	GroupName *string `json:"groupName,omitempty"`
+
+	// Offset 主按钮从 context 那批题的第几题开始（0 起）
+	Offset int `json:"offset"`
+
+	// Reason 为什么是它。resume = 接着做；weak = 先补这一块；almost = 快拿稳了；new = 还没开始；
+	// size = 前几种都没有了，给题最多的。没见过的取值当作 size
+	Reason HomeHighlightReason `json:"reason"`
+
+	// Set 做到一半的一组题
+	Set *OpenSet `json:"set,omitempty"`
+
+	// Topic 一格。多数格就是一个考点；题数太少的考点按大类并成一格（merged 为 true），`tagIds` 是里面全部考点。
+	Topic *TopicMapTopic `json:"topic,omitempty"`
+}
+
+// HomeHighlightReason 为什么是它。resume = 接着做；weak = 先补这一块；almost = 快拿稳了；new = 还没开始；
+// size = 前几种都没有了，给题最多的。没见过的取值当作 size
+type HomeHighlightReason string
+
+// HomeReinforce 先补这几个。次序与 TopicMap.weakest 相同，只是列得更多
+type HomeReinforce struct {
+	// Basis 含义同 TopicMapWeakest.basis。没见过的取值当作 size
+	Basis  HomeReinforceBasis `json:"basis"`
+	Topics []TopicMapTopic    `json:"topics"`
+}
+
+// HomeReinforceBasis 含义同 TopicMapWeakest.basis。没见过的取值当作 size
+type HomeReinforceBasis string
+
 // LockedUser defines model for LockedUser.
 type LockedUser struct {
 	DisplayName string `json:"displayName"`
@@ -1716,6 +1824,38 @@ type NewAdminUser struct {
 	// Username 不再使用，改用 name。照收：没给 name 时当作名字
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Username *string `json:"username,omitempty"`
+}
+
+// OpenSet 做到一半的一组题
+type OpenSet struct {
+	// Context 一次作答的出处 —— 用户是从哪个入口做的这道题。
+	// ⭐ 它必须足以**重建那个入口**：首页「继续」只从最近一条作答推出来（P9 #13），不存游标表。
+	//
+	// P9 的四个入口（mode）：
+	// · year   —— 4.1 一套卷子（session）或一组题号（noFrom–noTo），按题号全部出
+	// · domain —— 4.2 一个考纲域 / 分组 / topic（tagIds 并集），按题号全部出
+	// · pick   —— 4.3 状态 ∧ 标签并集 ∧ 卷子/题号段
+	// · random —— 4.4 seed 固定打乱，取前 count 题
+	// 其余 mode（all / unseen / wrong / unsure / contested / tag / due）是 P9 之前的入口，旧记录照常解析。
+	Context DrillContext `json:"context"`
+
+	// Cover 只练一个考点的，是它的封面；其余用最近做的那道题的主要考点的
+	Cover *TopicCover `json:"cover,omitempty"`
+
+	// LastAt 这一组里最近一次作答
+	LastAt time.Time `json:"lastAt"`
+
+	// Offset 接着做的位置（0 起）。会缩短的集合（做对就离开的）恒为 0，这时只看 total 还剩几题
+	Offset int `json:"offset"`
+
+	// Tags context 里提到的考纲域与考点，次序同 context；已经不在题库里的不列
+	Tags []Tag `json:"tags"`
+
+	// TermName 按术语练时那个术语的名字（已按请求语言挑好）
+	TermName *string `json:"termName,omitempty"`
+
+	// Total 这一组现在有几题
+	Total int `json:"total"`
 }
 
 // Overview defines model for Overview.
@@ -2411,6 +2551,10 @@ type StudySession struct {
 // localized 为 false 表示 name 不是请求的语言，界面要标出来。
 // 没有多语言名字的标签（服务名等）name 就是 value，localized 为 true。
 type Tag struct {
+	// Cover 考点的封面。只有考点有，题库没给时缺省。
+	// 只在 /banks/{slug}/tags、题目详情、/me/home 的 openSets 里给，别处的标签不带。
+	Cover *TopicCover `json:"cover,omitempty"`
+
 	// I18n 各语言的名字（原始数据）。显示请用 name
 	I18n *map[string]string `json:"i18n,omitempty"`
 	Id   int64              `json:"id"`
@@ -2560,6 +2704,19 @@ type TokenPair struct {
 	RefreshToken string `json:"refreshToken"`
 }
 
+// TopicCover 考点的封面。画是客户端的事：同一组取值在同一个客户端上永远画出同一张。
+// 哪个考点用哪种画法、什么颜色是题库配置里的数据，⛔ 客户端不按考点的名字另定。
+type TopicCover struct {
+	// Hue 颜色（oklch 的色相）。同一个大类是同一个
+	Hue int `json:"hue"`
+
+	// Motif 画法的名字，按几何样子起。不认识的用通用画法
+	Motif string `json:"motif"`
+
+	// Seed 定画面里的随机部分
+	Seed int64 `json:"seed"`
+}
+
 // TopicFamily defines model for TopicFamily.
 type TopicFamily struct {
 	// Name locale → 大类显示名
@@ -2597,11 +2754,26 @@ type TopicMapDomain struct {
 
 // TopicMapGroup defines model for TopicMapGroup.
 type TopicMapGroup struct {
+	// Cover 这一类里题最多的那个考点的封面
+	Cover *TopicCover `json:"cover,omitempty"`
+
 	// Localized name 是否为请求的语言
 	Localized bool `json:"localized"`
 
 	// Name 大类的名字（已按请求语言挑好）。题库没有大类时缺省
 	Name *string `json:"name,omitempty"`
+
+	// QuestionCount 这一类的题数（同一道题只数一次）
+	QuestionCount *int `json:"questionCount,omitempty"`
+
+	// SeenCount 其中做过的题数
+	SeenCount *int `json:"seenCount,omitempty"`
+
+	// TagIds 这一类的全部考点，去练整类时原样交给 anyTag
+	TagIds *[]int64 `json:"tagIds,omitempty"`
+
+	// TopicCount 有几个考点（并成一格的各算各的）
+	TopicCount *int `json:"topicCount,omitempty"`
 
 	// Topics 题多的在前，零碎的并成的那一格在最后
 	Topics []TopicMapTopic `json:"topics"`
@@ -2609,12 +2781,20 @@ type TopicMapGroup struct {
 
 // TopicMapTopic 一格。多数格就是一个考点；题数太少的考点按大类并成一格（merged 为 true），`tagIds` 是里面全部考点。
 type TopicMapTopic struct {
+	// Cover 封面。题库没给时缺省，客户端用通用画法。并成一格的用里面题最多的那个考点的
+	Cover *TopicCover `json:"cover,omitempty"`
+
 	// Level 掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端。
 	// 做过的题太少时最高只到 3：一两道题的对错说明不了拿稳没有。本来就没几道题、又全做过的不受此限。
 	Level int `json:"level"`
 
 	// Localized name 是否为请求的语言
 	Localized bool `json:"localized"`
+
+	// Marks 这一格每道题上次做得怎样，一道题一个字符：y = 最近一次答对，x = 最近一次答错，- = 没做过。
+	// 长度等于 questionCount；次序与题目列表相同（卷子、题号）。只在 groups 里给，别处缺省。
+	// 同一道题属于几个考点时，在那几格里各出现一次，所以各格的长度加起来会多于题库的题数。
+	Marks *string `json:"marks,omitempty"`
 
 	// Merged 是不是几个零碎的考点并成的
 	Merged bool `json:"merged"`
@@ -2624,6 +2804,9 @@ type TopicMapTopic struct {
 
 	// QuestionCount 题数（并成一格的，同一道题只数一次）
 	QuestionCount int `json:"questionCount"`
+
+	// Rate 正确率（0–100），「最近一次答对的 / 做过的」四舍五入。一道都没做过时缺省
+	Rate *int `json:"rate,omitempty"`
 
 	// SeenCount 做过的题数
 	SeenCount int `json:"seenCount"`
@@ -2909,6 +3092,12 @@ type ChooseMyBankJSONBody struct {
 	BankSlug string `json:"bankSlug"`
 }
 
+// GetMyHomeParams defines parameters for GetMyHome.
+type GetMyHomeParams struct {
+	// Bank 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库）
+	Bank *BankQuery `form:"bank,omitempty" json:"bank,omitempty"`
+}
+
 // GetMyProgressParams defines parameters for GetMyProgress.
 type GetMyProgressParams struct {
 	// Bank 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库）
@@ -3144,6 +3333,9 @@ type ServerInterface interface {
 	// 收藏一题（P9
 	// (PUT /me/bookmarks/{questionId})
 	AddBookmark(w http.ResponseWriter, r *http.Request, questionId int64)
+	// 首页要的那几组内容（大图上轮换的考点、接着做、先补、还没开始的、知识地图）
+	// (GET /me/home)
+	GetMyHome(w http.ResponseWriter, r *http.Request, params GetMyHomeParams)
 	// 跨题库总览（今天 / 连续天数 / 累计）
 	// (GET /me/overview)
 	GetMyOverview(w http.ResponseWriter, r *http.Request)
@@ -3429,6 +3621,12 @@ func (_ Unimplemented) RemoveBookmark(w http.ResponseWriter, r *http.Request, qu
 // 收藏一题（P9
 // (PUT /me/bookmarks/{questionId})
 func (_ Unimplemented) AddBookmark(w http.ResponseWriter, r *http.Request, questionId int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 首页要的那几组内容（大图上轮换的考点、接着做、先补、还没开始的、知识地图）
+// (GET /me/home)
+func (_ Unimplemented) GetMyHome(w http.ResponseWriter, r *http.Request, params GetMyHomeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -5039,6 +5237,45 @@ func (siw *ServerInterfaceWrapper) AddBookmark(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyHome operation middleware
+func (siw *ServerInterfaceWrapper) GetMyHome(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMyHomeParams
+
+	// ------------- Optional query parameter "bank" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bank", r.URL.Query(), &params.Bank, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bank"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bank", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyHome(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMyOverview operation middleware
 func (siw *ServerInterfaceWrapper) GetMyOverview(w http.ResponseWriter, r *http.Request) {
 
@@ -5654,6 +5891,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/me/bookmarks/{questionId}", wrapper.AddBookmark)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/home", wrapper.GetMyHome)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/overview", wrapper.GetMyOverview)
@@ -7998,6 +8238,42 @@ func (response AddBookmark404JSONResponse) VisitAddBookmarkResponse(w http.Respo
 	return err
 }
 
+type GetMyHomeRequestObject struct {
+	Params GetMyHomeParams
+}
+
+type GetMyHomeResponseObject interface {
+	VisitGetMyHomeResponse(w http.ResponseWriter) error
+}
+
+type GetMyHome200JSONResponse Home
+
+func (response GetMyHome200JSONResponse) VisitGetMyHomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyHome404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMyHome404JSONResponse) VisitGetMyHomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMyOverviewRequestObject struct {
 }
 
@@ -8442,6 +8718,9 @@ type StrictServerInterface interface {
 	// 收藏一题（P9
 	// (PUT /me/bookmarks/{questionId})
 	AddBookmark(ctx context.Context, request AddBookmarkRequestObject) (AddBookmarkResponseObject, error)
+	// 首页要的那几组内容（大图上轮换的考点、接着做、先补、还没开始的、知识地图）
+	// (GET /me/home)
+	GetMyHome(ctx context.Context, request GetMyHomeRequestObject) (GetMyHomeResponseObject, error)
 	// 跨题库总览（今天 / 连续天数 / 累计）
 	// (GET /me/overview)
 	GetMyOverview(ctx context.Context, request GetMyOverviewRequestObject) (GetMyOverviewResponseObject, error)
@@ -9685,6 +9964,32 @@ func (sh *strictHandler) AddBookmark(w http.ResponseWriter, r *http.Request, que
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddBookmarkResponseObject); ok {
 		if err := validResponse.VisitAddBookmarkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyHome operation middleware
+func (sh *strictHandler) GetMyHome(w http.ResponseWriter, r *http.Request, params GetMyHomeParams) {
+	var request GetMyHomeRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyHome(ctx, request.(GetMyHomeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyHome")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyHomeResponseObject); ok {
+		if err := validResponse.VisitGetMyHomeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

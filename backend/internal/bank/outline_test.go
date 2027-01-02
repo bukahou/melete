@@ -1,13 +1,18 @@
 package bank
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/bukahou/melete/backend/internal/topiccover"
+)
 
 func TestParseOutline(t *testing.T) {
 	o, err := ParseOutline(strp(`{
 		"passScore": 720,
 		"topicFamilies": [{"name": {"zh": "甲类"}, "topics": ["a", "b"]}],
 		"topicTree": [{"domain": "domain-1", "groups": [{"name": "一", "topics": ["a"]}, {"name": "二", "topics": ["b", "c"]}]}],
-		"topicShortNames": {"a": "A"}
+		"topicShortNames": {"a": "A"},
+		"topicCovers": {"a": {"motif": "drum", "hue": 48, "seed": 3141592653}}
 	}`))
 	if err != nil {
 		t.Fatal(err)
@@ -20,6 +25,9 @@ func TestParseOutline(t *testing.T) {
 	}
 	if o.ShortNames["a"] != "A" {
 		t.Fatalf("短名：得到 %+v", o.ShortNames)
+	}
+	if want := (topiccover.Cover{Motif: "drum", Hue: 48, Seed: 3141592653}); o.Covers["a"] != want {
+		t.Fatalf("封面：得到 %+v", o.Covers)
 	}
 
 	// 导入时没有的项写成 null

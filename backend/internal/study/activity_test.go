@@ -155,7 +155,7 @@ func TestBucketUnitThresholds(t *testing.T) {
 
 func TestPercentRateRoundsHalfUp(t *testing.T) {
 	for _, c := range []struct{ correct, attempts, want int }{{2, 3, 67}, {1, 8, 13}, {1, 3, 33}, {0, 5, 0}, {5, 5, 100}} {
-		if got := percentRate(c.correct, c.attempts); got != c.want {
+		if got := PercentRate(c.correct, c.attempts); got != c.want {
 			t.Fatalf("%d/%d 应为 %d，得到 %d", c.correct, c.attempts, c.want, got)
 		}
 	}

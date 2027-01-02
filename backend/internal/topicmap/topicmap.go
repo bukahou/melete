@@ -1,5 +1,5 @@
 // Package topicmap 把「每道题上次做得怎样」整理成知识地图：每个考点一格，按大类分组，
-// 太零碎的并成一格，给每格定掌握档位，再挑出最该先补的几块。
+// 太零碎的并成一格，给每格定掌握档位，再挑出最该先补的几块、还没开始的，和首页大图上轮换的几个。
 //
 // 这些都是业务规则，只在这里有一份；客户端拿到的已经是排好、分好、挑好的，只管画。
 //
@@ -9,6 +9,8 @@ package topicmap
 import (
 	"cmp"
 	"slices"
+
+	"github.com/bukahou/melete/backend/internal/topiccover"
 )
 
 const (
@@ -18,8 +20,11 @@ const (
 	// 在另一个里是一大块。1.5% 是用实际的题库画出来量的：再小，常见的窗口宽度下就有一批格子点不准。
 	minCellPerMille = 15
 
-	// weakestLimit 最多挑几块出来先补。
+	// weakestLimit 最多挑几块出来先补；rankedLimit 是同一个次序多列几个时的上限。
 	weakestLimit = 3
+	rankedLimit  = 8
+	// unstartedLimit 还没开始的最多列几个。
+	unstartedLimit = 12
 	// weakMinSeen：做过这么多题才谈得上「哪里弱」，几道题的正确率起伏太大。
 	weakMinSeen = 10
 	// weakMinSeenSmall：考点本身很小的，做过一半就算数，但也不能少于这么多题。
@@ -36,6 +41,13 @@ var levelFloors = [...]int{55, 65, 75, 85}
 
 // worstLevel：挑先补哪几块时，不高于这一档的放在一起比，再往上逐档补。
 const worstLevel = 2
+
+// 点阵里每道题一个字符。
+const (
+	markRight  = 'y' // 最近一次答对
+	markWrong  = 'x' // 最近一次答错
+	markUnseen = '-' // 没做过
+)
 
 // Question 是一道题上次做得怎样，和它挂着的考纲域与考点。
 type Question struct {
@@ -63,10 +75,11 @@ type Section struct {
 	Topics []string
 }
 
-// Outline 是题库自己声明的地图骨架。两样都可以没有。
+// Outline 是题库自己声明的地图骨架。每一样都可以没有。
 type Outline struct {
 	Sections   []Section
-	ShortNames map[string]string // 考点的 value → 短名
+	ShortNames map[string]string           // 考点的 value → 短名
+	Covers     map[string]topiccover.Cover // 考点的 value → 封面
 }
 
 // Tally 是一批题里做过几道、答对几道。
@@ -100,6 +113,17 @@ func (t Tally) Level() int {
 	return level
 }
 
+func (q Question) mark() byte {
+	switch {
+	case !q.Seen:
+		return markUnseen
+	case q.Correct:
+		return markRight
+	default:
+		return markWrong
+	}
+}
+
 func (t *Tally) add(q Question) {
 	t.Questions++
 	if q.Seen {
@@ -117,6 +141,11 @@ type Cell struct {
 	// Merged 表示几个零碎的考点并成的。Label 是它们共同的大类；零值表示来自不止一个大类，或和同类的大考点并排放着。
 	Merged bool
 	Label  Label
+	// Cover 是封面；并成的那一格用里面题最多的那个考点的。配置里没有时为 nil。
+	Cover *topiccover.Cover
+	// Marks 每道题一个字符（见 markRight 等），次序就是题目给进来的次序，长度等于 Questions。
+	// 同一道题属于几个考点时，那几格里各有一个。
+	Marks string
 	Tally
 }
 
@@ -126,7 +155,25 @@ type Group struct {
 	Label Label
 	Rest  bool
 	Cells []Cell
+	// Cover 用里面题最多的那一格的
+	Cover *topiccover.Cover
+	// Tally 是这一类的合计，同一道题只数一次
+	Tally
 }
+
+// TagIDs 是这一类里的全部考点。
+func (g Group) TagIDs() []int64 {
+	var out []int64
+	for _, c := range g.Cells {
+		for _, t := range c.Tags {
+			out = append(out, t.ID)
+		}
+	}
+	return out
+}
+
+// TopicCount 是这一类里有几个考点（并成一格的各算各的）。
+func (g Group) TopicCount() int { return len(g.TagIDs()) }
 
 // Basis 说明凭什么挑出那几块。
 type Basis string
@@ -144,10 +191,18 @@ type Domain struct {
 
 // Map 是整张知识地图。
 type Map struct {
-	Groups  []Group
-	Basis   Basis
+	Groups []Group
+	Basis  Basis
+	// Ranked 是「先补」的次序，最多 rankedLimit 个；Weakest 是它的前 weakestLimit 个
+	Ranked  []Cell
 	Weakest []Cell
-	Domains []Domain
+	// Unstarted 是一道都没做过的考点，题多的在前，最多 unstartedLimit 个；零碎的也各算各的
+	Unstarted []Cell
+	Domains   []Domain
+
+	// singles 是每个考点各自一格（不并），题多的在前；sections 是考点 → 大类
+	singles  []Cell
+	sections map[int64]Label
 }
 
 // Build 整理一个题库的知识地图。questions 是题库的全部题目；topics / domains 是它的考点与考纲域标签。
@@ -158,8 +213,18 @@ func Build(questions []Question, topics, domains []Tag, outline Outline) Map {
 			b.byTag[id] = append(b.byTag[id], i)
 		}
 	}
-	m := Map{Groups: b.groups(topics, outline)}
-	m.Basis, m.Weakest = pickWeakest(m.Groups)
+	buckets := b.assign(topics, outline.Sections)
+	m := Map{Groups: b.groups(buckets, outline), sections: map[int64]Label{}}
+	for _, s := range buckets {
+		for _, tag := range s.tags {
+			m.sections[tag.ID] = s.label
+			m.singles = append(m.singles, b.cell(tag, outline))
+		}
+	}
+	sortCells(m.singles)
+	m.Basis, m.Ranked = rankWeakest(m.Groups)
+	m.Weakest = m.Ranked[:min(weakestLimit, len(m.Ranked))]
+	m.Unstarted = m.pickUnstarted()
 	for _, d := range domains {
 		m.Domains = append(m.Domains, Domain{Tag: d, Tally: b.tally(d)})
 	}
@@ -175,24 +240,54 @@ type builder struct {
 // tally 统计挂着其中任意一个标签的题。同一道题只数一次 —— 与客户端拿这几个标签去取题（并集）得到的是同一批。
 func (b *builder) tally(tags ...Tag) Tally {
 	var t Tally
-	counted := map[int]bool{}
-	for _, tag := range tags {
-		for _, i := range b.byTag[tag.ID] {
-			if !counted[i] {
-				counted[i] = true
-				t.add(b.questions[i])
-			}
-		}
+	for _, i := range b.union(tags) {
+		t.add(b.questions[i])
 	}
 	return t
 }
 
-func (b *builder) cell(tag Tag, short string) Cell {
-	return Cell{Tags: []Tag{tag}, ShortName: short, Tally: b.tally(tag)}
+// union 是挂着其中任意一个标签的题（questions 的下标），照题目给进来的次序。
+func (b *builder) union(tags []Tag) []int {
+	if len(tags) == 1 {
+		return b.byTag[tags[0].ID]
+	}
+	var out []int
+	for _, tag := range tags {
+		out = append(out, b.byTag[tag.ID]...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
-func (b *builder) merged(tags []Tag, label Label) Cell {
-	return Cell{Tags: tags, Merged: true, Label: label, Tally: b.tally(tags...)}
+func (b *builder) fill(c Cell) Cell {
+	indexes := b.union(c.Tags)
+	marks := make([]byte, 0, len(indexes))
+	for _, i := range indexes {
+		c.add(b.questions[i])
+		marks = append(marks, b.questions[i].mark())
+	}
+	c.Marks = string(marks)
+	return c
+}
+
+func (b *builder) cell(tag Tag, outline Outline) Cell {
+	c := Cell{Tags: []Tag{tag}, ShortName: outline.ShortNames[tag.Value]}
+	if cover, ok := outline.Covers[tag.Value]; ok {
+		c.Cover = &cover
+	}
+	return b.fill(c)
+}
+
+// merged 把几个零碎的考点并成一格。small 是它们各自的格子。
+func (b *builder) merged(small []Cell, label Label) Cell {
+	c := Cell{Merged: true, Label: label}
+	for _, s := range small {
+		c.Tags = append(c.Tags, s.Tags...)
+	}
+	bySize := slices.Clone(small)
+	sortCells(bySize)
+	c.Cover = bySize[0].Cover
+	return b.fill(c)
 }
 
 // groups 把考点分到大类里，零碎的按下面的次序并：
@@ -200,25 +295,24 @@ func (b *builder) merged(tags []Tag, label Label) Cell {
 //	同类里有够大的考点，零碎的合起来也够一格 → 那一类里多一格
 //	整类都零碎，合起来够一格                 → 「其他」类里的一格，名字是那个大类
 //	都不够                                   → 「其他」类里的最后一格
-func (b *builder) groups(topics []Tag, outline Outline) []Group {
+func (b *builder) groups(buckets []bucket, outline Outline) []Group {
 	minCell := (len(b.questions)*minCellPerMille + 999) / 1000
 
 	var groups []Group
 	var rest []Cell
-	var scraps []Tag
-	for _, s := range b.assign(topics, outline.Sections) {
+	var scraps []Cell
+	for _, s := range buckets {
 		stray := s.unsorted && len(outline.Sections) > 0 // 别的考点都有大类，唯独它们没有
-		var cells []Cell
-		var small []Tag
+		var cells, small []Cell
 		for _, tag := range s.tags {
-			if c := b.cell(tag, outline.ShortNames[tag.Value]); c.Questions >= minCell {
+			if c := b.cell(tag, outline); c.Questions >= minCell {
 				cells = append(cells, c)
 			} else {
-				small = append(small, tag)
+				small = append(small, c)
 			}
 		}
 		sortCells(cells)
-		enough := !stray && b.tally(small...).Questions >= minCell
+		enough := !stray && b.tally(tagsOf(small)...).Questions >= minCell
 		switch {
 		case len(small) == 0:
 		case enough && len(cells) > 0:
@@ -233,7 +327,7 @@ func (b *builder) groups(topics []Tag, outline Outline) []Group {
 		case stray:
 			rest = append(rest, cells...)
 		default:
-			groups = append(groups, Group{Label: s.label, Cells: cells})
+			groups = append(groups, b.group(Group{Label: s.label, Cells: cells}))
 		}
 	}
 	slices.SortStableFunc(groups, func(a, b Group) int { return cmp.Compare(size(b), size(a)) })
@@ -242,9 +336,24 @@ func (b *builder) groups(topics []Tag, outline Outline) []Group {
 		rest = append(rest, b.merged(scraps, Label{}))
 	}
 	if len(rest) > 0 {
-		groups = append(groups, Group{Rest: true, Cells: rest})
+		groups = append(groups, b.group(Group{Rest: true, Cells: rest}))
 	}
 	return groups
+}
+
+// group 补上大类的合计与封面。
+func (b *builder) group(g Group) Group {
+	g.Tally = b.tally(tagsOf(g.Cells)...)
+	g.Cover = g.Cells[0].Cover
+	return g
+}
+
+func tagsOf(cells []Cell) []Tag {
+	var out []Tag
+	for _, c := range cells {
+		out = append(out, c.Tags...)
+	}
+	return out
 }
 
 // bucket 是一个大类与分到它名下的考点；unsorted 表示不属于任何大类的那一批。
@@ -297,11 +406,11 @@ func sortCells(cells []Cell) {
 	})
 }
 
-// pickWeakest 挑最该先补的几块：最差的两档放在一起，还错得多的在前；不够再往上逐档补。
+// rankWeakest 排出最该先补的几块：最差的两档放在一起，还错得多的在前；不够再往上逐档补。
 // 做过的题太少的、没有错的都不算。一块都挑不出来时改给题最多的几块。
 //
 // 并出来的格子不参加：「先补其他」等于没说。
-func pickWeakest(groups []Group) (Basis, []Cell) {
+func rankWeakest(groups []Group) (Basis, []Cell) {
 	var all, weak []Cell
 	for _, g := range groups {
 		for _, c := range g.Cells {
@@ -309,14 +418,14 @@ func pickWeakest(groups []Group) (Basis, []Cell) {
 				continue
 			}
 			all = append(all, c)
-			if c.Wrong() > 0 && c.Seen >= seenEnough(c.Questions) {
+			if c.Wrong() > 0 && c.judged() {
 				weak = append(weak, c)
 			}
 		}
 	}
 	if len(weak) == 0 {
 		sortCells(all)
-		return BasisSize, all[:min(weakestLimit, len(all))]
+		return BasisSize, all[:min(rankedLimit, len(all))]
 	}
 	sortCells(weak)
 	slices.SortStableFunc(weak, func(a, b Cell) int {
@@ -324,10 +433,27 @@ func pickWeakest(groups []Group) (Basis, []Cell) {
 			cmp.Compare(max(a.Level(), worstLevel), max(b.Level(), worstLevel)),
 			cmp.Compare(b.Wrong(), a.Wrong()))
 	})
-	return BasisMistakes, weak[:min(weakestLimit, len(weak))]
+	return BasisMistakes, weak[:min(rankedLimit, len(weak))]
 }
 
-// seenEnough 是一个考点至少要做过几题，它的正确率才说明问题。
-func seenEnough(questions int) int {
-	return min(weakMinSeen, max(weakMinSeenSmall, (questions+1)/2))
+// judged 表示做过的题够多，正确率能说明问题了。
+func (t Tally) judged() bool {
+	return t.Seen >= min(weakMinSeen, max(weakMinSeenSmall, (t.Questions+1)/2))
+}
+
+// pickUnstarted 列出一道都没做过的考点。「先补」那一排给的是题最多的几个时，从它们后面接着列。
+func (m Map) pickUnstarted() []Cell {
+	listed := map[int64]bool{}
+	if m.Basis == BasisSize {
+		for _, c := range m.Ranked {
+			listed[c.Tags[0].ID] = true
+		}
+	}
+	var out []Cell
+	for _, c := range m.singles {
+		if c.Seen == 0 && !listed[c.Tags[0].ID] && len(out) < unstartedLimit {
+			out = append(out, c)
+		}
+	}
+	return out
 }

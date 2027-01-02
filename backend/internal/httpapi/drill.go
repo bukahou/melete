@@ -43,6 +43,15 @@ func (d drillQuery) filter(account userid.UserID) question.ListFilter {
 	}
 }
 
+// normalized 把同一批题的几种写法归成一种，好比较两个出处是不是同一批：
+// 一个标签的交集就是一个标签的并集。
+func (d drillQuery) normalized() drillQuery {
+	if len(d.Tag) == 1 && len(d.AnyTag) == 0 {
+		d.Tag, d.AnyTag = nil, d.Tag
+	}
+	return d
+}
+
 func deref[T any](p *T) (v T) {
 	if p != nil {
 		v = *p

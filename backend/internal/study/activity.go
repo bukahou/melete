@@ -59,7 +59,7 @@ func (a ActivityStats) Rate() *int {
 	if a.AttemptCount == 0 {
 		return nil
 	}
-	r := percentRate(a.CorrectCount, a.AttemptCount)
+	r := PercentRate(a.CorrectCount, a.AttemptCount)
 	return &r
 }
 

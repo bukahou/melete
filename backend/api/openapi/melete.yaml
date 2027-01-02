@@ -1047,6 +1047,24 @@ paths:
               schema: { $ref: "#/components/schemas/TopicMap" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /me/home:
+    get:
+      tags: [study]
+      summary: 首页要的那几组内容（大图上轮换的考点、接着做、先补、还没开始的、知识地图）
+      description: |
+        挑哪几个、按什么次序、每个按钮从哪批题开始，都由后端定；客户端照着画，⛔ 不自己再挑一遍。
+        门槛与档位和 /me/topic-map 是同一套；`map` 就是它的响应，两处同一份。
+      operationId: getMyHome
+      parameters:
+        - $ref: "#/components/parameters/BankQuery"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Home" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /me/overview:
     get:
       tags: [study]
@@ -1749,6 +1767,94 @@ components:
         lastCorrect: { type: boolean, description: 我最近一次作答这题是否答对；没做过时缺省 }
         bookmarked:  { type: boolean, description: 我是否收藏了这题 }
 
+    Home:
+      type: object
+      required: [bankSlug, highlights, openSets, reinforce, unstarted, map]
+      properties:
+        bankSlug: { type: string }
+        highlights:
+          type: array
+          maxItems: 5
+          description: |
+            大图上轮换的几项，照次序给。有做到一半的，第一项就是最近那一组（reason 为 resume）；其余是考点，不重复。
+            题库里一个考点都没有时是空数组。
+          items: { $ref: "#/components/schemas/HomeHighlight" }
+        openSets:
+          type: array
+          maxItems: 6
+          description: 做到一半的几组题，最近做的在前。做完了的不列；没有记录时是空数组
+          items: { $ref: "#/components/schemas/OpenSet" }
+        reinforce: { $ref: "#/components/schemas/HomeReinforce" }
+        unstarted:
+          type: array
+          maxItems: 12
+          description: 一道都没做过的考点，题多的在前。已经列在 reinforce 里的不重复列
+          items: { $ref: "#/components/schemas/TopicMapTopic" }
+        map: { $ref: "#/components/schemas/TopicMap" }
+
+    HomeReinforce:
+      type: object
+      description: 先补这几个。次序与 TopicMap.weakest 相同，只是列得更多
+      required: [basis, topics]
+      properties:
+        basis:
+          type: string
+          enum: [mistakes, size]
+          x-enum-varnames: [HomeReinforceMistakes, HomeReinforceSize]
+          description: 含义同 TopicMapWeakest.basis。没见过的取值当作 size
+        topics:
+          type: array
+          maxItems: 8
+          items: { $ref: "#/components/schemas/TopicMapTopic" }
+
+    HomeHighlight:
+      type: object
+      required: [reason, context, offset]
+      properties:
+        reason:
+          type: string
+          enum: [resume, weak, almost, new, size]
+          x-enum-varnames: [HighlightResume, HighlightWeak, HighlightAlmost, HighlightNew, HighlightSize]
+          description: |
+            为什么是它。resume = 接着做；weak = 先补这一块；almost = 快拿稳了；new = 还没开始；
+            size = 前几种都没有了，给题最多的。没见过的取值当作 size
+        set:       { $ref: "#/components/schemas/OpenSet" }
+        topic:     { $ref: "#/components/schemas/TopicMapTopic" }
+        groupName: { type: string, description: topic 所属大类的名字（已按请求语言挑好）；不属于任何大类时缺省 }
+        context:   { $ref: "#/components/schemas/DrillContext" }
+        offset:    { type: integer, description: 主按钮从 context 那批题的第几题开始（0 起） }
+
+    OpenSet:
+      type: object
+      description: 做到一半的一组题
+      required: [context, lastAt, offset, total, tags]
+      properties:
+        context: { $ref: "#/components/schemas/DrillContext" }
+        lastAt:  { type: string, format: date-time, description: 这一组里最近一次作答 }
+        offset:
+          type: integer
+          description: 接着做的位置（0 起）。会缩短的集合（做对就离开的）恒为 0，这时只看 total 还剩几题
+        total:   { type: integer, description: 这一组现在有几题 }
+        tags:
+          type: array
+          description: context 里提到的考纲域与考点，次序同 context；已经不在题库里的不列
+          items: { $ref: "#/components/schemas/Tag" }
+        termName: { type: string, description: 按术语练时那个术语的名字（已按请求语言挑好） }
+        cover:
+          allOf: [{ $ref: "#/components/schemas/TopicCover" }]
+          description: 只练一个考点的，是它的封面；其余用最近做的那道题的主要考点的
+
+    TopicCover:
+      type: object
+      description: |
+        考点的封面。画是客户端的事：同一组取值在同一个客户端上永远画出同一张。
+        哪个考点用哪种画法、什么颜色是题库配置里的数据，⛔ 客户端不按考点的名字另定。
+      required: [motif, hue, seed]
+      properties:
+        motif: { type: string, description: 画法的名字，按几何样子起。不认识的用通用画法 }
+        hue:   { type: integer, minimum: 0, maximum: 359, description: 颜色（oklch 的色相）。同一个大类是同一个 }
+        seed:  { type: integer, format: int64, description: 定画面里的随机部分 }
+
     TopicMap:
       type: object
       required: [bankSlug, groups, weakest, domains]
@@ -1770,6 +1876,16 @@ components:
       properties:
         name:      { type: string, description: 大类的名字（已按请求语言挑好）。题库没有大类时缺省 }
         localized: { type: boolean, description: name 是否为请求的语言 }
+        cover:
+          allOf: [{ $ref: "#/components/schemas/TopicCover" }]
+          description: 这一类里题最多的那个考点的封面
+        tagIds:
+          type: array
+          description: 这一类的全部考点，去练整类时原样交给 anyTag
+          items: { type: integer, format: int64 }
+        topicCount:    { type: integer, description: 有几个考点（并成一格的各算各的） }
+        questionCount: { type: integer, description: 这一类的题数（同一道题只数一次） }
+        seenCount:     { type: integer, description: 其中做过的题数 }
         topics:
           type: array
           description: 题多的在前，零碎的并成的那一格在最后
@@ -1799,6 +1915,17 @@ components:
           description: |
             掌握档位。0 = 还没做过；1（常错）到 5（拿稳了）按「最近一次答对的 / 做过的」分，界线在后端。
             做过的题太少时最高只到 3：一两道题的对错说明不了拿稳没有。本来就没几道题、又全做过的不受此限。
+        rate: { type: integer, description: 正确率（0–100），「最近一次答对的 / 做过的」四舍五入。一道都没做过时缺省 }
+        cover:
+          allOf: [{ $ref: "#/components/schemas/TopicCover" }]
+          description: 封面。题库没给时缺省，客户端用通用画法。并成一格的用里面题最多的那个考点的
+        marks:
+          type: string
+          pattern: "^[yx-]*$"
+          description: |
+            这一格每道题上次做得怎样，一道题一个字符：y = 最近一次答对，x = 最近一次答错，- = 没做过。
+            长度等于 questionCount；次序与题目列表相同（卷子、题号）。只在 groups 里给，别处缺省。
+            同一道题属于几个考点时，在那几格里各出现一次，所以各格的长度加起来会多于题库的题数。
 
     TopicMapWeakest:
       type: object
@@ -2780,6 +2907,11 @@ components:
           description: 各语言的名字（原始数据）。显示请用 name
           additionalProperties: { type: string }
         questionCount: { type: integer, description: 挂在该标签下的题数 }
+        cover:
+          allOf: [{ $ref: "#/components/schemas/TopicCover" }]
+          description: |
+            考点的封面。只有考点有，题库没给时缺省。
+            只在 /banks/{slug}/tags、题目详情、/me/home 的 openSets 里给，别处的标签不带。
 
     Choice:
       type: object
