@@ -1,0 +1,136 @@
+/* 几页共用的版面：考点的大图、页头、一节、横着翻的一排、考点卡、胶囊、点阵的图例、一行一题。封面本身的样式在 cover.css。 */
+
+/* ── 大图：铺满整行，顶到顶栏底下 ── */
+.hero { position: relative; isolation: isolate; display: flex; align-items: flex-end;
+        height: clamp(540px, 68vh, 720px); margin: calc(-32px - var(--top)) calc(var(--gutter) * -1) 0; padding: 0 var(--gutter) 36px; }
+.hero-scene { position: absolute; inset: 0; z-index: -1; mask: linear-gradient(90deg, transparent 2%, rgb(0 0 0 / .16) 26%, #000 64%), linear-gradient(180deg, #000 55%, transparent 99%); mask-composite: intersect; }
+.hero-body { min-width: 0; max-width: 72%; }
+.hero-poster { display: none; }
+.eyebrow { display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 700; }
+.eyebrow i { width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); }
+.hero-title { margin: 12px 0 18px; font-size: clamp(64px, 8.4vw, 132px); line-height: .95; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; }
+.hero-title.long { font-size: clamp(52px, 6vw, 92px); }
+.hero-title.longest { font-size: clamp(38px, 4vw, 64px); line-height: 1.05; }
+.hero-title.wide { line-height: 1.12; letter-spacing: -.02em; font-weight: 900; word-break: auto-phrase; }
+.hero-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-bottom: 24px; font-size: 15px; color: var(--color-mid); }
+.hero-facts > span + span::before { content: ""; display: inline-block; width: 3px; height: 3px; margin-right: 14px; border-radius: 50%; background: var(--color-muted); vertical-align: middle; }
+.hero-facts b { font-size: 18px; font-weight: 800; color: var(--color-ink); }
+.hero-facts:has(+ .hero-summary) { margin-bottom: 12px; }
+.hero-summary { max-width: 34em; margin-bottom: 24px; font-size: 15.5px; color: var(--color-mid); word-break: auto-phrase; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.hero-thumbs { position: absolute; right: var(--gutter); bottom: 36px; display: flex; gap: 9px; }
+.hero-thumbs button { position: relative; width: 118px; height: 68px; overflow: hidden; border: 2px solid transparent; border-radius: 10px; opacity: .62; transition: .2s; }
+.hero-thumbs button:hover { opacity: 1; }
+.hero-thumbs button[aria-pressed="true"] { border-color: var(--color-ink); opacity: 1; transform: translateY(-6px); box-shadow: var(--shadow-lift); }
+.hero-thumbs span { position: absolute; left: 9px; bottom: 6px; max-width: 74px; max-height: 2.3em; overflow: hidden; font-size: 12px; font-weight: 700; line-height: 1.15; letter-spacing: 0; text-align: left; }
+
+/* ── 页头：同一种大图，矮一些，只有右边淡淡一张封面 ── */
+.scene-head { position: relative; isolation: isolate; margin: calc(-32px - var(--top)) calc(var(--gutter) * -1) 0; padding: calc(var(--top) + 56px) var(--gutter) 22px; }
+.scene-head .hero-scene { bottom: -70px; }
+.scene-back { display: inline-flex; align-items: center; gap: 3px; min-height: 32px; margin-left: -5px; font-size: 13.5px; font-weight: 700; color: var(--color-mid); }
+.scene-back:hover, .eyebrow a:hover { color: var(--color-ink); text-decoration: underline; text-underline-offset: 4px; }
+.scene-head h1 { font-size: clamp(46px, 5.4vw, 84px); font-weight: 900; line-height: 1.08; letter-spacing: -.03em; word-break: auto-phrase; overflow-wrap: anywhere; }
+.scene-head h1 small { display: inline-block; margin-left: 16px; font-size: 17px; font-weight: 700; letter-spacing: 0; color: var(--color-mid); }
+.scene-head > p { margin: 12px 0 22px; font-size: 15.5px; color: var(--color-mid); word-break: auto-phrase; }
+
+/* ── 胶囊：切换、挑着看、跳到某一类 ── */
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { display: inline-flex; flex: none; align-items: center; gap: 7px; max-width: 100%; min-height: 38px; padding: 0 17px; border: 1px solid var(--color-line); border-radius: 99px;
+        background: var(--color-paper); font-size: 14px; font-weight: 600; line-height: 1.3; white-space: nowrap; color: var(--color-mid); }
+.pill:hover { border-color: var(--color-rule); color: var(--color-ink); }
+.pill[aria-current], .pill[aria-pressed="true"] { border-color: transparent; background: var(--color-cta); color: var(--color-on-cta); }
+.pill i { width: 8px; height: 8px; border-radius: 50%; background: oklch(.68 .17 var(--hue)); }
+.pill small { font-size: 12.5px; font-weight: 500; opacity: .7; }
+
+/* ── 一节 ── */
+.home-section { margin-top: 52px; }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 18px; }
+.section-head h2 { font-size: 24px; font-weight: 900; line-height: 1.3; }
+.section-head > small { font-size: 13.5px; color: var(--color-muted); }
+.section-side { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+.section-side .text-link { display: flex; align-items: center; gap: 3px; }
+
+/* ── 横着翻的一排：铺到屏幕边上，滑的时候对齐卡片 ── */
+.shelf { display: flex; gap: 18px; overflow-x: auto; margin: -10px calc(var(--gutter) * -1); padding: 10px var(--gutter); scroll-padding-inline: var(--gutter);
+         scroll-snap-type: x proximity; scroll-behavior: smooth; scrollbar-width: none; }
+.shelf > li { flex: none; scroll-snap-align: start; }
+.shelf-arrows { display: flex; gap: 8px; }
+.shelf-arrows button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--color-sel); }
+.shelf-arrows button:hover { background: var(--color-cell); }
+.shelf-arrows button:disabled { background: var(--color-sel); opacity: .35; }
+.shelf-wide { width: clamp(250px, 22.5vw, 370px); }
+.shelf-topic, .shelf-ranked .topic-card { width: clamp(128px, 11.6vw, 190px); }
+.topic-card { position: relative; display: block; }
+.topic-card > small { display: flex; flex-wrap: wrap; column-gap: 7px; margin-top: 9px; font-size: 13px; color: var(--color-muted); }
+/* 名次：描边的大数字，半截藏在海报后面 */
+.shelf-ranked { display: flex; align-items: flex-end; }
+.shelf-ranked > b { min-width: .56em; margin-right: -8px; padding-bottom: 30px; font-size: clamp(120px, 12vw, 196px); line-height: .74; letter-spacing: -.02em; text-align: right;
+                    color: var(--color-surface); -webkit-text-stroke: 3px light-dark(rgb(16 18 27 / .3), rgb(255 255 255 / .34)); }
+.shelf-ranked:first-child > b { min-width: 0; }
+
+/* ── 一点一道题：实心 = 上次对，空心 = 上次错，小灰点 = 没做过 ── */
+.mark-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 13px; color: var(--color-muted); }
+.mark-legend > span { display: flex; align-items: center; gap: 6px; }
+.mark-legend i { width: 9px; height: 9px; border-radius: 50%; transform: scale(.55); background: var(--color-muted); opacity: .6; }
+.mark-legend .right { transform: none; opacity: 1; background: var(--color-mid); }
+.mark-legend .wrong { transform: none; opacity: 1; background: none; box-shadow: inset 0 0 0 1.4px var(--color-mid); }
+.mark-legend .here { width: 13px; height: 13px; border-radius: 4px; transform: none; opacity: 1; background: none; box-shadow: inset 0 0 0 2px var(--color-accent); }
+
+/* ── 一行一题：封面 · 题干两行 · 上次对错 · 收藏 ── */
+.question-row { display: flex; align-items: center; margin-inline: -12px; padding-right: 2px; border-radius: 12px; }
+.question-row + .question-row { box-shadow: 0 -1px 0 var(--color-line); }
+.question-row:hover { background: var(--color-sel); }
+.question-row > :first-child { display: flex; flex: 1; align-items: center; gap: 16px; min-width: 0; padding: 13px 4px 13px 12px; border-radius: 12px; }
+.question-row > :first-child > span:not(.row-cover) { flex: 1; min-width: 0; }
+.row-cover { position: relative; flex: none; width: 86px; height: 49px; border-radius: 8px; overflow: hidden; }
+.row-stem { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.55; overflow-wrap: anywhere; }
+.question-row small { display: block; margin-top: 2px; font-size: 13px; color: var(--color-muted); }
+.question-row em { flex: none; font-style: normal; font-size: 13.5px; white-space: nowrap; color: var(--color-muted); }
+.question-row em.right { color: var(--color-ok); }
+.question-row em.wrong { color: var(--color-warn); font-weight: 600; }
+.question-row.gone > :first-child { opacity: .5; }
+.list-more { width: 100%; min-height: 48px; margin-top: 8px; border: 1px solid var(--color-line); border-radius: 99px; font-size: 14px; font-weight: 600; color: var(--color-mid); }
+.list-more:hover { background: var(--color-sel); color: var(--color-ink); }
+
+@media (width <= 1280px) {
+  .hero-thumbs button { width: 92px; height: 56px; }
+}
+@media (width <= 1020px) {
+  .hero-thumbs { display: none; }
+  .hero-body { max-width: none; }
+}
+/* 手机：封面居中，背后是它自己糊开的颜色 */
+@media (width < 861px) {
+  .hero { display: block; height: auto; margin-top: calc(-18px - var(--top)); padding: calc(var(--top) + 18px) var(--gutter) 26px; overflow-x: clip; text-align: center; }
+  .hero-scene { filter: blur(34px) saturate(1.25); transform: scale(1.25); opacity: .72; mask: linear-gradient(180deg, #000 30%, transparent 84%); }
+  .hero-poster { display: block; width: min(56vw, 230px); margin: 0 auto 20px; border-radius: 16px; box-shadow: var(--shadow-lift); }
+  .eyebrow, .hero-facts, .hero-actions { justify-content: center; }
+  .hero-title, .hero-title.long { margin: 5px 0 9px; font-size: 44px; letter-spacing: -.035em; }
+  .hero-title.longest { margin: 5px 0 9px; font-size: 30px; letter-spacing: -.02em; }
+  .hero-facts { column-gap: 8px; margin-bottom: 18px; font-size: 14px; }
+  .hero-facts > span + span::before { margin-right: 8px; }
+  .hero-summary { margin: 0 auto 18px; font-size: 15px; text-wrap: balance; }
+  .hero-actions .btn { flex: 1; max-width: 240px; }
+  .panel { padding: 18px; }
+  .home-section { margin-top: 38px; }
+  .section-head { margin-bottom: 14px; }
+  .section-head h2 { font-size: 21px; }
+  .shelf-arrows { display: none; } /* 手指直接滑 */
+  .shelf { gap: 13px; }
+  .shelf-wide { width: 74vw; }
+  .shelf-topic { width: 37vw; }
+  .shelf-ranked .topic-card { width: 34vw; }
+  .shelf-ranked > b { margin-right: -14px; font-size: 120px; -webkit-text-stroke-width: 2.5px; }
+  .scene-head { margin-top: calc(-18px - var(--top)); padding: calc(var(--top) + 26px) var(--gutter) 14px; overflow-x: clip; }
+  .scene-head .hero-scene { bottom: 0; }
+  .scene-head h1 { font-size: 40px; }
+  .scene-head h1 small { margin-left: 12px; }
+  .scene-head > p { margin: 8px 0 18px; }
+  /* 放不下就横着滑，⛔ 不折成好几行把内容顶下去 */
+  nav.pills { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); scrollbar-width: none; }
+  .pill { min-height: 44px; }
+  .section-head .mark-legend { margin-left: 0; gap: 4px 12px; }
+  .question-row > :first-child { gap: 12px; padding-block: 12px; }
+  .row-cover { width: 64px; height: 44px; }
+  .row-stem { font-size: 14.5px; }
+}

@@ -105,7 +105,7 @@ button.option:hover { border-color: var(--color-muted); }
 .redo-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .redo-list em { font-style: normal; font-size: 13.5px; font-weight: 600; color: var(--color-mid); }
 .empty-box { padding: 52px 28px; text-align: center; color: var(--color-muted); }
-.empty-box b { display: block; margin-bottom: 8px; font-size: 26px; font-weight: 900; line-height: 1.35; color: var(--color-ink); }
+.empty-box b { display: block; word-break: auto-phrase; margin-bottom: 8px; font-size: 26px; font-weight: 900; line-height: 1.35; color: var(--color-ink); }
 
 @media (width <= 1280px) {
   .quiz { grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; }

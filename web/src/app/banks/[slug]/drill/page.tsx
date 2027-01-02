@@ -87,7 +87,7 @@ export default async function DrillPage({ params, searchParams }: {
       bookmark={<BookmarkToggle questionId={q.id} initial={q.bookmarked ?? false} look="bar" />}
       question={{
         id: q.id, lang: q.localized ? locale : q.sourceLocale, stem: q.stem, choices: q.choices, pickCount: q.pickCount, claims: q.claims, reference: q.reference ?? null, terms: q.terms,
-        topics: q.tags.filter((x) => x.type === "topic").map((x) => ({ id: x.id, name: x.name, href: topicHref(slug, [x.id]), cover: coverOf(x.id) })),
+        topics: q.tags.filter((x) => x.type === "topic").map((x) => ({ id: x.id, name: x.name, href: topicHref(slug, { tagIds: [x.id] }), cover: coverOf(x.id) })),
       }}
       round={{ state: round, index, done, left: page.total, refresh: round && `/banks/${slug}/drill/round?${query}&total=${page.total}` }}
       // 没有请求的语言的译文时明说，⛔ 不静默把原文当译文端上来

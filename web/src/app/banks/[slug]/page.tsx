@@ -5,7 +5,7 @@ import { HistoryFigures } from "@/components/history/HistoryFigures";
 import { MasteryTable, type MasteryRow } from "@/components/history/MasteryTable";
 import { ExamRuler } from "@/components/home/ExamRuler";
 import { gapSentence } from "@/components/home/text";
-import { Segmented } from "@/components/Segmented";
+import { PillNav } from "@/components/PillNav";
 import { getBank, getMyActivity, getMyOverview, getMyProgress, getMyTagStats, summarizeQuestions } from "@/lib/api";
 import { orNotFound } from "@/lib/bankPage";
 import { tagTypeLabel, tagWeight, type ActivityRange, type BankDetail, type SetSummary, type TagStat } from "@/lib/claims";
@@ -50,7 +50,7 @@ export default async function HistoryPage({ params, searchParams }: {
           <h1>{t("title")}</h1>
           <p>{estimate.rate != null && home(passGrade ? "expected" : "expectedNoLine", { rate: estimate.rate })}{gapSentence(home, estimate, passGrade)}</p>
         </div>
-        {started && <Segmented page={false} label={t("range")} items={RANGES.map((r) => ({ href: here({ range: r }), label: t(`range_${r}`), current: r === range }))} />}
+        {started && <PillNav page={false} label={t("range")} items={RANGES.map((r) => ({ href: here({ range: r }), label: t(`range_${r}`), current: r === range }))} />}
       </header>
       <ExamRuler t={home} rate={estimate.rate} line={passGrade && { pass: passGrade.passRate, safety: passGrade.safetyRate }} />
 

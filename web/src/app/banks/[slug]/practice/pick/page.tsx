@@ -40,7 +40,7 @@ export default async function PickPage({ params, searchParams }: {
   for (const [k, v] of Object.entries(sp)) for (const x of Array.isArray(v) ? v : v != null ? [v] : []) initial.append(k, x);
 
   return (
-    <PracticePage bank={bank} way="pick" sub={t("pickSub")}>
+    <PracticePage bank={bank} way="pick">
       <PickBrowser slug={slug} initial={initial.toString()} statuses={STATUSES.map((s) => ({ value: s, label: dash(`status_${s}`) }))}
                    facets={{
                      topics: { title: topic, any: t("pickTopic", { topic }), options: topicTags.map((x) => ({ value: String(x.id), label: x.name, count: count(x) })) },

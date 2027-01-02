@@ -41,7 +41,7 @@ export async function loadTermSheet(slug: string, id: number, locale: string): P
 export async function loadTermQuestions(slug: string, id: number, offset: number): Promise<TermQuestions> {
   const limit = offset === 0 ? TERM_QUESTIONS_FIRST : TERM_QUESTIONS_MORE;
   const page = await listQuestions(slug, { ...listParams({ mode: "domain", termId: id }), limit, offset, fresh: true });
-  return { total: page.total, items: page.items.map(toQuestionItem) };
+  return { total: page.total, items: page.items.map((q) => toQuestionItem(q)) };
 }
 
 /** 只要名字。取不到就没有名字，⛔ 不为它让做题页打不开。 */

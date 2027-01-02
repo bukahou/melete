@@ -1,4 +1,5 @@
 import { Bookmark, BookOpen, ChartColumn, House, NotebookPen, UserRound } from "lucide-react";
+import { allTopicsHref } from "@/lib/drillSpec";
 
 /**
  * 主导航：有哪几项、去哪、在哪些页面算「当前」。侧栏与手机底栏共用。
@@ -14,12 +15,12 @@ type NavItem = {
   current: (path: string) => boolean;
 };
 
-const PRACTICE = /^\/banks\/[^/]+\/practice(\/|$)/;
+const PRACTICE = /^\/banks\/[^/]+\/(practice|topics)(\/|$)/;
 
 const ITEMS: Record<NavKey, NavItem> = {
   home: { key: "home", icon: House, href: () => "/", current: (p) => p === "/" },
-  // 四种练法、题目列表，和从那里点进来的单题页
-  practice: { key: "practice", icon: NotebookPen, href: (b) => (b ? `/banks/${b}/practice/year` : "/settings#bank"), current: (p) => PRACTICE.test(p) || p.startsWith("/questions/") },
+  // 几种练法、考点页、题目列表，和从那里点进来的单题页
+  practice: { key: "practice", icon: NotebookPen, href: (b) => (b ? allTopicsHref(b) : "/settings#bank"), current: (p) => PRACTICE.test(p) || p.startsWith("/questions/") },
   history: { key: "history", icon: ChartColumn, href: () => "/history", current: (p) => p.startsWith("/history") || /^\/banks\/[^/]+$/.test(p) },
   glossary: { key: "glossary", icon: BookOpen, href: () => "/glossary", current: (p) => p.startsWith("/glossary") || /^\/banks\/[^/]+\/glossary(\/|$)/.test(p) },
   bookmarks: { key: "bookmarks", icon: Bookmark, href: () => "/bookmarks", current: (p) => p.startsWith("/bookmarks") },

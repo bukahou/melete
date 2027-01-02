@@ -24,7 +24,7 @@ export { voteDistribution, hasDisagreement, DRILL_MODES, parseDrillMode } from "
 
 import type {
   Bank, BankDetail, Tag, QuestionDetail, QuestionPage, AttemptResult, DrillMode,
-  Progress, TagStat, DrillContext, Home, Overview, Activity, ActivityRange, QuestionStatusSet,
+  Progress, TagStat, DrillContext, Home, Overview, Activity, ActivityRange, QuestionStatusSet, TopicCatalog, TopicPage,
   SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUserPage, AdminUserDetail, Lockouts, MailReport, CurrentBank, SetSummary, TermSummary, TermDetail, RandomRound,
 } from "./claims";
 
@@ -139,6 +139,11 @@ export const summarizeQuestions = (slug: string, opts: ListParams) =>
 /** 一个题目集合里每道题做得怎样（不带题干）：第 i 项就是 listQuestions 的第 i 题。条件与它同一套。 */
 export const listQuestionStatuses = (slug: string, opts: ListParams) =>
   get<QuestionStatusSet>(`/banks/${slug}/questions/status?${drillQuery(opts)}`, 0, true);
+
+/** 全部考点，按大类分好；各有几个没做过、要补、拿稳。 */
+export const listTopics = (slug: string) => get<TopicCatalog>(`/banks/${slug}/topics`, 0, true);
+/** 一个考点：说明、做得怎样、从哪接着做、同类的其他考点。不认识的考点是 404。 */
+export const getTopic = (slug: string, tagId: string) => get<TopicPage>(`/banks/${slug}/topics/${encodeURIComponent(tagId)}`, 0, true);
 
 /** ListParams → 查询串。⚠️ 标签参数有三个：tag 要全都命中（旧入口），anyTag 命中一个就行，withinTag 再从中留下命中它的。 */
 function drillQuery(o: ListParams): URLSearchParams {

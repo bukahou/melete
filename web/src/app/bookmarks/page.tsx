@@ -29,7 +29,7 @@ export default async function BookmarksPage() {
         {total > 0 && <Link href={drillHref(slug, CONTEXT, { via: "bookmarks" })} className="btn">{t("redo")}</Link>}
       </header>
       {page.total > 0 ? (
-        <BookmarkList slug={slug} context={CONTEXT} initial={page.items.map(toQuestionItem)} total={page.total} />
+        <BookmarkList slug={slug} context={CONTEXT} initial={page.items.map((q) => toQuestionItem(q))} total={page.total} />
       ) : (
         <div className="empty-box">
           <b>{t("empty")}</b>{t("emptyHint")}

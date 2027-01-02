@@ -6,7 +6,8 @@ import zh from "../../messages/zh.json";
 import { renderPage } from "@/testing/renderPage";
 import type { Activity, BankDetail, DrillContext, HomeHighlight, OpenSet, Progress, TopicMap as TopicMapData, TopicMapTopic } from "@/lib/claims";
 import { studyGroups } from "@/lib/studyGroups";
-import { GroupCard, OpenSetCard, TopicCard } from "./cards";
+import { TopicCard } from "@/components/topic/TopicCard";
+import { GroupCard, OpenSetCard } from "./cards";
 import { Hero } from "./Hero";
 import { heroSlides } from "./heroSlides";
 import { RecentPanel } from "./RecentPanel";
@@ -115,7 +116,7 @@ describe("首页 · 大图", () => {
   it("接着做一个考点：说它做到哪了，按钮接到那一题", () => {
     const context: DrillContext = { mode: "domain", tagIds: [7] };
     const [s] = slides({ reason: "resume", topic: practised, set: openSet(context), groupName: "第一类", context, offset: 42 });
-    expect(s).toMatchObject({ title: "Alpha", lang: "ja", eyebrow: "接着做 · 第一类", resuming: true, rate: "60%", facts: ["做过 30 / 50 题"], topicHref: "/banks/demo/practice/set?m=domain&t=7&via=home" });
+    expect(s).toMatchObject({ title: "Alpha", lang: "ja", eyebrow: "接着做 · 第一类", resuming: true, rate: "60%", facts: ["做过 30 / 50 题"], topicHref: "/banks/demo/topics/7" });
     expect(s.action).toEqual({ href: "/banks/demo/drill?m=domain&t=7&i=42&via=home", label: "接着第 43 题" });
   });
 
@@ -156,14 +157,26 @@ describe("首页 · 大图", () => {
 });
 
 describe("首页 · 卡片", () => {
-  const common = { t, slug: "demo", locale: "zh", bankLocale: "ja" };
+  const common = { slug: "demo", bankLocale: "ja" };
 
   it("做过的考点写正确率与做过几题；没做过的没有正确率", async () => {
     const seen = await show(<TopicCard {...common} topic={topic({ tagIds: [7], name: "第一分野", localized: false, seenCount: 30, rate: 60 })} />);
     expect(seen.text).toBe("第一分野 60% 做过 30 / 50 题");
     expect(seen.html).toContain('lang="ja"');
-    expect(seen.hrefs).toEqual(["/banks/demo/practice/set?m=domain&t=7&via=home"]);
+    expect(seen.hrefs).toEqual(["/banks/demo/topics/7"]);
     expect((await show(<TopicCard {...common} topic={topic({})} />)).text).toBe("甲 50 题，还没做");
+  });
+  it("看掌握程度时：没做过的与要补的用字也分得清", async () => {
+    const wall = async (over: Partial<TopicMapTopic>) => show(<TopicCard {...common} byStanding topic={topic(over)} />);
+    const weak = await wall({ seenCount: 30, rate: 40, level: 1, standing: "weak" });
+    expect(weak.text).toBe("甲 40% 要补 做过 30 / 50 题");
+    expect(weak.html).toContain('data-level="1"');
+    expect((await wall({ standing: "unseen" })).text).toBe("甲 50 题，还没做");
+    expect((await wall({ seenCount: 50, rate: 96, level: 5, standing: "steady" })).text).toBe("甲 96% 拿稳 做过 50 / 50 题");
+  });
+  it("并成一格的：去全部考点里它那个大类", async () => {
+    const merged = await show(<TopicCard {...common} topic={topic({ tagIds: [3, 4], merged: true, sectionId: "s2" })} />);
+    expect(merged.hrefs).toEqual(["/banks/demo/practice/topic#s2"]);
   });
 
   it("做到一半的一组：名字、到哪了、横条；会缩短的没有横条", async () => {
@@ -178,10 +191,10 @@ describe("首页 · 卡片", () => {
     expect(second.html).not.toContain("width:");
   });
 
-  it("一个大类：几个考点、做过几题都照接口给的；点了去练整类", async () => {
-    const { text, hrefs } = await show(<GroupCard t={t} slug="demo" group={{ name: "存储", localized: true, tagIds: [3, 4], topicCount: 2, questionCount: 80, seenCount: 25, topics: [] }} />);
+  it("一个大类：几个考点、做过几题都照接口给的；点了去全部考点里的那一类", async () => {
+    const { text, hrefs } = await show(<GroupCard t={t} slug="demo" group={{ name: "存储", sectionId: "s3", localized: true, tagIds: [3, 4], topicCount: 2, questionCount: 80, seenCount: 25, topics: [] }} />);
     expect(text).toBe("存储 2 个考点 做过 25 / 80 题");
-    expect(hrefs).toEqual(["/banks/demo/practice/set?m=domain&t=3%2C4&via=home"]);
+    expect(hrefs).toEqual(["/banks/demo/practice/topic#s3"]);
   });
 
   it("一排卡片：箭头有名字，一开始不能往前翻", async () => {
@@ -198,7 +211,7 @@ describe("首页 · 知识地图", () => {
     bankSlug: "demo",
     groups: [
       { name: "第一类", localized: true, topics: [topic({ tagIds: [7], name: "Long Service Name", shortName: "LSN", questionCount: 5, seenCount: 3, wrongCount: 1, rate: 67, marks: "yxy--" }), topic({ tagIds: [8], questionCount: 2, marks: "--" })] },
-      { name: "其他", localized: true, topics: [topic({ tagIds: [9, 10], name: "其他", merged: true, questionCount: 3, marks: "---" })] },
+      { name: "其他", localized: true, topics: [topic({ sectionId: "rest", tagIds: [9, 10], name: "其他", merged: true, questionCount: 3, marks: "---" })] },
     ],
     weakest: { basis: "mistakes", topics: [] },
     domains: [],
@@ -220,9 +233,9 @@ describe("首页 · 知识地图", () => {
     expect([...html.matchAll(/data-marks="([^"]*)"/g)].map((m) => m[1])).toEqual(["yxy--", "--", "---"]);
   });
 
-  it("点一格去那个考点；并成一格的带上里面全部考点；键盘能跳过整张图", async () => {
+  it("点一格去那个考点；并成一格的去它那个大类；键盘能跳过整张图", async () => {
     const { hrefs } = await render();
-    expect(hrefs).toEqual(["#after-map", ...["7", "8", "9%2C10"].map((ids) => `/banks/demo/practice/set?m=domain&t=${ids}&via=home`)]);
+    expect(hrefs).toEqual(["#after-map", "/banks/demo/topics/7", "/banks/demo/topics/8", "/banks/demo/practice/topic#rest"]);
   });
 
   it("三套位置都写好了，浏览器不用等脚本", async () => {

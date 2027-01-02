@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { GroupCard, OpenSetCard, TopicCard } from "@/components/home/cards";
+import { GroupCard, OpenSetCard } from "@/components/home/cards";
 import { ChooseBank } from "@/components/home/ChooseBank";
 import { Hero } from "@/components/home/Hero";
 import { heroSlides } from "@/components/home/heroSlides";
@@ -9,6 +9,8 @@ import { ScorePanel } from "@/components/home/ScorePanel";
 import { setLabel } from "@/components/home/setLabel";
 import { Shelf } from "@/components/home/Shelf";
 import { TopicMap } from "@/components/home/TopicMap";
+import { SceneHead } from "@/components/SceneHead";
+import { TopicCard } from "@/components/topic/TopicCard";
 import { getBank, getMyActivity, getMyHome, getMyOverview, getMyProgress, listBanks, resolveStudyBank } from "@/lib/api";
 import { allTopicsHref, drillHref } from "@/lib/drillSpec";
 import { studyGroups } from "@/lib/studyGroups";
@@ -37,7 +39,7 @@ export default async function HomePage() {
   };
   const slides = heroSlides(t, bank, locale, home.highlights, kit);
   const first = studyGroups(bank)[0];
-  const card = { t, slug, locale, bankLocale: bank.locale };
+  const card = { slug, bankLocale: bank.locale };
   const more = { href: allTopicsHref(slug), label: t("allTopics") };
   const groups = home.map.groups.filter((g) => g.name && g.tagIds?.length);
   const { reinforce, openSets, unstarted, map } = home;
@@ -45,10 +47,9 @@ export default async function HomePage() {
   return (
     <>
       {slides.length > 0 ? <Hero slides={slides} /> : (
-        <header className="page-head">
-          <h1>{bank.meta.shortName ?? bank.name}</h1>
-          {first && <Link href={drillHref(slug, first.ctx, { via: "home" })} className="btn">{t("start")}</Link>}
-        </header>
+        <SceneHead title={bank.meta.shortName ?? bank.name}>
+          {first && <Link href={drillHref(slug, first.ctx, { via: "home" })} className="btn mt-4">{t("start")}</Link>}
+        </SceneHead>
       )}
 
       <div className="home-panels">
@@ -66,7 +67,7 @@ export default async function HomePage() {
           {reinforce.topics.map((topic, i) => <li key={i} className="shelf-ranked"><b className="display" aria-hidden>{i + 1}</b><TopicCard {...card} topic={topic} /></li>)}
         </Shelf>
       )}
-      {map.groups.length > 0 && <TopicMap {...card} map={map} />}
+      {map.groups.length > 0 && <TopicMap {...card} t={t} locale={locale} map={map} />}
       {unstarted.length > 0 && (
         <Shelf title={t("unstarted")} more={more}>
           {unstarted.map((topic, i) => <li key={i} className="shelf-topic"><TopicCard {...card} topic={topic} /></li>)}

@@ -9,15 +9,15 @@ export function RandomRounds({ slug, rounds }: { slug: string; rounds: RandomRou
   const t = useTranslations("practice");
   if (rounds.length === 0) return null;
   return (
-    <section className="mt-10">
-      <h2 className="section-title mb-3">{t("rounds")}</h2>
+    <section className="home-section">
+      <div className="section-head"><h2>{t("rounds")}</h2></div>
       <div className="score-rows">
         {rounds.map(({ context, lastAt, total, answered, correct, rate }) => (
           // 走过最后一题就是小结：位置 = 这一轮的题数
           <Link key={context.seed} href={drillHref(slug, context, { i: total })} prefetch={false}>
             <strong><LocalTime iso={lastAt} /></strong>
             <span>{t(answered < total ? "roundPartial" : "roundScore", { total, answered, correct })}</span>
-            <span className="bar"><span style={{ width: `${rate}%` }} /></span>
+            <span className="bar bar-progress"><span style={{ width: `${rate}%` }} /></span>
             <b>{rate}%</b>
           </Link>
         ))}

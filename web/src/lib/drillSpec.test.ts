@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DrillContext } from "./claims";
-import { backHref, contextFromSearch, drillHref, isShrinking, listParams, parseVia, pickHref, setBackHref, setHref } from "./drillSpec";
+import { allTopicsHref, backHref, contextFromSearch, drillHref, isShrinking, listParams, parseVia, pickHref, setBackHref, setHref, topicHref } from "./drillSpec";
 import { pickContextFromForm } from "./pickForm";
 
 /** drillHref 产出的 URL 再解析回来 —— 首页「继续」就是走这一圈。 */
@@ -19,6 +19,7 @@ describe("URL ⇄ 出处 往返不丢东西", () => {
     ["按术语", { mode: "domain", tagIds: [3], termId: 9 }],
     ["4.3 考点 ∧ 考纲域", { mode: "pick", status: "all", tagIds: [7, 8], withinTagIds: [1, 2] }],
     ["4.3 错题 ∧ 标签 ∧ 卷子", { mode: "pick", status: "wrong", tagIds: [7], session: "s1" }],
+    ["收藏里的错题", { mode: "pick", status: "wrong", bookmarkedOnly: true }],
     ["4.3 全部（status 缺省回 all）", { mode: "pick", status: "all" }],
     ["4.3 打乱顺序", { mode: "pick", status: "unseen", tagIds: [3], seed: 42 }],
     ["4.4 随机", { mode: "random", seed: 12345, count: 10 }],
@@ -95,8 +96,25 @@ describe("取题条件", () => {
   it("按术语练只按术语取，⛔ 不带上当退路的考点", () => {
     expect(listParams({ mode: "domain", tagIds: [3], termId: 9 })).toEqual({ term: 9 });
   });
+  it("收藏里的错题：两个条件都要", () => {
+    expect(listParams({ mode: "pick", status: "wrong", bookmarkedOnly: true })).toMatchObject({ mode: "wrong", bookmarked: true });
+    expect(listParams({ mode: "pick", status: "wrong" }).bookmarked).toBeUndefined();
+  });
   it("考点与考纲域各是一组", () => {
     expect(listParams({ mode: "pick", status: "wrong", tagIds: [7], withinTagIds: [1] })).toMatchObject({ mode: "wrong", anyTag: [7], withinTag: [1] });
+  });
+});
+
+describe("考点去哪", () => {
+  it("一个考点到它自己的页面", () => {
+    expect(topicHref("x", { tagIds: [3] })).toBe("/banks/x/topics/3");
+    expect(topicHref("x", { tagIds: [3], merged: false, sectionId: "s2" })).toBe("/banks/x/topics/3");
+  });
+  it("并成一格的、一整个大类：到全部考点里的那个大类；不止一个大类的到页顶", () => {
+    expect(topicHref("x", { tagIds: [3, 4], merged: true, sectionId: "rest" })).toBe("/banks/x/practice/topic#rest");
+    expect(topicHref("x", { tagIds: [3, 4], sectionId: "s2" })).toBe("/banks/x/practice/topic#s2");
+    expect(topicHref("x", { tagIds: [3, 4], merged: true })).toBe(allTopicsHref("x"));
+    expect(topicHref("x", { tagIds: [5], merged: true, sectionId: "s9" })).toBe("/banks/x/practice/topic#s9");
   });
 });
 
@@ -108,6 +126,7 @@ describe("返回去哪", () => {
     expect(backHref("x", topic, "home")).toBe("/");
     expect(backHref("x", topic, "history")).toBe("/banks/x");
     expect(backHref("x", { mode: "pick", status: "bookmarked" }, "bookmarks")).toBe("/bookmarks");
+    expect(backHref("x", { mode: "pick", status: "wrong", bookmarkedOnly: true })).toBe("/bookmarks");
   });
   it("没写的照这批题的入口推", () => {
     expect(backHref("x", group)).toBe(setHref("x", group));
@@ -121,6 +140,8 @@ describe("返回去哪", () => {
     expect(list).toBe(setHref("x", topic, "home"));
     expect(setBackHref("x", topic, "home")).toBe("/");
     expect(setBackHref("x", topic)).toBe("/banks/x/practice/domain");
+    expect(backHref("x", topic, "topic")).toBe("/banks/x/topics/3");
+    expect(backHref("x", { mode: "pick", status: "wrong", tagIds: [3] }, "topic")).toBe("/banks/x/topics/3");
     expect(setBackHref("x", group)).toBe("/banks/x/practice/year");
   });
   it("自选条件：退回去条件一样不少", () => {

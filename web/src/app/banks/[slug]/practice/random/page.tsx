@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Play } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { PracticePage } from "@/components/practice/PracticePage";
 import { RandomRounds } from "@/components/practice/RandomRounds";
@@ -19,17 +20,19 @@ export default async function RandomPage({ params }: { params: Promise<{ slug: s
   ].filter((o) => o.n <= bank.stats.questionCount);
 
   return (
-    <PracticePage bank={bank} way="random" sub={t("randomSub")}>
-      <div className="random-cards">
+    <PracticePage bank={bank} way="random">
+      <ul className="random-cards">
         {options.map(({ n, hint }) => (
-          // ⛔ 不预取：点的那一刻才抽题，预取来的那一批点两次是同一批
-          <Link key={n} href={`/banks/${slug}/practice/random/start?n=${n}`} prefetch={false}>
-            <b>{t.rich("randomCount", { n, small: (c) => <small>{c}</small> })}</b>
-            <span>{hint}</span>
-            <i aria-hidden className="pips">{Array.from({ length: n }, (_, i) => <i key={i} />)}</i>
-          </Link>
+          <li key={n} className="panel">
+            <b className="display num">{n}<small>{t("questionUnit")}</small></b>
+            <p>{hint}</p>
+            {/* ⛔ 不预取：点的那一刻才抽题，预取来的那一批点两次是同一批 */}
+            <Link href={`/banks/${slug}/practice/random/start?n=${n}`} prefetch={false} className="btn" aria-label={t("randomStart", { n })}>
+              <Play size={15} fill="currentColor" strokeWidth={0} aria-hidden />{t("start")}
+            </Link>
+          </li>
         ))}
-      </div>
+      </ul>
       <RandomRounds slug={slug} rounds={rounds} />
     </PracticePage>
   );

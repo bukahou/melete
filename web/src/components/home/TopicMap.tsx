@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
+import { MarkLegend } from "@/components/MarkLegend";
 import type { TopicMap as TopicMapData, TopicMapTopic } from "@/lib/claims";
 import { PLAIN_COVER } from "@/lib/cover/paintCover";
 import { topicHref } from "@/lib/drillSpec";
@@ -25,7 +26,7 @@ export function TopicMap({ t, slug, map, locale, bankLocale }: { t: HomeT; slug:
     <section className="home-section">
       <div className="section-head">
         <h2>{t("map")}</h2><small>{t("mapNote")}</small>
-        <div className="section-side map-legend"><i className="right" />{t("legendRight")}<i className="wrong" />{t("legendWrong")}<i />{t("legendUnseen")}</div>
+        <MarkLegend inHead />
       </div>
       {/* 地图有几十个链接：用键盘的人可以一步跳过去 */}
       <a href="#after-map" className="sr-only focus:not-sr-only focus:mb-2 focus:inline-block">{t("skipMap")}</a>
@@ -36,7 +37,7 @@ export function TopicMap({ t, slug, map, locale, bankLocale }: { t: HomeT; slug:
             <div key={gi} role="group" aria-label={g.name}>
               {g.name && <div className="map-group" style={at((m) => m.groups[gi].label)} aria-hidden>{g.name}</div>}
               {g.topics.map((topic, ti) => (
-                <Tile key={ti} t={t} topic={topic} href={topicHref(slug, topic.tagIds, "home")} lang={nameLang(topic.localized, locale, bankLocale)}
+                <Tile key={ti} t={t} topic={topic} href={topicHref(slug, topic)} lang={nameLang(topic.localized, locale, bankLocale)}
                       position={{ ...at((m) => m.groups[gi].tiles[ti]), "--hue": topic.cover?.hue ?? PLAIN_COVER.hue } as CSSProperties} />
               ))}
             </div>
