@@ -112,9 +112,13 @@ func TestDrillEntriesIntegration(t *testing.T) {
 	if p, _ := svc.ListQuestions(ctx, bankID, ListFilter{AccountID: me, Seed: &seed1, Take: 4, Offset: 4, Limit: 20}); len(p.Items) != 0 {
 		t.Fatalf("take=4 offset=4 应为空，得到 %d 题", len(p.Items))
 	}
-	idList, err := repo.ListQuestionIDs(ctx, bankID, ListFilter{Seed: &seed1, Take: 4})
+	members, err := repo.ListMembers(ctx, bankID, ListFilter{Seed: &seed1, Take: 4})
+	idList := make([]int64, len(members))
+	for i, m := range members {
+		idList[i] = m.ID
+	}
 	if err != nil || !slices.Equal(idList, took) {
-		t.Fatalf("ListQuestionIDs 与 ListQuestions 顺序不一致：%v / %v（%v）", idList, took, err)
+		t.Fatalf("ListMembers 与 ListQuestions 顺序不一致：%v / %v（%v）", idList, took, err)
 	}
 
 	// 继续的定位：按顺序的集合 = 上次那题的下一题

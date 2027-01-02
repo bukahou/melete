@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/bukahou/melete/backend/internal/bank"
+	"github.com/bukahou/melete/backend/internal/currency"
 	"github.com/bukahou/melete/backend/internal/question"
 	"github.com/bukahou/melete/backend/internal/topicmap"
 	"github.com/bukahou/melete/backend/internal/userid"
@@ -102,7 +103,7 @@ func (s *service) loadMapQuestions(ctx context.Context, accountID userid.UserID,
 		  WHERE t.bank_id = ? AND t.type IN ('domain', 'topic')
 		) tagged ON tagged.question_id = q.id
 		LEFT JOIN (`+question.LatestAttempts+`) la ON la.question_id = q.id
-		WHERE q.bank_id = ?
+		WHERE q.bank_id = ? AND `+currency.Counted("q")+`
 		ORDER BY `+question.BrowseOrder, bankID, accountID, bankID)
 	if err != nil {
 		return nil, fmt.Errorf("查询题库 %d 每道题的作答: %w", bankID, err)

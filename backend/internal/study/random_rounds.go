@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/bukahou/melete/backend/internal/currency"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -36,7 +37,9 @@ type randomAttempt struct {
 	CreatedAt  time.Time `db:"created_at"`
 }
 
-// LoadRandomRounds 取最近的几轮随机，从新到旧。调用方负责确认题库对这个账号可见。
+// LoadRandomRounds 取最近的几轮随机，从新到旧。后来停用的题不算：点进去那一轮里也没有它。
+//
+// 调用方负责确认题库对这个账号可见。
 func (s *service) LoadRandomRounds(ctx context.Context, accountID userid.UserID, slug string, limit int) ([]RandomRound, error) {
 	var rows []randomAttempt
 	err := s.db.SelectContext(ctx, &rows, `
@@ -44,7 +47,7 @@ func (s *service) LoadRandomRounds(ctx context.Context, accountID userid.UserID,
 		FROM attempt a
 		JOIN question q ON q.id = a.question_id
 		JOIN bank b     ON b.id = q.bank_id AND b.slug = ?
-		WHERE a.user_id = ? AND JSON_UNQUOTE(JSON_EXTRACT(a.context, '$.mode')) = 'random'
+		WHERE a.user_id = ? AND `+currency.Counted("q")+` AND JSON_UNQUOTE(JSON_EXTRACT(a.context, '$.mode')) = 'random'
 		ORDER BY a.created_at DESC, a.id DESC LIMIT ?`, slug, accountID, randomAttemptLimit)
 	if err != nil {
 		return nil, fmt.Errorf("查询随机作答: %w", err)
@@ -54,7 +57,7 @@ func (s *service) LoadRandomRounds(ctx context.Context, accountID userid.UserID,
 		return rounds, nil
 	}
 	var size int
-	if err := s.db.GetContext(ctx, &size, `SELECT COUNT(*) FROM question q JOIN bank b ON b.id = q.bank_id WHERE b.slug = ?`, slug); err != nil {
+	if err := s.db.GetContext(ctx, &size, `SELECT COUNT(*) FROM question q JOIN bank b ON b.id = q.bank_id WHERE b.slug = ? AND `+currency.Counted("q"), slug); err != nil {
 		return nil, fmt.Errorf("统计题库大小: %w", err)
 	}
 	for i := range rounds {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/bukahou/melete/backend/internal/currency"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
@@ -16,7 +17,7 @@ const (
 	RecentMinAttempts = 10
 )
 
-// RecentAccuracy 是近期正确率：窗口内的每次作答都算（含重做），回答「最近练得怎么样」。
+// RecentAccuracy 是近期正确率：窗口内的每次作答都算（含重做，停用的题除外），回答「最近练得怎么样」。
 //
 // ⚠️ 与合格等级用的预计正确率（见 expectedscore）是两个口径。
 type RecentAccuracy struct {
@@ -37,7 +38,7 @@ func (s *service) loadRecentAccuracy(ctx context.Context, accountID userid.UserI
 		FROM attempt a
 		JOIN question q ON q.id = a.question_id
 		JOIN bank b     ON b.id = q.bank_id AND b.slug = ?
-		WHERE a.user_id = ? AND a.created_at >= UTC_TIMESTAMP() - INTERVAL ? HOUR`,
+		WHERE a.user_id = ? AND `+currency.Counted("q")+` AND a.created_at >= UTC_TIMESTAMP() - INTERVAL ? HOUR`,
 		slug, accountID, RecentWindowDays*24)
 	if err != nil {
 		return RecentAccuracy{}, fmt.Errorf("统计近期正确率: %w", err)

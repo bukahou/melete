@@ -24,28 +24,33 @@ func (s *Server) ListQuestionStatuses(ctx context.Context, req api.ListQuestionS
 		return nil, s.fail("ListQuestionStatuses.bank", err)
 	}
 	p := req.Params
-	set, err := s.questions.ListStatuses(ctx, b.ID, drillQuery{
+	f := drillQuery{
 		Tag: deref(p.Tag), AnyTag: deref(p.AnyTag), WithinTag: deref(p.WithinTag), Term: deref(p.Term),
 		Contested: deref(p.Contested), Bookmarked: deref(p.Bookmarked),
 		Mode: string(deref(p.Mode)), Session: p.Session,
-		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take),
-	}.filter(accountID))
+		NoFrom: deref(p.NoFrom), NoTo: deref(p.NoTo), Seed: p.Seed, Take: deref(p.Take), RetiredItem: deref(p.RetiredItem),
+	}.filter(accountID)
+	f.WithRetired = deref(p.WithRetired)
+	set, err := s.questions.ListStatuses(ctx, b.ID, f)
 	if err != nil {
 		return nil, s.fail("ListQuestionStatuses", err)
 	}
-	return api.ListQuestionStatuses200JSONResponse(toAPIStatusSet(set)), nil
+	return api.ListQuestionStatuses200JSONResponse(toAPIStatusSet(set, f.WithRetired)), nil
 }
 
-func toAPIStatusSet(set *question.StatusSet) api.QuestionStatusSet {
+// toAPIStatusSet：placed = 停用的题也占着格子，各项另外给出自己在题目列表里的位置。
+func toAPIStatusSet(set *question.StatusSet, placed bool) api.QuestionStatusSet {
 	out := api.QuestionStatusSet{
 		Total: set.Total, Answered: set.Answered, Correct: set.Correct, Wrong: set.Wrong,
 		FirstUnseenOffset: set.FirstUnseen,
 		Items:             make([]api.QuestionStatus, 0, len(set.Items)),
 	}
 	for _, it := range set.Items {
-		out.Items = append(out.Items, api.QuestionStatus{
-			Id: it.ID, ExternalNo: it.ExternalNo, LastCorrect: it.LastCorrect, Bookmarked: it.Bookmarked,
-		})
+		status := api.QuestionStatus{Id: it.ID, ExternalNo: it.ExternalNo, LastCorrect: it.LastCorrect, Bookmarked: it.Bookmarked}
+		if placed {
+			status.Retired, status.Offset = trueOrAbsent(it.Offset == nil), it.Offset
+		}
+		out.Items = append(out.Items, status)
 	}
 	return out
 }

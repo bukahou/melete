@@ -675,6 +675,66 @@ func (e ReferenceSource) Valid() bool {
 	}
 }
 
+// Defines values for RenameKind.
+const (
+	RenameOnly       RenameKind = "renamed"
+	RenameSuperseded RenameKind = "superseded"
+)
+
+// Valid indicates whether the value is a known member of the RenameKind enum.
+func (e RenameKind) Valid() bool {
+	switch e {
+	case RenameOnly:
+		return true
+	case RenameSuperseded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RetiredItemExamStatus.
+const (
+	Listed    RetiredItemExamStatus = "listed"
+	NotListed RetiredItemExamStatus = "not_listed"
+	Parent    RetiredItemExamStatus = "parent"
+)
+
+// Valid indicates whether the value is a known member of the RetiredItemExamStatus enum.
+func (e RetiredItemExamStatus) Valid() bool {
+	switch e {
+	case Listed:
+		return true
+	case NotListed:
+		return true
+	case Parent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RetirementStage.
+const (
+	StageClosed RetirementStage = "closed"
+	StageEnded  RetirementStage = "ended"
+	StageEnding RetirementStage = "ending"
+)
+
+// Valid indicates whether the value is a known member of the RetirementStage enum.
+func (e RetirementStage) Valid() bool {
+	switch e {
+	case StageClosed:
+		return true
+	case StageEnded:
+		return true
+	case StageEnding:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ScheduleResultState.
 const (
 	Learning   ScheduleResultState = "learning"
@@ -1140,7 +1200,7 @@ type ActivityBucket struct {
 	// EndDate 桶的最后一天（含）。按天时与 date 相同；含今天的那个桶可能晚于今天（本周 / 本月的最后一天）
 	EndDate openapi_types.Date `json:"endDate"`
 
-	// Rate 正确率（0–100，四舍五入，与 RecentAccuracy.rate 同一算法）。attemptCount 为 0 时缺省；不设最少次数的门槛
+	// Rate 正确率（0–100，四舍五入，与 RecentAccuracy.rate 同一算法）。停用的题只记次数、不算进正确率；没有能算的作答时缺省；不设最少次数的门槛
 	Rate *int `json:"rate,omitempty"`
 
 	// WrongCount 其中答错的次数（= attemptCount − correctCount）
@@ -1163,7 +1223,7 @@ type ActivityStats struct {
 	// CorrectCount 其中答对的次数
 	CorrectCount int `json:"correctCount"`
 
-	// Rate 正确率（0–100，四舍五入，与 RecentAccuracy.rate 同一算法）。attemptCount 为 0 时缺省；不设最少次数的门槛
+	// Rate 正确率（0–100，四舍五入，与 RecentAccuracy.rate 同一算法）。停用的题只记次数、不算进正确率；没有能算的作答时缺省；不设最少次数的门槛
 	Rate *int `json:"rate,omitempty"`
 
 	// WrongCount 其中答错的次数（= attemptCount − correctCount）
@@ -1378,6 +1438,14 @@ type BankKind string
 // 普通用户永远只会拿到 public 的题库 —— 看不到的题库在所有接口里都当作不存在。
 type BankVisibility string
 
+// BankCurrency defines model for BankCurrency.
+type BankCurrency struct {
+	// CheckedOn 与官方停用清单核对的日子。没有标记的题库缺省
+	CheckedOn *openapi_types.Date `json:"checkedOn,omitempty"`
+	Renamed   []RenamedItem       `json:"renamed"`
+	Retired   []RetiredItem       `json:"retired"`
+}
+
 // BankDetail defines model for BankDetail.
 type BankDetail struct {
 	Description *string        `json:"description,omitempty"`
@@ -1448,10 +1516,10 @@ type BankMeta struct {
 
 // BankSession defines model for BankSession.
 type BankSession struct {
-	// NoFrom 最小原题号
+	// NoFrom 最小原题号（停用的题也算，题号不因停用而变）
 	NoFrom int `json:"noFrom"`
 
-	// NoTo 最大原题号
+	// NoTo 最大原题号（同上）
 	NoTo          int    `json:"noTo"`
 	QuestionCount int    `json:"questionCount"`
 	Session       string `json:"session"`
@@ -1465,8 +1533,11 @@ type BankStats struct {
 	// EnrichedCount 已完成 AI 富化的题数
 	EnrichedCount int `json:"enrichedCount"`
 
-	// QuestionCount 题目总数
+	// QuestionCount 题目总数（不含停用的题，以下各项都是）
 	QuestionCount int `json:"questionCount"`
+
+	// RetiredCount 停用的题数。0 = 这个题库没有停用标记
+	RetiredCount *int `json:"retiredCount,omitempty"`
 
 	// Sessions 卷子（question.session）及各自题数。单套题库只有一项且 session 为空串
 	Sessions *[]BankSession `json:"sessions,omitempty"`
@@ -1566,6 +1637,10 @@ type DrillContext struct {
 
 	// NoTo 题号上限（year / pick）
 	NoTo *int `json:"noTo,omitempty"`
+
+	// RetiredItem 停用速查里的「就练这些」：靠这一样停用的东西才答得出的题。mode 仍是 pick，其余条件不参与取题。
+	// 整个出处由 `GET /banks/{slug}/currency` 的 practice 给。从这里做的题不会出现在首页的「继续」里。
+	RetiredItem *string `json:"retiredItem,omitempty"`
 
 	// Seed random / pick 的打乱种子（pick 可选：4.3 列表「打乱顺序」）
 	Seed *int64 `json:"seed,omitempty"`
@@ -2074,6 +2149,12 @@ type Progress struct {
 	WrongCount int `json:"wrongCount"`
 }
 
+// QuestionCurrency 这题的时效：靠了什么停用的东西、题面里哪些是旧说法。两样都没有的题缺省
+type QuestionCurrency struct {
+	Renamed []RenamedNotice `json:"renamed"`
+	Retired []RetiredNotice `json:"retired"`
+}
+
 // QuestionDetail defines model for QuestionDetail.
 type QuestionDetail struct {
 	BankSlug string `json:"bankSlug"`
@@ -2085,6 +2166,9 @@ type QuestionDetail struct {
 
 	// Contested 题库标注与社区投票是否不一致
 	Contested bool `json:"contested"`
+
+	// Currency 这题的时效：靠了什么停用的东西、题面里哪些是旧说法。两样都没有的题缺省
+	Currency *QuestionCurrency `json:"currency,omitempty"`
 
 	// DataIssue 题目本身有缺陷时的说明（题库脏点），正常不出现
 	DataIssue *string `json:"dataIssue,omitempty"`
@@ -2118,6 +2202,9 @@ type QuestionDetail struct {
 	// 最不该被无条件信任的那个（38% 与社区投票不一致）。
 	// 仅用于给出反馈信号，界面仍并列展示全部主张。
 	Reference *Reference `json:"reference,omitempty"`
+
+	// Retired 停用的题：要靠已经停用的东西才答得出。缺省 = 不是
+	Retired *bool `json:"retired,omitempty"`
 
 	// SourceLocale 题库正文的源语言。⭐ 带上它，界面才能把「没有译文」与
 	// 「请求的就是源语言」区分开 —— 只看 localized 两者都是 false。
@@ -2159,6 +2246,12 @@ type QuestionStatus struct {
 
 	// LastCorrect 我最近一次作答这题是否答对；没做过时缺省
 	LastCorrect *bool `json:"lastCorrect,omitempty"`
+
+	// Offset 这题在题目列表里的位置（从 0 数起）。只在 withRetired=true 且这题不是停用的时给
+	Offset *int `json:"offset,omitempty"`
+
+	// Retired 停用的题，不计数也不在题目列表里；只在 withRetired=true 时出现，其余时候缺省
+	Retired *bool `json:"retired,omitempty"`
 }
 
 // QuestionStatusSet defines model for QuestionStatusSet.
@@ -2205,9 +2298,12 @@ type QuestionSummary struct {
 	// Localized stem 是否为请求语言（Accept-Language 协商结果）的译文。
 	// **false 表示回退到了源语言原文** —— 与 `sourceLocale` 比对后决定是否标注
 	// 「本题暂无该语言版本」。请求源语言本身时同样是 false（那本就不是译文）。
-	Localized *bool  `json:"localized,omitempty"`
-	PickCount int    `json:"pickCount"`
-	Stem      string `json:"stem"`
+	Localized *bool `json:"localized,omitempty"`
+	PickCount int   `json:"pickCount"`
+
+	// Retired 停用的题：要靠已经停用的东西才答得出。缺省 = 不是
+	Retired *bool  `json:"retired,omitempty"`
+	Stem    string `json:"stem"`
 
 	// TagIds 这题的考纲域与考点标签 id（P9 #44）—— 列表据此写「这题考什么」、按考纲域分段；
 	// 名字从 /banks/{slug}/tags 取（列表不重复带名字）。
@@ -2369,9 +2465,47 @@ type RegistrationRequest struct {
 	Username *string `json:"username,omitempty"`
 }
 
+// RenameKind renamed = 只是改了名字，用法一样；superseded = 旧做法还能用，官方推荐新的
+type RenameKind string
+
 // RenameRequest defines model for RenameRequest.
 type RenameRequest struct {
 	Name string `json:"name"`
+}
+
+// RenamedItem defines model for RenamedItem.
+type RenamedItem struct {
+	Key string `json:"key"`
+
+	// Kind renamed = 只是改了名字，用法一样；superseded = 旧做法还能用，官方推荐新的
+	Kind    RenameKind `json:"kind"`
+	NewName string     `json:"newName"`
+
+	// Note 补充说明；没有时缺省
+	Note    *string `json:"note,omitempty"`
+	OldName string  `json:"oldName"`
+
+	// QuestionCount 题面里用了旧说法的题数
+	QuestionCount int `json:"questionCount"`
+
+	// Since 改名的年月 YYYY-MM；官方没写时缺省
+	Since *string `json:"since,omitempty"`
+}
+
+// RenamedNotice 题面用的旧说法，现在叫什么
+type RenamedNotice struct {
+	Key string `json:"key"`
+
+	// Kind renamed = 只是改了名字，用法一样；superseded = 旧做法还能用，官方推荐新的
+	Kind    RenameKind `json:"kind"`
+	NewName string     `json:"newName"`
+
+	// Note 补充说明；没有时缺省
+	Note    *string `json:"note,omitempty"`
+	OldName string  `json:"oldName"`
+
+	// Since 改名的年月 YYYY-MM；官方没写时缺省
+	Since *string `json:"since,omitempty"`
 }
 
 // Resume 「继续学习」的两条轨道，全部从 attempt 推导：
@@ -2388,6 +2522,78 @@ type Resume struct {
 	// Sequential questionId 缺省 = 题库已全部做过一遍
 	Sequential SequentialCursor `json:"sequential"`
 }
+
+// RetiredItem defines model for RetiredItem.
+type RetiredItem struct {
+	// About 它是什么
+	About string `json:"about"`
+
+	// ClosedOn 从哪天起不收新客；官方没写时缺省
+	ClosedOn *openapi_types.Date `json:"closedOn,omitempty"`
+
+	// EndedOn 哪天停（或已经停了）；没有日子时缺省
+	EndedOn *openapi_types.Date `json:"endedOn,omitempty"`
+
+	// Exam 考纲里还在不在
+	Exam struct {
+		// Name 考纲里的写法
+		Name *string `json:"name,omitempty"`
+
+		// Status listed = 考纲点名列着；parent = 只列了它的上一级（见 name）；not_listed = 没有
+		Status RetiredItemExamStatus `json:"status"`
+	} `json:"exam"`
+	Key  string `json:"key"`
+	Name string `json:"name"`
+
+	// Practice 一次作答的出处 —— 用户是从哪个入口做的这道题。
+	// ⭐ 它必须足以**重建那个入口**：首页「继续」只从最近一条作答推出来（P9 #13），不存游标表。
+	//
+	// P9 的四个入口（mode）：
+	// · year   —— 4.1 一套卷子（session）或一组题号（noFrom–noTo），按题号全部出
+	// · domain —— 4.2 一个考纲域 / 分组 / topic（tagIds 并集），按题号全部出
+	// · pick   —— 4.3 状态 ∧ 标签并集 ∧ 卷子/题号段
+	// · random —— 4.4 seed 固定打乱，取前 count 题
+	// 其余 mode（all / unseen / wrong / unsure / contested / tag / due）是 P9 之前的入口，旧记录照常解析。
+	Practice DrillContext `json:"practice"`
+
+	// Questions 靠它才答得出的题，按题号排
+	Questions []QuestionStatus `json:"questions"`
+
+	// Replacement 现在用什么；官方没给替代时缺省
+	Replacement *string `json:"replacement,omitempty"`
+
+	// Sources 依据：AWS 官方网页
+	Sources []string `json:"sources"`
+
+	// Stage closed = 不收新客，老客还能用；ending = 定了停的日子，还没到；ended = 已经停了。
+	// 按今天算好给出：停的日子过了就是 ended，客户端不用自己比日期。
+	Stage RetirementStage `json:"stage"`
+}
+
+// RetiredItemExamStatus listed = 考纲点名列着；parent = 只列了它的上一级（见 name）；not_listed = 没有
+type RetiredItemExamStatus string
+
+// RetiredNotice 一样停用了的东西：叫什么、到哪一步了、现在用什么。文字按请求的语言给好
+type RetiredNotice struct {
+	// ClosedOn 从哪天起不收新客；官方没写时缺省
+	ClosedOn *openapi_types.Date `json:"closedOn,omitempty"`
+
+	// EndedOn 哪天停（或已经停了）；没有日子时缺省
+	EndedOn *openapi_types.Date `json:"endedOn,omitempty"`
+	Key     string              `json:"key"`
+	Name    string              `json:"name"`
+
+	// Replacement 现在用什么；官方没给替代时缺省
+	Replacement *string `json:"replacement,omitempty"`
+
+	// Stage closed = 不收新客，老客还能用；ending = 定了停的日子，还没到；ended = 已经停了。
+	// 按今天算好给出：停的日子过了就是 ended，客户端不用自己比日期。
+	Stage RetirementStage `json:"stage"`
+}
+
+// RetirementStage closed = 不收新客，老客还能用；ending = 定了停的日子，还没到；ended = 已经停了。
+// 按今天算好给出：停的日子过了就是 ended，客户端不用自己比日期。
+type RetirementStage string
 
 // ScheduleResult 这次作答之后的记忆调度结果（FSRS）。
 //
@@ -3080,6 +3286,9 @@ type NoFromQuery = int
 // NoToQuery defines model for NoToQuery.
 type NoToQuery = int
 
+// RetiredItemQuery defines model for RetiredItemQuery.
+type RetiredItemQuery = string
+
 // SeedQuery defines model for SeedQuery.
 type SeedQuery = int64
 
@@ -3192,9 +3401,13 @@ type ListQuestionsParams struct {
 	Seed *SeedQuery `form:"seed,omitempty" json:"seed,omitempty"`
 
 	// Take 集合只取（排序后的）前 N 题 —— 4.4 随机一轮 10 题就是 seed + take=10
-	Take   *TakeQuery `form:"take,omitempty" json:"take,omitempty"`
-	Limit  *int       `form:"limit,omitempty" json:"limit,omitempty"`
-	Offset *int       `form:"offset,omitempty" json:"offset,omitempty"`
+	Take *TakeQuery `form:"take,omitempty" json:"take,omitempty"`
+
+	// RetiredItem 只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
+	// 停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
+	RetiredItem *RetiredItemQuery `form:"retiredItem,omitempty" json:"retiredItem,omitempty"`
+	Limit       *int              `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset      *int              `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // ListQuestionsParamsMode defines parameters for ListQuestions.
@@ -3235,6 +3448,14 @@ type ListQuestionStatusesParams struct {
 
 	// Take 集合只取（排序后的）前 N 题 —— 4.4 随机一轮 10 题就是 seed + take=10
 	Take *TakeQuery `form:"take,omitempty" json:"take,omitempty"`
+
+	// RetiredItem 只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
+	// 停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
+	RetiredItem *RetiredItemQuery `form:"retiredItem,omitempty" json:"retiredItem,omitempty"`
+
+	// WithRetired 把停用的题也放进 items（带 retired 标记，占着它原来的位置），其余各项给出自己在题目列表里的 offset。
+	// 合计与 firstUnseenOffset 不变：停用的题不计数。缺省时 items 里没有停用的题。
+	WithRetired *bool `form:"withRetired,omitempty" json:"withRetired,omitempty"`
 }
 
 // ListQuestionStatusesParamsMode defines parameters for ListQuestionStatuses.
@@ -3275,6 +3496,10 @@ type SummarizeQuestionsParams struct {
 
 	// Take 集合只取（排序后的）前 N 题 —— 4.4 随机一轮 10 题就是 seed + take=10
 	Take *TakeQuery `form:"take,omitempty" json:"take,omitempty"`
+
+	// RetiredItem 只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
+	// 停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
+	RetiredItem *RetiredItemQuery `form:"retiredItem,omitempty" json:"retiredItem,omitempty"`
 }
 
 // SummarizeQuestionsParamsMode defines parameters for SummarizeQuestions.
@@ -3512,6 +3737,9 @@ type ServerInterface interface {
 	// 题库详情与统计
 	// (GET /banks/{slug})
 	GetBank(w http.ResponseWriter, r *http.Request, slug Slug)
+	// 停用速查 —— 题库里用到的、已经停用或改了名字的东西
+	// (GET /banks/{slug}/currency)
+	GetBankCurrency(w http.ResponseWriter, r *http.Request, slug Slug)
 	// 题目列表（分页 + 标签筛选）
 	// (GET /banks/{slug}/questions)
 	ListQuestions(w http.ResponseWriter, r *http.Request, slug Slug, params ListQuestionsParams)
@@ -3773,6 +4001,12 @@ func (_ Unimplemented) ListBanks(w http.ResponseWriter, r *http.Request) {
 // 题库详情与统计
 // (GET /banks/{slug})
 func (_ Unimplemented) GetBank(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// 停用速查 —— 题库里用到的、已经停用或改了名字的东西
+// (GET /banks/{slug}/currency)
+func (_ Unimplemented) GetBankCurrency(w http.ResponseWriter, r *http.Request, slug Slug) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4599,6 +4833,38 @@ func (siw *ServerInterfaceWrapper) GetBank(w http.ResponseWriter, r *http.Reques
 	handler.ServeHTTP(w, r)
 }
 
+// GetBankCurrency operation middleware
+func (siw *ServerInterfaceWrapper) GetBankCurrency(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, AccessTokenScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBankCurrency(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListQuestions operation middleware
 func (siw *ServerInterfaceWrapper) ListQuestions(w http.ResponseWriter, r *http.Request) {
 
@@ -4788,6 +5054,19 @@ func (siw *ServerInterfaceWrapper) ListQuestions(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "retiredItem" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "retiredItem", r.URL.Query(), &params.RetiredItem, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "retiredItem"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "retiredItem", Err: err})
 		}
 		return
 	}
@@ -5009,6 +5288,32 @@ func (siw *ServerInterfaceWrapper) ListQuestionStatuses(w http.ResponseWriter, r
 		return
 	}
 
+	// ------------- Optional query parameter "retiredItem" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "retiredItem", r.URL.Query(), &params.RetiredItem, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "retiredItem"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "retiredItem", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "withRetired" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "withRetired", r.URL.Query(), &params.WithRetired, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withRetired"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withRetired", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListQuestionStatuses(w, r, slug, params)
 	}))
@@ -5196,6 +5501,19 @@ func (siw *ServerInterfaceWrapper) SummarizeQuestions(w http.ResponseWriter, r *
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "retiredItem" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "retiredItem", r.URL.Query(), &params.RetiredItem, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "retiredItem"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "retiredItem", Err: err})
 		}
 		return
 	}
@@ -6161,6 +6479,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/banks/{slug}", wrapper.GetBank)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/banks/{slug}/currency", wrapper.GetBankCurrency)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/banks/{slug}/questions", wrapper.ListQuestions)
@@ -8181,6 +8502,42 @@ func (response GetBank404JSONResponse) VisitGetBankResponse(w http.ResponseWrite
 	return err
 }
 
+type GetBankCurrencyRequestObject struct {
+	Slug Slug `json:"slug"`
+}
+
+type GetBankCurrencyResponseObject interface {
+	VisitGetBankCurrencyResponse(w http.ResponseWriter) error
+}
+
+type GetBankCurrency200JSONResponse BankCurrency
+
+func (response GetBankCurrency200JSONResponse) VisitGetBankCurrencyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBankCurrency404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetBankCurrency404JSONResponse) VisitGetBankCurrencyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListQuestionsRequestObject struct {
 	Slug   Slug `json:"slug"`
 	Params ListQuestionsParams
@@ -9067,6 +9424,9 @@ type StrictServerInterface interface {
 	// 题库详情与统计
 	// (GET /banks/{slug})
 	GetBank(ctx context.Context, request GetBankRequestObject) (GetBankResponseObject, error)
+	// 停用速查 —— 题库里用到的、已经停用或改了名字的东西
+	// (GET /banks/{slug}/currency)
+	GetBankCurrency(ctx context.Context, request GetBankCurrencyRequestObject) (GetBankCurrencyResponseObject, error)
 	// 题目列表（分页 + 标签筛选）
 	// (GET /banks/{slug}/questions)
 	ListQuestions(ctx context.Context, request ListQuestionsRequestObject) (ListQuestionsResponseObject, error)
@@ -10061,6 +10421,32 @@ func (sh *strictHandler) GetBank(w http.ResponseWriter, r *http.Request, slug Sl
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetBankResponseObject); ok {
 		if err := validResponse.VisitGetBankResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBankCurrency operation middleware
+func (sh *strictHandler) GetBankCurrency(w http.ResponseWriter, r *http.Request, slug Slug) {
+	var request GetBankCurrencyRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBankCurrency(ctx, request.(GetBankCurrencyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBankCurrency")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBankCurrencyResponseObject); ok {
+		if err := validResponse.VisitGetBankCurrencyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

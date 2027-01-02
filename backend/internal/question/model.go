@@ -28,6 +28,8 @@ type Summary struct {
 	// ⚠️ 请求源语言本身时也是 false（那本来就不是译文），界面据此不必标注：
 	//    判断标注与否用「请求的 locale ≠ 题库源语言 且 !Localized」。
 	Localized bool `db:"localized"`
+	// Retired：停用的题（见 currency 包）
+	Retired bool `db:"retired"`
 	// TagIDs 是这题的考纲域与考点标签（P9 #44）：列表据此写「这题考什么」、按考纲域分段。
 	// 顺序：考纲域在前，考点按权重（主 2 / 次 1）从高到低、同权按值；⛔ 不含 concept（全局概念不是题库的轴）。
 	// 列表查询之后一次 IN 查询补上（ListQuestions），⛔ 不逐题查；没有标签时是空切片，⛔ 不是 nil。
@@ -144,6 +146,15 @@ type Status struct {
 	ExternalNo  int   `db:"external_no"`
 	LastCorrect *bool `db:"last_correct"` // nil = 没做过
 	Bookmarked  bool  `db:"bookmarked"`
+	Retired     bool  `db:"retired"`
+	// Offset 是这道题在题目列表里的位置（与 ListFilter.Offset 同一种数法）；不在列表里的停用题为 nil
+	Offset *int `db:"-"`
+}
+
+// Member 是集合里的一道题，只带定位要用的。
+type Member struct {
+	ID      int64 `db:"id"`
+	Retired bool  `db:"retired"`
 }
 
 // Term 是题目用到的一个术语。
@@ -196,6 +207,10 @@ type ListFilter struct {
 	TermID int64
 	// OnlyBookmarked 只要该账号收藏了的题（个人化，需要 AccountID）。
 	OnlyBookmarked bool
+	// RetiredItem 非空 = 只要靠这一样停用的东西才答得出的题（currency 条目的 key）。
+	RetiredItem string
+	// WithRetired：把停用的题也取回来，占着它原来的位置。给「一题一格」与定位用，⛔ 不改变集合有多大。
+	WithRetired bool
 	// Seed 非 nil = 按种子固定打乱。与 Mode=due 互斥（复习队列按到期时间排）。
 	Seed *int64
 	// Take > 0 = 集合只取排序后的前 Take 题（4.4 一轮 10 题）。
@@ -204,6 +219,11 @@ type ListFilter struct {
 	Locale string
 	Limit  int
 	Offset int
+}
+
+// admits：这道题在不在集合里。停用的题缺省不在，只有两种集合收它：按停用的东西取的、自己收藏的。
+func (f ListFilter) admits(retired bool) bool {
+	return !retired || f.OnlyBookmarked || f.RetiredItem != ""
 }
 
 // Page 是一页题目。

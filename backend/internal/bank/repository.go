@@ -7,6 +7,8 @@ import (
 	"fmt"
 
 	"github.com/jmoiron/sqlx"
+
+	"github.com/bukahou/melete/backend/internal/currency"
 )
 
 // ErrNotFound 由 Repository 返回，让上层无需感知 sql.ErrNoRows。
@@ -54,6 +56,7 @@ func (r *mysqlRepository) LoadStats(ctx context.Context, bankID int64) (*Stats, 
 	err := r.db.GetContext(ctx, &s, `
 		SELECT
 		  COUNT(*) AS question_count,
+		  (SELECT COUNT(*) FROM question r WHERE r.bank_id = ? AND NOT (`+currency.Counted("r")+`)) AS retired_count,
 		  COALESCE(SUM(EXISTS(
 		    SELECT 1 FROM explanation e WHERE e.question_id = q.id
 		  )), 0) AS enriched_count,
@@ -64,14 +67,14 @@ func (r *mysqlRepository) LoadStats(ctx context.Context, bankID int64) (*Stats, 
 		    WHERE bl.question_id = q.id AND bl.source = 'bank_label'
 		      AND bl.answer <> cv.answer
 		  )), 0) AS contested_count
-		FROM question q WHERE q.bank_id = ?`, bankID)
+		FROM question q WHERE q.bank_id = ? AND `+currency.Counted("q"), bankID, bankID)
 	if err != nil {
 		return nil, fmt.Errorf("统计题库 %d: %w", bankID, err)
 	}
 	if err := r.db.SelectContext(ctx, &s.Sessions, `
-		SELECT session, COUNT(*) AS question_count,
+		SELECT session, SUM(`+currency.Counted("q")+`) AS question_count,
 		       MIN(external_no) AS no_from, MAX(external_no) AS no_to
-		FROM question WHERE bank_id = ? GROUP BY session ORDER BY session`, bankID); err != nil {
+		FROM question q WHERE bank_id = ? GROUP BY session ORDER BY session`, bankID); err != nil {
 		return nil, fmt.Errorf("统计题库 %d 的卷子: %w", bankID, err)
 	}
 	return &s, nil
@@ -83,7 +86,7 @@ func (r *mysqlRepository) ListTags(ctx context.Context, bankID int64, tagType st
 		SELECT t.id, t.bank_id, t.type, t.value, t.i18n, COUNT(qt.question_id) AS question_count
 		FROM tag t
 		JOIN question_tag qt ON qt.tag_id = t.id
-		JOIN question q      ON q.id = qt.question_id AND q.bank_id = ?
+		JOIN question q      ON q.id = qt.question_id AND q.bank_id = ? AND ` + currency.Counted("q") + `
 		WHERE t.bank_id IN (0, ?)`
 	args := []any{bankID, bankID}
 	if tagType != "" {

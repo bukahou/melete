@@ -1236,11 +1236,33 @@ export interface paths {
         };
         /**
          * 一个题目集合里每道题做得怎样（不带题干）
-         * @description 条件与 `GET /banks/{slug}/questions` 完全相同，顺序也相同：第 i 项就是列表的第 i 题。不分页，一次给全。
+         * @description 条件与 `GET /banks/{slug}/questions` 完全相同，顺序也相同：第 i 项就是列表的第 i 题（给了 withRetired 时看各项的 offset）。不分页，一次给全。
          *     给「一题一格」的画面用：只有题号、上次对错、有没有收藏，⛔ 不带题干。
          *     total / answered / correct 与 `/questions/summary` 是同一组数。需要会话。
          */
         get: operations["listQuestionStatuses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/banks/{slug}/currency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 停用速查 —— 题库里用到的、已经停用或改了名字的东西
+         * @description 停用的每样一条：是什么、什么时候起、现在用什么、考纲里还在不在、靠它才答得出的题。
+         *     改了名字的另列，题目照常练。没有标记的题库两个列表都是空的（`BankStats.retiredCount` 为 0 时界面不放入口）。
+         *     需要会话：题目上带着自己做得怎样。
+         */
+        get: operations["getBankCurrency"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1562,6 +1584,10 @@ export interface components {
             lastCorrect?: boolean;
             /** @description 我是否收藏了这题 */
             bookmarked: boolean;
+            /** @description 停用的题，不计数也不在题目列表里；只在 withRetired=true 时出现，其余时候缺省 */
+            retired?: boolean;
+            /** @description 这题在题目列表里的位置（从 0 数起）。只在 withRetired=true 且这题不是停用的时给 */
+            offset?: number;
         };
         Home: {
             bankSlug: string;
@@ -1831,7 +1857,7 @@ export interface components {
             correctCount: number;
             /** @description 其中答错的次数（= attemptCount − correctCount） */
             wrongCount: number;
-            /** @description 正确率（0–100，四舍五入，与 RecentAccuracy.rate 同一算法）。attemptCount 为 0 时缺省；不设最少次数的门槛 */
+            /** @description 正确率（0–100，四舍五入，与 RecentAccuracy.rate 同一算法）。停用的题只记次数、不算进正确率；没有能算的作答时缺省；不设最少次数的门槛 */
             rate?: number;
         };
         ActivityBucket: components["schemas"]["ActivityStats"] & {
@@ -1976,6 +2002,11 @@ export interface components {
              *     它是这个术语所属的考点，留给不认得 termId 的客户端当退路。整个出处由 `GET /terms/{id}` 的 practice 给，客户端原样使用。
              */
             termId?: number;
+            /**
+             * @description 停用速查里的「就练这些」：靠这一样停用的东西才答得出的题。mode 仍是 pick，其余条件不参与取题。
+             *     整个出处由 `GET /banks/{slug}/currency` 的 practice 给。从这里做的题不会出现在首页的「继续」里。
+             */
+            retiredItem?: string;
         };
         AttemptInput: {
             /** Format: int64 */
@@ -2653,8 +2684,10 @@ export interface components {
         };
         /** @description 题库的内容侧统计（与用户无关） */
         BankStats: {
-            /** @description 题目总数 */
+            /** @description 题目总数（不含停用的题，以下各项都是） */
             questionCount: number;
+            /** @description 停用的题数。0 = 这个题库没有停用标记 */
+            retiredCount?: number;
             /** @description 已完成 AI 富化的题数 */
             enrichedCount: number;
             /** @description 题库标注与社区投票不一致的题数 */
@@ -2665,10 +2698,92 @@ export interface components {
         BankSession: {
             session: string;
             questionCount: number;
-            /** @description 最小原题号 */
+            /** @description 最小原题号（停用的题也算，题号不因停用而变） */
             noFrom: number;
-            /** @description 最大原题号 */
+            /** @description 最大原题号（同上） */
             noTo: number;
+        };
+        BankCurrency: {
+            /**
+             * Format: date
+             * @description 与官方停用清单核对的日子。没有标记的题库缺省
+             */
+            checkedOn?: string;
+            retired: components["schemas"]["RetiredItem"][];
+            renamed: components["schemas"]["RenamedItem"][];
+        };
+        /**
+         * @description closed = 不收新客，老客还能用；ending = 定了停的日子，还没到；ended = 已经停了。
+         *     按今天算好给出：停的日子过了就是 ended，客户端不用自己比日期。
+         * @enum {string}
+         */
+        RetirementStage: "closed" | "ending" | "ended";
+        /** @description 一样停用了的东西：叫什么、到哪一步了、现在用什么。文字按请求的语言给好 */
+        RetiredNotice: {
+            /** @example snow-family */
+            key: string;
+            name: string;
+            stage: components["schemas"]["RetirementStage"];
+            /**
+             * Format: date
+             * @description 从哪天起不收新客；官方没写时缺省
+             */
+            closedOn?: string;
+            /**
+             * Format: date
+             * @description 哪天停（或已经停了）；没有日子时缺省
+             */
+            endedOn?: string;
+            /** @description 现在用什么；官方没给替代时缺省 */
+            replacement?: string;
+        };
+        RetiredItem: components["schemas"]["RetiredNotice"] & {
+            /** @description 它是什么 */
+            about: string;
+            /** @description 考纲里还在不在 */
+            exam: {
+                /**
+                 * @description listed = 考纲点名列着；parent = 只列了它的上一级（见 name）；not_listed = 没有
+                 * @enum {string}
+                 */
+                status: "listed" | "parent" | "not_listed";
+                /** @description 考纲里的写法 */
+                name?: string;
+            };
+            /** @description 靠它才答得出的题，按题号排 */
+            questions: components["schemas"]["QuestionStatus"][];
+            practice: components["schemas"]["DrillContext"];
+            /** @description 依据：AWS 官方网页 */
+            sources: string[];
+        };
+        /**
+         * @description renamed = 只是改了名字，用法一样；superseded = 旧做法还能用，官方推荐新的
+         * @enum {string}
+         */
+        RenameKind: "renamed" | "superseded";
+        /** @description 题面用的旧说法，现在叫什么 */
+        RenamedNotice: {
+            /** @example kinesis-data-firehose */
+            key: string;
+            kind: components["schemas"]["RenameKind"];
+            oldName: string;
+            newName: string;
+            /**
+             * @description 改名的年月 YYYY-MM；官方没写时缺省
+             * @example 2024-02
+             */
+            since?: string;
+            /** @description 补充说明；没有时缺省 */
+            note?: string;
+        };
+        RenamedItem: components["schemas"]["RenamedNotice"] & {
+            /** @description 题面里用了旧说法的题数 */
+            questionCount: number;
+        };
+        /** @description 这题的时效：靠了什么停用的东西、题面里哪些是旧说法。两样都没有的题缺省 */
+        QuestionCurrency: {
+            retired: components["schemas"]["RetiredNotice"][];
+            renamed: components["schemas"]["RenamedNotice"][];
         };
         /**
          * @description 通用 (type, value) 结构，不硬编码任何特定题库的分类体系。
@@ -2790,6 +2905,8 @@ export interface components {
             lastCorrect?: boolean;
             /** @description 我是否收藏了这题（P9 */
             bookmarked?: boolean;
+            /** @description 停用的题：要靠已经停用的东西才答得出。缺省 = 不是 */
+            retired?: boolean;
             stem: string;
             /** @enum {string} */
             kind: "single" | "multi";
@@ -2819,6 +2936,7 @@ export interface components {
              * @example zh
              */
             sourceLocale?: string;
+            currency?: components["schemas"]["QuestionCurrency"];
             reference?: components["schemas"]["Reference"];
             /** @description 题目本身有缺陷时的说明（题库脏点），正常不出现 */
             dataIssue?: string;
@@ -2929,6 +3047,11 @@ export interface components {
         SeedQuery: number;
         /** @description 集合只取（排序后的）前 N 题 —— 4.4 随机一轮 10 题就是 seed + take=10 */
         TakeQuery: number;
+        /**
+         * @description 只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
+         *     停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
+         */
+        RetiredItemQuery: string;
         /** @description 题库 slug；缺省 = 当前题库（同 `GET /me/bank`；都没有则为第一个题库） */
         BankQuery: string;
         /** @description 题库 slug，如 aws-saa-c03 */
@@ -4329,6 +4452,11 @@ export interface operations {
                 seed?: components["parameters"]["SeedQuery"];
                 /** @description 集合只取（排序后的）前 N 题 —— 4.4 随机一轮 10 题就是 seed + take=10 */
                 take?: components["parameters"]["TakeQuery"];
+                /**
+                 * @description 只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
+                 *     停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
+                 */
+                retiredItem?: components["parameters"]["RetiredItemQuery"];
                 limit?: number;
                 offset?: number;
             };
@@ -4386,6 +4514,11 @@ export interface operations {
                 seed?: components["parameters"]["SeedQuery"];
                 /** @description 集合只取（排序后的）前 N 题 —— 4.4 随机一轮 10 题就是 seed + take=10 */
                 take?: components["parameters"]["TakeQuery"];
+                /**
+                 * @description 只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
+                 *     停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
+                 */
+                retiredItem?: components["parameters"]["RetiredItemQuery"];
             };
             header?: never;
             path: {
@@ -4441,6 +4574,16 @@ export interface operations {
                 seed?: components["parameters"]["SeedQuery"];
                 /** @description 集合只取（排序后的）前 N 题 —— 4.4 随机一轮 10 题就是 seed + take=10 */
                 take?: components["parameters"]["TakeQuery"];
+                /**
+                 * @description 只要靠这一样停用的东西才答得出的题（`GET /banks/{slug}/currency` 里 retired 的 key）。
+                 *     停用的题缺省不出现在任何集合里，只有两种集合例外：这个条件，和 bookmarked=true（自己收藏的）。
+                 */
+                retiredItem?: components["parameters"]["RetiredItemQuery"];
+                /**
+                 * @description 把停用的题也放进 items（带 retired 标记，占着它原来的位置），其余各项给出自己在题目列表里的 offset。
+                 *     合计与 firstUnseenOffset 不变：停用的题不计数。缺省时 items 里没有停用的题。
+                 */
+                withRetired?: boolean;
             };
             header?: never;
             path: {
@@ -4458,6 +4601,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuestionStatusSet"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getBankCurrency: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 题库 slug，如 aws-saa-c03 */
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankCurrency"];
                 };
             };
             404: components["responses"]["NotFound"];

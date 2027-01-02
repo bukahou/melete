@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/bukahou/melete/backend/internal/currency"
 	"github.com/bukahou/melete/backend/internal/expectedscore"
 	"github.com/bukahou/melete/backend/internal/userid"
 )
 
-// loadAttemptHistory 取一个账号在某题库的全部作答，按先后排列，供估计预计正确率。
+// loadAttemptHistory 取一个账号在某题库的全部作答（停用的题除外），按先后排列，供估计预计正确率。
 //
 // 估计要逐题看「与上一次隔了多久」，并在两个时刻各算一遍。把三列取回来在内存里算：
 // 规则只有 expectedscore 里那一份，⛔ 不用 SQL 的窗口函数再写一遍。
@@ -26,7 +27,7 @@ func (s *service) loadAttemptHistory(ctx context.Context, accountID userid.UserI
 		FROM attempt a
 		JOIN question q ON q.id = a.question_id
 		JOIN bank b     ON b.id = q.bank_id AND b.slug = ?
-		WHERE a.user_id = ?
+		WHERE a.user_id = ? AND `+currency.Counted("q")+`
 		ORDER BY a.created_at, a.id`, slug, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("取作答历史: %w", err)
