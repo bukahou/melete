@@ -65,17 +65,17 @@ describe("学习履历", () => {
 
   it("一句话与首页同一套说法，一排数都是接口给的", async () => {
     const { text, html } = await page();
-    expect(text).toContain("现在去考，预计能答对69%，离合格线还差 3 点。");
+    expect(text).toContain("现在去考，预计能答对 69%，离合格线还差 3 点");
     expect(html).toContain("预计 69%；合格线 72%，安全线 82%");
     for (const s of ["做过的题，共 200 120", "总解答数 345", "近 7 天解答数 22", "连续在做 12 天"]) expect(text, s).toContain(s);
     expect(text).not.toContain("前 ±"); // 没得比的时候不写
   });
   it.each([
-    [{ rate: undefined, remaining: 53 }, { remaining: 53, passRate: 72, safetyRate: 82, bands: [] }, "再做 53 题，就能知道离合格线还有多远。"],
-    [{ rate: 46, remaining: 0 }, { grade: "D", remaining: 0, passRate: 72, safetyRate: 82, next: { line: "pass", points: 26 }, bands: [] }, "离合格线还差 26 点，先打基础。"],
-    [{ rate: 76, remaining: 0 }, { grade: "B", remaining: 0, passRate: 72, safetyRate: 82, next: { line: "safety", points: 6 }, bands: [] }, "过了合格线但还不稳，离安全线差 6 点。"],
-    [{ rate: 90, remaining: 0 }, { grade: "A", remaining: 0, passRate: 72, safetyRate: 82, bands: [] }, "过了安全线，比较稳。"],
-    [{ rate: 58, remaining: 0 }, undefined, "这个题库没有官方合格线。"],
+    [{ rate: undefined, remaining: 53 }, { remaining: 53, passRate: 72, safetyRate: 82, bands: [] }, "再做 53 题，就能知道离合格线还有多远"],
+    [{ rate: 46, remaining: 0 }, { grade: "D", remaining: 0, passRate: 72, safetyRate: 82, next: { line: "pass", points: 26 }, bands: [] }, "离合格线还差 26 点，先打基础"],
+    [{ rate: 76, remaining: 0 }, { grade: "B", remaining: 0, passRate: 72, safetyRate: 82, next: { line: "safety", points: 6 }, bands: [] }, "过了合格线但还不稳，离安全线差 6 点"],
+    [{ rate: 90, remaining: 0 }, { grade: "A", remaining: 0, passRate: 72, safetyRate: 82, bands: [] }, "过了安全线，比较稳"],
+    [{ rate: 58, remaining: 0 }, undefined, "这个题库没有官方合格线"],
   ])("其余五种情况：%j", async (estimate, passGrade, said) => {
     api.getMyProgress.mockResolvedValue(progress({ estimate, passGrade } as Partial<Progress>));
     const { text, html } = await page();

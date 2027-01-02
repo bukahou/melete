@@ -1,62 +1,83 @@
+import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
+import { GroupCard, OpenSetCard, TopicCard } from "@/components/home/cards";
 import { ChooseBank } from "@/components/home/ChooseBank";
-import { DomainProgress } from "@/components/home/DomainProgress";
-import { Headline } from "@/components/home/Headline";
-import { PracticeWays } from "@/components/home/PracticeWays";
-import { RecentActivity } from "@/components/home/RecentActivity";
-import { StartButton } from "@/components/home/StartButton";
-import { MapLegend, TopicMap } from "@/components/home/TopicMap";
-import { WeakestTopics } from "@/components/home/WeakestTopics";
-import { getBank, getMyActivity, getMyProgress, getMyResume, getMyTopicMap, listBanks, resolveStudyBank } from "@/lib/api";
-import { tagTypeLabel } from "@/lib/claims";
-import { sessionLabel } from "@/lib/drillLabel";
-import { groupSize, studyGroups } from "@/lib/studyGroups";
+import { Hero } from "@/components/home/Hero";
+import { heroSlides } from "@/components/home/heroSlides";
+import { RecentPanel } from "@/components/home/RecentPanel";
+import { ScorePanel } from "@/components/home/ScorePanel";
+import { setLabel } from "@/components/home/setLabel";
+import { Shelf } from "@/components/home/Shelf";
+import { TopicMap } from "@/components/home/TopicMap";
+import { getBank, getMyActivity, getMyHome, getMyOverview, getMyProgress, listBanks, resolveStudyBank } from "@/lib/api";
+import { allTopicsHref, drillHref } from "@/lib/drillSpec";
+import { studyGroups } from "@/lib/studyGroups";
 
 export const revalidate = 0;
 
 /**
- * 首页：现在考怎么样 → 接着做 → 哪里弱 → 最近练了多少。只讲正在学的这一个题库。
+ * 首页：接着做什么 → 现在考怎么样、最近练了多少 → 做到一半的、先补的 → 整个题库的样子。只讲正在学的这一个题库。
  *
  * 是哪个题库由后端定（GET /me/bank），⛔ 前端不自己猜 —— iOS 与网页必须看到同一个。
+ * 挑哪几个考点、什么次序也由后端定（GET /me/home）。
  */
 export default async function HomePage() {
-  const [t, dash, locale, slug] = await Promise.all([getTranslations("home"), getTranslations("dash"), getLocale(), resolveStudyBank()]);
+  const [t, dash, mode, locale, slug] = await Promise.all([getTranslations("home"), getTranslations("dash"), getTranslations("mode"), getLocale(), resolveStudyBank()]);
   if (!slug) return <ChooseBank t={t} banks={await listBanks()} />;
 
-  const [bank, progress, resume, map, month, week] = await Promise.all([
-    getBank(slug), getMyProgress(slug), getMyResume(slug), getMyTopicMap(slug), getMyActivity("30d", slug), getMyActivity("7d", slug),
+  const [bank, home, progress, activity, overview] = await Promise.all([
+    getBank(slug), getMyHome(slug), getMyProgress(slug), getMyActivity("30d", slug), getMyOverview(),
   ]);
-  const domain = tagTypeLabel(bank.meta, "domain", locale);
-  const groups = studyGroups(bank);
-  const first = groups[0];
-  const firstLabel = first && (first.ctx.session
-    ? sessionLabel(bank.meta, first.ctx.session, locale)
-    : dash("rangeLabel", { from: first.ctx.noFrom ?? 1, to: first.ctx.noTo ?? 1 }));
+  const kit = {
+    // 考纲树不给：只有一个考点的分组会把考点叫成分组的名字
+    meta: { ...bank.meta, topicTree: undefined },
+    locale,
+    t: dash as never,
+    mode: mode as never,
+  };
+  const slides = heroSlides(t, bank, locale, home.highlights, kit);
+  const first = studyGroups(bank)[0];
+  const card = { t, slug, locale, bankLocale: bank.locale };
+  const more = { href: allTopicsHref(slug), label: t("allTopics") };
+  const groups = home.map.groups.filter((g) => g.name && g.tagIds?.length);
+  const { reinforce, openSets, unstarted, map } = home;
 
   return (
     <>
-      <Headline t={t} estimate={progress.estimate} passGrade={progress.passGrade}
-                action={<StartButton t={t} slug={slug} cursor={resume.cursor} progress={progress} first={first} firstLabel={firstLabel} />} />
+      {slides.length > 0 ? <Hero slides={slides} /> : (
+        <header className="page-head">
+          <h1>{bank.meta.shortName ?? bank.name}</h1>
+          {first && <Link href={drillHref(slug, first.ctx, { via: "home" })} className="btn">{t("start")}</Link>}
+        </header>
+      )}
 
-      <div className="home-cols">
-        <section className="min-w-0">
-          <div className="section-head"><h2 className="section-title">{t("map")}</h2><MapLegend t={t} /></div>
-          {/* 地图有几十个链接：用键盘的人可以一步跳过去 */}
-          <a href="#after-map" className="sr-only focus:not-sr-only focus:mb-2 focus:inline-block">{t("skipMap")}</a>
-          <TopicMap t={t} slug={slug} map={map} />
-          <span id="after-map" tabIndex={-1} />
+      <div className="home-panels">
+        <ScorePanel t={t} estimate={progress.estimate} passGrade={progress.passGrade} />
+        <RecentPanel t={t} locale={locale} activity={activity} streakDays={overview.streakDays} />
+      </div>
+
+      {openSets.length > 0 && (
+        <Shelf title={t("openSets")}>
+          {openSets.map((set, i) => <li key={i} className="shelf-wide"><OpenSetCard t={t} slug={slug} set={set} label={setLabel(set, kit)} /></li>)}
+        </Shelf>
+      )}
+      {reinforce.topics.length > 0 && (
+        <Shelf title={t(`reinforce_${reinforce.basis}`)} note={t(`reinforceNote_${reinforce.basis}`)} more={more}>
+          {reinforce.topics.map((topic, i) => <li key={i} className="shelf-ranked"><b className="display" aria-hidden>{i + 1}</b><TopicCard {...card} topic={topic} /></li>)}
+        </Shelf>
+      )}
+      {map.groups.length > 0 && <TopicMap {...card} map={map} />}
+      {unstarted.length > 0 && (
+        <Shelf title={t("unstarted")} more={more}>
+          {unstarted.map((topic, i) => <li key={i} className="shelf-topic"><TopicCard {...card} topic={topic} /></li>)}
+        </Shelf>
+      )}
+      {groups.length > 0 && (
+        <section className="home-section">
+          <div className="section-head"><h2>{t("byGroup")}</h2></div>
+          <div className="group-cards">{groups.map((g, i) => <GroupCard key={i} t={t} slug={slug} group={g} />)}</div>
         </section>
-        <div className="grid content-start gap-8">
-          <WeakestTopics t={t} slug={slug} weakest={map.weakest} />
-          <PracticeWays t={t} slug={slug} domain={domain} domains={map.domains.length}
-                        groups={first?.ctx.session ? t("wayYearBySession", { n: groups.length }) : t("wayYearBySize", { n: groups.length, size: groupSize(bank) })} />
-        </div>
-      </div>
-
-      <div className="home-low">
-        <RecentActivity t={t} locale={locale} activity={month} lately={week} />
-        <DomainProgress t={t} label={domain} domains={map.domains} />
-      </div>
+      )}
     </>
   );
 }

@@ -24,7 +24,7 @@ export { voteDistribution, hasDisagreement, DRILL_MODES, parseDrillMode } from "
 
 import type {
   Bank, BankDetail, Tag, QuestionDetail, QuestionPage, AttemptResult, DrillMode,
-  Progress, TagStat, Resume, DrillContext, Overview, Activity, ActivityRange, TopicMap, QuestionStatusSet,
+  Progress, TagStat, DrillContext, Home, Overview, Activity, ActivityRange, QuestionStatusSet,
   SessionInfo, MyAccess, MyProfile, AccountOverview, AdminUserPage, AdminUserDetail, Lockouts, MailReport, CurrentBank, SetSummary, TermSummary, TermDetail, RandomRound,
 } from "./claims";
 
@@ -183,11 +183,11 @@ export async function recordAttempt(
 
 const bankQuery = (bank?: string) => (bank ? `?bank=${encodeURIComponent(bank)}` : "");
 export const getMyProgress = (bank?: string) => get<Progress>(`/me/progress${bankQuery(bank)}`, 0, true);
-export const getMyResume = (bank?: string) => get<Resume>(`/me/resume${bankQuery(bank)}`, 0, true);
+/** 首页的一份内容：大图轮换的几项、做到一半的、先补的、知识地图、还没开始的。 */
+export const getMyHome = (bank?: string) => get<Home>(`/me/home${bankQuery(bank)}`, 0, true);
 /** 每个标签做得怎样，弱的在前。minAttempts 为 0 时连一道没做过的也在内，排在最后。 */
 export const getMyTagStats = (type: Tag["type"], minAttempts: number, bank?: string) =>
   get<TagStat[]>(`/me/tag-stats?type=${type}&minAttempts=${minAttempts}${bank ? `&bank=${encodeURIComponent(bank)}` : ""}`, 0, true);
-export const getMyTopicMap = (bank?: string) => get<TopicMap>(`/me/topic-map${bankQuery(bank)}`, 0, true);
 export const getMyActivity = (range: ActivityRange, bank?: string) =>
   get<Activity>(`/me/activity?range=${range}${bank ? `&bank=${encodeURIComponent(bank)}` : ""}`, 0, true);
 /** 最近几轮随机，从新到旧。 */

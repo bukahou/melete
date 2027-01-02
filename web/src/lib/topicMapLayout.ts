@@ -1,3 +1,4 @@
+import { dotPitch } from "./dotMatrix";
 import { squarify, type Box } from "./treemap";
 
 /**
@@ -14,32 +15,39 @@ export type Fit = {
   width: number;
   /** 起始高度（px）；narrow 每个大类各算各的，这里是每段最少多高 */
   height: number;
-  /** 一格的短边至少多长（px）：鼠标 24，手指 40。达不到就把地图加高 */
-  minSide: number;
+  /** 一格至少多宽、多高（px）：要写得下名字、点得准。达不到就把地图加高 */
+  minWidth: number;
+  minHeight: number;
 };
 
-/** ⚠️ 各套的使用范围在 styles/home.css 的容器查询里（520、740），两边一起改。 */
+/** ⚠️ 各套的使用范围在 styles/home.css 的容器查询里（560、900），两边一起改。 */
 export const FITS: readonly [Fit, Fit, Fit] = [
-  { name: "narrow", width: 324, height: 64, minSide: 40 },
-  { name: "medium", width: 620, height: 600, minSide: 24 },
-  { name: "wide", width: 820, height: 570, minSide: 24 },
+  { name: "narrow", width: 354, height: 56, minWidth: 44, minHeight: 36 },
+  { name: "medium", width: 740, height: 260, minWidth: 44, minHeight: 34 },
+  { name: "wide", width: 1120, height: 260, minWidth: 44, minHeight: 34 },
 ];
 
-/** 面积按题数的这个次方算：照实按题数，最大的一格会占掉半张图，小的看不见。 */
-const EXPONENT = 0.75;
-/** 每个大类白给全图的这么一份：名字要占一条的高度，小的大类不补就只剩一条缝。 */
-const GROUP_BONUS = 0.01;
-const LABEL = 19;      // 大类名字那一条的高度
-const GROUP_GAP = 5;   // 块与块之间
-const TILE_GAP = 2;    // 格与格之间
-const SEGMENT_GAP = 12; // 窄屏，段与段之间
+/** 一格里至少隔这么开，点才分得清是实心还是空心。 */
+const MIN_PITCH = 4.5;
+/** 题再少的格子也按全图的这么一份算，不然写不下名字；大类同理。 */
+const TILE_FLOOR = 0.019;
+const GROUP_FLOOR = 0.05;
+const LABEL = 24;       // 大类名字那一条的高度
+export const TILE_HEAD = 20; // 一格里写名字的那一条
+const GROUP_GAP = 20;   // 块与块之间
+const TILE_GAP = 12;    // 格与格之间
+const SEGMENT_GAP = 18; // 窄屏，段与段之间
 
 type Group = { topics: ReadonlyArray<{ questionCount: number }> };
 export type PlacedGroup = { label: Box; tiles: Box[] };
 export type PlacedMap = { height: number; groups: PlacedGroup[] };
 
-const weightsOf = (g: Group) => g.topics.map((t) => t.questionCount ** EXPONENT);
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+/** 面积按题数，太小的补到能写下名字。 */
+function weigh(groups: readonly Group[]): number[][] {
+  const total = sum(groups.flatMap((g) => g.topics.map((t) => t.questionCount)));
+  return groups.map((g) => g.topics.map((t) => Math.max(t.questionCount, total * TILE_FLOOR)));
+}
 
 export function layoutTopicMap(groups: readonly Group[], fit: Fit, { labelled = true } = {}): PlacedMap {
   const label = labelled ? LABEL : 0;
@@ -48,10 +56,10 @@ export function layoutTopicMap(groups: readonly Group[], fit: Fit, { labelled = 
 
 /** 宽屏：大类也按大小切开，铺成一整张。 */
 function mosaic(groups: readonly Group[], fit: Fit, label: number): PlacedMap {
-  const weights = groups.map(weightsOf);
+  const weights = weigh(groups);
   const total = sum(weights.map(sum));
-  const blocks = weights.map((w) => sum(w) + total * GROUP_BONUS);
-  return grownUntilReachable(fit.height, fit.minSide, (height) => ({
+  const blocks = weights.map((w) => Math.max(sum(w), total * GROUP_FLOOR));
+  return grownUntilReadable(fit, groups, (height) => ({
     height,
     groups: squarify(blocks, { x: 0, y: 0, w: fit.width + GROUP_GAP, h: height + GROUP_GAP }).map((b, i) => ({
       label: { x: b.x, y: b.y, w: b.w - GROUP_GAP, h: label },
@@ -63,11 +71,11 @@ function mosaic(groups: readonly Group[], fit: Fit, label: number): PlacedMap {
 /** 窄屏：一个大类一段，自上而下；每段各自长到格子点得准为止。 */
 function stacked(groups: readonly Group[], fit: Fit, label: number): PlacedMap {
   let y = 0;
-  const placed = groups.map((g) => {
-    const weights = weightsOf(g);
-    const one = grownUntilReachable(fit.height, fit.minSide, (height) => ({
+  const weights = weigh(groups);
+  const placed = groups.map((g, i) => {
+    const one = grownUntilReadable(fit, [g], (height) => ({
       height,
-      groups: [{ label: { x: 0, y, w: fit.width, h: label }, tiles: tilesIn(weights, { x: 0, y: y + label, w: fit.width, h: height }) }],
+      groups: [{ label: { x: 0, y, w: fit.width, h: label }, tiles: tilesIn(weights[i], { x: 0, y: y + label, w: fit.width, h: height }) }],
     }));
     y += label + one.height + SEGMENT_GAP;
     return one.groups[0];
@@ -81,14 +89,16 @@ function tilesIn(weights: number[], box: Box): Box[] {
     .map((b) => ({ ...b, w: b.w - TILE_GAP, h: b.h - TILE_GAP }));
 }
 
-/** 从 start 起一点点加高，直到最窄的一格也有 minSide；加到 8 倍还不行就用其中最好的一次。 */
-function grownUntilReachable(start: number, minSide: number, place: (height: number) => PlacedMap): PlacedMap {
-  let best: { map: PlacedMap; side: number } | undefined;
-  for (let height = start; height <= start * 8; height *= 1.03) {
+/** 从起始高度一点点加高，直到每一格都点得准、里面的点都分得清；加到 12 倍还不行就用其中最好的一次。 */
+function grownUntilReadable(fit: Fit, groups: readonly Group[], place: (height: number) => PlacedMap): PlacedMap {
+  const counts = groups.flatMap((g) => g.topics.map((t) => t.questionCount));
+  let best: { map: PlacedMap; score: number } | undefined;
+  for (let height = fit.height; height <= fit.height * 12; height *= 1.03) {
     const map = place(Math.round(height));
-    const side = Math.min(...map.groups.flatMap((g) => g.tiles.map((t) => Math.min(t.w, t.h))));
-    if (side >= minSide) return map;
-    if (!best || side > best.side) best = { map, side };
+    const score = Math.min(...map.groups.flatMap((g) => g.tiles).map((t, i) =>
+      Math.min(t.w / fit.minWidth, t.h / fit.minHeight, dotPitch(t.w, t.h - TILE_HEAD, counts[i]) / MIN_PITCH)));
+    if (score >= 1) return map;
+    if (!best || score > best.score) best = { map, score };
   }
   return best!.map;
 }
