@@ -1,7 +1,7 @@
 /* 用语集：检索框、按大类与字母挑、一张卡一个术语、从边上出来的详情。 */
 
 .term-query { display: flex; align-items: center; gap: 12px; max-width: 620px; min-height: 52px; margin: 22px 0 16px; padding: 0 6px 0 20px; border: 1px solid var(--color-rule); border-radius: 99px; background: var(--color-paper); }
-.term-query:focus-within { border-color: var(--color-accent); }
+.term-query:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
 .term-query svg { flex: none; color: var(--color-muted); }
 .term-query input { flex: 1; min-width: 0; padding: 12px 0; background: none; outline: none; font-size: 17px; }
 .term-query input::placeholder { color: var(--color-muted); }

@@ -22,7 +22,7 @@ vi.mock("next-intl/server", async () => {
 });
 const api = vi.hoisted(() => {
   const names = ["getBank", "getMyActivity", "getMyOverview", "getMyProgress", "getMyTagStats", "summarizeQuestions", "listQuestions", "resolveStudyBank", "getTerm", "listTerms",
-    "listTopics", "getTopic", "listQuestionStatuses", "listAxisTags", "listBankTags"] as const;
+    "listTopics", "getTopic", "getQuestion", "listQuestionStatuses", "listAxisTags", "listBankTags"] as const;
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>;
 });
 vi.mock("@/lib/api", () => ({ ...api, ApiError: class extends Error { constructor(readonly status: number) { super(); } } }));
@@ -33,6 +33,7 @@ const { default: TermPage } = await import("./banks/[slug]/glossary/[id]/page");
 const { default: GlossaryPage } = await import("./banks/[slug]/glossary/page");
 const { default: TopicWallPage } = await import("./banks/[slug]/practice/topic/page");
 const { default: SetPage } = await import("./banks/[slug]/practice/set/page");
+const { default: QuestionPage } = await import("./questions/[id]/page");
 const { default: TopicPage } = await import("./banks/[slug]/topics/[tagId]/page");
 
 const bank = {
@@ -370,5 +371,16 @@ describe("用语集", () => {
     expect(links.find((l) => l.name === "X 2")?.href).toBe("/banks/demo/glossary?c=X");
     expect(text).toContain("考过 9 题");
     expect(text).not.toContain("AMI");
+  });
+});
+
+describe("地址里的编号写错了", () => {
+  it("不是数字的术语、题目：找不到这一页，⛔ 不是「出错了」，也不去问接口", async () => {
+    for (const id of ["abc", "1.5", "-3", "0", "9".repeat(20)]) {
+      await expect(TermPage({ params: Promise.resolve({ slug: "demo", id }) }), id).rejects.toThrow("找不到");
+      await expect(QuestionPage({ params: Promise.resolve({ id }) }), id).rejects.toThrow("找不到");
+    }
+    expect(api.getTerm).not.toHaveBeenCalledWith(NaN);
+    expect(api.getQuestion).not.toHaveBeenCalled();
   });
 });

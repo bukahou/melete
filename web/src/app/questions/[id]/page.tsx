@@ -1,4 +1,3 @@
-import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { BookmarkToggle } from "@/components/BookmarkToggle";
 import { Page } from "@/components/Page";
@@ -7,7 +6,8 @@ import { OptionReview } from "@/components/quiz/Options";
 import { QuestionTerms, TopicChips } from "@/components/quiz/QuestionMentions";
 import { Rationale } from "@/components/quiz/Rationale";
 import { SayTable } from "@/components/quiz/SayTable";
-import { ApiError, getQuestion } from "@/lib/api";
+import { getQuestion } from "@/lib/api";
+import { idFromPath, orNotFound } from "@/lib/bankPage";
 import { topicHref } from "@/lib/drillSpec";
 import { splitRationales } from "@/lib/quiz/claims";
 
@@ -18,20 +18,14 @@ export const revalidate = 0;
 export default async function QuestionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [t, locale] = await Promise.all([getTranslations("quiz"), getLocale()]);
-  let q;
-  try {
-    q = await getQuestion(Number(id));
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) notFound();
-    throw e;
-  }
+  const q = await orNotFound(getQuestion(idFromPath(id)));
   const lang = q.localized ? locale : q.sourceLocale;
   const { dispute, others } = splitRationales(q.claims);
   const topics = q.tags.filter((x) => x.type === "topic").map((x) => ({ id: x.id, name: x.name, href: topicHref(q.bankSlug, { tagIds: [x.id] }), cover: x.cover }));
 
   return (
     // ⛔ 没有返回箭头：从哪儿都能进来，写死一个去处会把人带到他没来过的地方
-    <Page title={t("externalNo", { no: q.externalNo })} back={false} width="wide"
+    <Page title={t("externalNo", { no: q.externalNo })}
           actions={<BookmarkToggle questionId={q.id} initial={q.bookmarked ?? false} look="button" />}>
       {(q.dataIssue || (q.warnings?.length ?? 0) > 0) && (
         <div className="note note-warn mb-6">

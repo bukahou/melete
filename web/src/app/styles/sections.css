@@ -40,7 +40,7 @@
 .pill:hover { border-color: var(--color-rule); color: var(--color-ink); }
 .pill[aria-current], .pill[aria-pressed="true"] { border-color: transparent; background: var(--color-cta); color: var(--color-on-cta); }
 .pill i { width: 8px; height: 8px; border-radius: 50%; background: oklch(.68 .17 var(--hue)); }
-.pill small { font-size: 12.5px; font-weight: 500; opacity: .7; }
+.pill small { font-size: 12.5px; font-weight: 500; opacity: .82; }
 
 /* ── 一节 ── */
 .home-section { margin-top: 52px; }
@@ -129,6 +129,7 @@
   /* 放不下就横着滑，⛔ 不折成好几行把内容顶下去 */
   nav.pills { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); scrollbar-width: none; }
   .pill { min-height: 44px; }
+  nav.pills .pill { max-width: none; } /* 比一屏还长的也让它滑，⛔ 不叠到下一个上面 */
   .section-head .mark-legend { margin-left: 0; gap: 4px 12px; }
   .question-row > :first-child { gap: 12px; padding-block: 12px; }
   .row-cover { width: 64px; height: 44px; }
