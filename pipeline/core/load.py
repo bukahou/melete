@@ -27,6 +27,7 @@ except ImportError:
 
 from bankmeta import bank_meta
 from currency import Currency, CurrencyError, load_currency
+from lessons import Lessons, LessonsError, load_lessons
 from paths import REPO, bank_dir, rel  # 路径解析的唯一归属地, 见该模块 docstring
 from enrich import fingerprint
 from explanation_errata import ExplanationErrataError, correct_explanations
@@ -294,6 +295,40 @@ class Loader:
             self.cur.executemany("UPDATE question SET retired=1 WHERE id=%s", [(qmap[("", no)],) for no in retired])
         self.conn.commit()
         return links
+
+    # ---- 课 ----
+    def sync_lessons(self, bank_id: int, qmap: dict, lessons: Lessons | None) -> int:
+        """
+        lessons.json → lesson_task、lesson、lesson_question 与 question.featured，在同一个事务里换成新的。
+
+        ⭐ 课按 (题库, key) 更新，⛔ 不先删后插：id 要一直是同一个，别的东西会挂在课上。
+        文件里去掉的课、没有这个文件的题库的课都删掉。题号只认单套题库（session 为空），理由同 sync_currency。
+        """
+        def text(value):
+            return json.dumps(value, ensure_ascii=False)
+        listed = lessons.lessons if lessons else ()
+        self.cur.execute("DELETE lq FROM lesson_question lq JOIN lesson l ON l.id = lq.lesson_id WHERE l.bank_id=%s", (bank_id,))
+        self.cur.execute("DELETE FROM lesson_task WHERE bank_id=%s", (bank_id,))
+        keep = [x.key for x in listed]
+        self.cur.execute("DELETE FROM lesson WHERE bank_id=%s"
+                         + (f" AND lesson_key NOT IN ({','.join(['%s'] * len(keep))})" if keep else ""), [bank_id, *keep])
+        self.cur.execute("UPDATE question SET featured=0 WHERE bank_id=%s AND featured=1", (bank_id,))
+        if lessons:
+            self.cur.executemany("INSERT INTO lesson_task (bank_id, code, domain, name, sort) VALUES (%s,%s,%s,%s,%s)",
+                                 [(bank_id, t.code, t.domain, text(t.name), i) for i, t in enumerate(lessons.tasks)])
+            self.cur.executemany(
+                """INSERT INTO lesson (bank_id, lesson_key, task_code, title, scope, services, sort) VALUES (%s,%s,%s,%s,%s,%s,%s)
+                   ON DUPLICATE KEY UPDATE task_code=VALUES(task_code), title=VALUES(title), scope=VALUES(scope),
+                                           services=VALUES(services), sort=VALUES(sort)""",
+                [(bank_id, x.key, x.task, text(x.title), text(x.scope), text(x.services), i) for i, x in enumerate(listed)])
+            self.cur.execute("SELECT lesson_key, id FROM lesson WHERE bank_id=%s", (bank_id,))
+            ids = dict(self.cur.fetchall())
+            links = [(qmap[("", no)], ids[key], 1) for no, key in lessons.main.items()]
+            links += [(qmap[("", no)], ids[key], 0) for no, keys in lessons.related.items() for key in keys]
+            self.cur.executemany("INSERT INTO lesson_question (question_id, lesson_id, is_main) VALUES (%s,%s,%s)", links)
+            self.cur.executemany("UPDATE question SET featured=1 WHERE id=%s", [(qmap[("", no)],) for no in sorted(lessons.featured)])
+        self.conn.commit()
+        return len(lessons.main) if lessons else 0
 
     # ---- tag ----
     def upsert_tags(self, bank_id: int, qs: list, spec: dict) -> dict:
@@ -682,9 +717,11 @@ def main() -> None:
         notes_by_locale[choice_notes["locale"]] = choice_notes["items"]
     try:
         n_corrected = correct_explanations(bank_dir(args.bank), explanations, notes_by_locale)
-        currency = load_currency(bank_dir(args.bank), {q["no"] for q in qs})
-    except (ExplanationErrataError, CurrencyError) as e:
-        what = "解析勘误" if isinstance(e, ExplanationErrataError) else "时效标记"
+        numbers = {q["no"] for q in qs}
+        currency = load_currency(bank_dir(args.bank), numbers)
+        lessons = load_lessons(bank_dir(args.bank), numbers, currency.retired_numbers if currency else set())
+    except (ExplanationErrataError, CurrencyError, LessonsError) as e:
+        what = {ExplanationErrataError: "解析勘误", CurrencyError: "时效标记", LessonsError: "课的清单"}[type(e)]
         print(f"✗ {what}不成立（{len(e.problems)} 个问题），未写入任何数据：")
         for p in e.problems[:30]:
             print(f"    {p}")
@@ -736,6 +773,7 @@ def main() -> None:
     topic_field = spec.get("tag_types", {}).get("topic", {}).get("enrichment_field", "topics")
     n_qt = ld.link_question_tags(bank_id, qmap, qs, tmap, topic_field)
     n_marks = ld.sync_currency(bank_id, qmap, currency)
+    n_lesson_questions = ld.sync_lessons(bank_id, qmap, lessons)
     conn.close()
 
     n_enriched = sum(1 for q in qs if q.get("enrichment"))
@@ -750,6 +788,8 @@ def main() -> None:
     if currency:
         print(f"✓ 时效标记  {len(currency.items)} 条 · 关联 {n_marks} · 停用 {len(currency.retired_numbers)} 题"
               f"（核对于 {currency.checked_on}）")
+    if lessons:
+        print(f"✓ 课        {len(lessons.lessons)} 课 · {len(lessons.tasks)} 个任务 · 归好 {n_lesson_questions} 题 · 精选 {len(lessons.featured)} 题")
     if choice_notes is None:
         print("· 逐项点评  没有 choice_notes.json，AI 裁决理由保持富化时的整段原文")
     else:
